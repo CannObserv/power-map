@@ -143,7 +143,7 @@
   <div style="background:var(--color-surface-1);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:var(--space-5)">
     <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:var(--space-2)">
       <h3 style="margin:0;font-size:var(--font-size-md);font-weight:700">AI suggestions</h3>
-      <span style="font-size:var(--font-size-sm);color:var(--color-text-muted)">org kinds · {{ jev.model }}</span>
+      <span style="font-size:var(--font-size-sm);color:var(--color-text-muted)">org kinds, role types · {{ jev.model }}</span>
     </div>
     <dl style="margin:0 0 var(--space-4);font-size:var(--font-size-sm);color:var(--color-text-muted);display:grid;grid-template-columns:1fr auto;gap:var(--space-1) var(--space-3)">
       <dt>Status</dt>
@@ -164,6 +164,15 @@
       <dd style="margin:0;font-weight:600;color:var(--color-text)" data-review-count="{{ review_count }}">{{ review_count }} orgs</dd>
       <dt>Ready for the bulk accept</dt>
       <dd style="margin:0;font-weight:600;color:var(--color-text)" data-ready-count="{{ ready_count }}">{{ ready_count }} orgs</dd>
+      {# #303 step 3: role types, behind JEV_ROLE_SUGGESTIONS_ENABLED #}
+      <dt>Role types: AI</dt>
+      <dd style="margin:0;font-weight:600;color:var(--color-text)">{% if role_jev.enabled %}<span class="badge badge--active">On</span>{% else %}<span class="badge badge--inactive">Off</span>{% endif %}</dd>
+      <dt>Role types: awaiting AI</dt>
+      <dd style="margin:0;font-weight:600;color:var(--color-text)" data-role-backlog="{{ role_jev.backlog }}">{{ role_jev.backlog }} roles</dd>
+      <dt>Role types: failed runs (7 days)</dt>
+      <dd style="margin:0;font-weight:600;{% if role_jev.failed_runs_7d %}color:var(--color-danger){% else %}color:var(--color-text){% endif %}">{{ role_jev.failed_runs_7d }}</dd>
+      <dt>Role types: input tokens (this month / all time)</dt>
+      <dd style="margin:0;font-weight:600;color:var(--color-text)">{{ "{:,}".format(role_jev.tokens_month) }} / {{ "{:,}".format(role_jev.tokens_all) }}</dd>
     </dl>
     <a href="/admin/classification/review/" class="btn btn--sm btn--secondary">Review →</a>
   </div>

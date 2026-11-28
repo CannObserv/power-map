@@ -1384,6 +1384,7 @@ async def resolve_role(
         jurisdiction_id,
         qualifier,
     )
+    wake()  # #303: suggest its type soon (the drainer debounces past the commit)
     logger.info(
         "Created role id=%s org=%s title=%r jurisdiction=%s qualifier=%r",
         role_id,

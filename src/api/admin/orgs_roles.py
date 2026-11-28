@@ -18,6 +18,7 @@ from src.core.ancillary_migrate import (
     rehome_curation_overlay,
     rehome_role_ancillary,
 )
+from src.core.classification_drainer import wake
 from src.core.db import generate_id
 from src.core.merge_signals import record_merge_tombstones
 from src.core.role_classification import carry_role_type_on_merge
@@ -138,6 +139,7 @@ async def role_create(
             org_id,
             title,
         )
+        wake()  # #303: suggest its type soon (the drainer debounces past the commit)
     except asyncpg.UniqueViolationError:
         if not is_htmx(request):
             return RedirectResponse(with_flash(f"/admin/orgs/{org_id}/", "exists"), status_code=303)

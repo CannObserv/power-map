@@ -25,6 +25,7 @@ from src.api.admin.roles_shared import (
     positioned_at_large_error,
     positionless_seat_error,
 )
+from src.core import role_classification
 
 templates = Jinja2Templates(directory="src/templates")
 router = APIRouter(prefix="/roles/{role_id}", tags=["admin-roles-detail"])
@@ -422,6 +423,10 @@ async def role_inline_structural_post(
                 qual,
                 new_title,
                 role_id,
+            )
+            # #303: a person typed it here; the suggestion store hears so.
+            await role_classification.note_type_edit(
+                db, role_id=role_id, before_id=role["role_type_id"], after_id=rt, user_id=user.id
             )
     except asyncpg.UniqueViolationError:
         if jur is not None:

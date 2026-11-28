@@ -1,0 +1,88 @@
+{# admin/roles/partials/_type_panel.html — #303 Type suggestions. Sources suggest; the operator decides. #}
+<div id="type-panel" class="kind-panel">
+  <h3 class="field-group-label" style="margin:0 0 var(--space-3)">Type suggestions</h3>
+  <p style="margin:0 0 var(--space-3)">
+    {% if foreign %}
+      <strong>{{ role.type_name }}</strong>
+      <span style="color:var(--color-text-muted)">set by a producer or the role type field above; suggestions don't change it.</span>
+    {% elif role.type_slug %}
+      <strong>{{ role.type_name }}</strong>
+      <span class="badge badge--active">Reviewed</span>
+      {% if accepted_from %}<span style="color:var(--color-text-muted)">accepted from {{ accepted_from }}</span>{% endif %}
+    {% elif decision == "dismiss" %}
+      <span class="badge badge--neutral">Dismissed</span>
+      <span style="color:var(--color-text-muted)">no organization role type applies</span>
+    {% else %}
+      <span class="badge badge--inactive">Undecided</span>
+    {% endif %}
+  </p>
+
+  {% if suggestions %}
+  <div class="table-wrapper">
+    <table class="data-table" aria-label="Type suggestions">
+      <thead>
+        <tr>
+          <th scope="col">Source</th>
+          <th scope="col">Suggests</th>
+          <th scope="col">Confidence</th>
+          <th scope="col">Note</th>
+          <th scope="col"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in suggestions %}
+        <tr>
+          <td><span class="badge badge--neutral">{{ s.label }}</span></td>
+          <td>{% if s.name %}{{ s.name }}{% else %}<span style="color:var(--color-text-muted)">none</span>{% endif %}</td>
+          <td>{% if s.confidence is not none %}{{ "%.0f" | format(s.confidence * 100) }}%{% else %}<span style="color:var(--color-text-muted)">-</span>{% endif %}</td>
+          <td>{{ s.note or "" }}</td>
+          <td style="text-align:right">
+            {% if editable and s.acceptable %}
+            <button type="button" class="btn btn--sm btn--primary"
+                    hx-post="/admin/roles/{{ role.id }}/type/"
+                    hx-vals='{{ {"action": "accept", "role_type": s.value, "source": s.source} | tojson }}'
+                    hx-target="#type-panel"
+                    hx-swap="outerHTML">Accept {{ s.name }}</button>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if editable %}
+  <div class="btn-group" style="margin-top:var(--space-3);align-items:flex-end">
+    <div class="form-group" style="margin-bottom:0">
+      <label for="type-select-{{ role.id }}">Set organization role type</label>
+      <select id="type-select-{{ role.id }}" name="role_type" style="max-width:20rem">
+        <option value=""{% if not role.type_slug %} selected{% endif %}>Choose a type…</option>
+        {% for t in types %}
+        <option value="{{ t.slug }}"{% if t.slug == role.type_slug %} selected{% endif %}>{{ t.display_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="button" class="btn btn--sm btn--secondary"
+            hx-post="/admin/roles/{{ role.id }}/type/"
+            hx-vals='{"action": "set"}'
+            hx-include="#type-select-{{ role.id }}"
+            hx-target="#type-panel"
+            hx-swap="outerHTML">Set</button>
+    {% if decision != "dismiss" %}
+    <button type="button" class="btn btn--sm btn--secondary"
+            hx-post="/admin/roles/{{ role.id }}/type/"
+            hx-vals='{"action": "dismiss"}'
+            hx-target="#type-panel"
+            hx-swap="outerHTML">Dismiss</button>
+    {% endif %}
+    {% if decided %}
+    <button type="button" class="btn btn--sm btn--secondary"
+            hx-post="/admin/roles/{{ role.id }}/type/"
+            hx-vals='{"action": "clear"}'
+            hx-target="#type-panel"
+            hx-swap="outerHTML">Clear</button>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>

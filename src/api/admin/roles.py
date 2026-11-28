@@ -31,6 +31,7 @@ from src.api.admin.roles_shared import (
 )
 from src.core.ancillary_migrate import delete_entity_ancillary
 from src.core.citations import CITABLE_FIELDS
+from src.core.classification_drainer import wake
 from src.core.db import generate_id
 
 templates = Jinja2Templates(directory="src/templates")
@@ -246,6 +247,7 @@ async def role_create(
             jurisdiction_id_c,
             qualifier_c,
         )
+        wake()  # #303: suggest its type soon (the drainer debounces past the commit)
     except asyncpg.UniqueViolationError:
         if jurisdiction_id_c is not None:
             return await _reload(

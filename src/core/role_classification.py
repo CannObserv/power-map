@@ -228,6 +228,37 @@ async def record_role_decision(
     logger.info("role type decision role=%s action=%s type=%s", role_id, action, role_type)
 
 
+async def note_type_edit(
+    db: asyncpg.Connection,
+    *,
+    role_id: str,
+    before_id: str | None,
+    after_id: str | None,
+    user_id: str | None,
+) -> None:
+    """Record a type the role page's structural edit changed, as a ``manual`` row.
+
+    Call in the edit's transaction. The page sets any type directly; this keeps
+    the suggestion store in step, so bulk accept and the review queue treat the
+    role as decided by a person (``set``) or sent back (``clear``). An edit that
+    leaves the type as it was records nothing.
+    """
+    if before_id == after_id:
+        return
+    slug = None
+    if after_id is not None:
+        slug = await db.fetchval("SELECT slug FROM role_types WHERE id=$1", after_id)
+    await cs.insert_manual(
+        db,
+        ROLE_TYPE,
+        entity_id=role_id,
+        action="set" if slug else "clear",
+        value=slug,
+        user_id=user_id,
+        note="role page",
+    )
+
+
 async def carry_role_type_on_merge(
     db: asyncpg.Connection, *, loser_id: str, survivor_id: str
 ) -> None:

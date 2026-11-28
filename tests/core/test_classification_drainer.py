@@ -110,3 +110,29 @@ def test_every_src_org_insert_wakes_the_drainer():
 @pytest.mark.parametrize("name", ["observation.py", "ingestion/pipeline.py"])
 def test_sweep_covers_the_known_creators(name):
     assert "INSERT INTO organizations" in (ROOT / "src/core" / name).read_text()
+
+
+def test_every_src_role_insert_wakes_the_drainer_too():
+    """#303 step 3: a new role is classified soon, as a new org is.
+
+    One wake() per insert, orgs and roles together: a file that creates both
+    needs a wake for each, so an org's wake can't stand in for a role's.
+    """
+    counts = {
+        str(p.relative_to(ROOT)): (
+            text.count("INSERT INTO organizations") + text.count("INSERT INTO roles"),
+            text.count("wake()"),
+        )
+        for p in (ROOT / "src").rglob("*.py")
+        if "INSERT INTO roles" in (text := p.read_text())
+    }
+    assert counts, "the sweep found no role-creating module"
+    short = {path: c for path, c in counts.items() if c[1] < c[0]}
+    assert short == {}, "inserts vs wake() calls"
+
+
+@pytest.mark.parametrize(
+    "path", ["src/core/observation.py", "src/core/ingestion/pipeline.py", "src/api/admin/roles.py"]
+)
+def test_role_sweep_covers_the_known_creators(path):
+    assert "INSERT INTO roles" in (ROOT / path).read_text()

@@ -144,6 +144,31 @@ async def prepare_decision(
         if current is None or current["value"] != value:
             raise DecisionError(f"{source} no longer suggests {value!r} (stale page?)")
         note = note or f"accepted {source}"
+    await insert_manual(
+        db,
+        spec,
+        entity_id=entity_id,
+        action=action,
+        value=value if action in ("accept", "set") else None,
+        source=source if action == "accept" else None,
+        user_id=user_id,
+        note=note,
+    )
+    return value_id
+
+
+async def insert_manual(
+    db: asyncpg.Connection,
+    spec: FieldSpec,
+    *,
+    entity_id: str,
+    action: Action,
+    value: str | None,
+    source: str | None = None,
+    user_id: str | None = None,
+    note: str | None = None,
+) -> None:
+    """Write one ``manual`` row as given: no lock, no checks (the caller's job)."""
     await db.execute(
         "INSERT INTO classification_suggestions"
         " (id, entity_type, entity_id, field, source, value, manual_action, accepted_source,"
@@ -153,13 +178,12 @@ async def prepare_decision(
         spec.entity_type,
         entity_id,
         spec.field,
-        value if action in ("accept", "set") else None,
+        value,
         action,
-        source if action == "accept" else None,
+        source,
         note,
         user_id,
     )
-    return value_id
 
 
 async def carry_decision_on_merge(

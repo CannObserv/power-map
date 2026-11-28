@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.templating import Jinja2Templates
 
 from src.api.admin.deps import AdminUser, get_admin_user, get_db
-from src.core import classification
+from src.core import classification, role_classification
 from src.core import jev_client as jc
 from src.core.logging import get_logger
 
@@ -54,6 +54,8 @@ async def dashboard(
     jev = await classification.health(db)
     # #877 phase 3b: the review queue, and what the next bulk accept would take.
     review = await classification.review_queue(db, threshold=jc.confidence_threshold())
+    # #303 step 3: role types, the same machinery behind its own flag.
+    role_jev = await role_classification.health(db)
     return templates.TemplateResponse(
         request,
         "admin/dashboard.html",
@@ -65,5 +67,6 @@ async def dashboard(
             "jev": jev,
             "review_count": len(review.items),
             "ready_count": review.ready,
+            "role_jev": role_jev,
         },
     )

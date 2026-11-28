@@ -37,6 +37,9 @@
 
     {% include "admin/roles/partials/_structural_read.html" %}
 
+    {# #303: org_* type suggestions and the operator's decision #}
+    <div class="type-panel-host" style="margin-top:var(--space-5)" hx-get="/admin/roles/{{ role.id }}/type/" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-disinherit="hx-target hx-swap"></div>
+
     {% include "admin/roles/partials/_dates_read.html" %}
 
     {% include "admin/roles/partials/_notes_read.html" %}
