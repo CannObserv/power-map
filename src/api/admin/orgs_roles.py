@@ -18,8 +18,10 @@ from src.core.ancillary_migrate import (
     rehome_curation_overlay,
     rehome_role_ancillary,
 )
+from src.core.classification_drainer import wake
 from src.core.db import generate_id
 from src.core.merge_signals import record_merge_tombstones
+from src.core.role_classification import carry_role_type_on_merge
 
 templates = Jinja2Templates(directory="src/templates")
 router = APIRouter(prefix="/orgs/{org_id}/roles", tags=["admin-org-roles"])
@@ -137,6 +139,7 @@ async def role_create(
             org_id,
             title,
         )
+        wake()  # #303: suggest its type soon (the drainer debounces past the commit)
     except asyncpg.UniqueViolationError:
         if not is_htmx(request):
             return RedirectResponse(with_flash(f"/admin/orgs/{org_id}/", "exists"), status_code=303)
@@ -250,6 +253,8 @@ async def role_merge(
         # identifiers, trg_roles_identifiers refuses the delete.
         await rehome_role_ancillary(db, loser_id, winner_id)
         await rehome_curation_overlay(db, "role", [(loser_id, winner_id)])  # #514
+        # #303: the loser's type decision carries; its derived suggestions go.
+        await carry_role_type_on_merge(db, loser_id=loser_id, survivor_id=winner_id)
         await db.execute("DELETE FROM roles WHERE id=$1", loser_id)
         # #467: the role id retires here — say so, and say what replaced it.
         await record_merge_tombstones(db, "role", [(loser_id, winner_id)])

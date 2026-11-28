@@ -6,6 +6,7 @@ then Jev (a fake here; nothing calls the API). Dry run by default;
 ``--execute`` writes. The DB-backed tests need TEST_DATABASE_URL.
 """
 
+import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -48,6 +49,19 @@ def test_verdict_failing_with_no_answer_for_two_days_alerts():
     stale = NOW - cs.STALE_AFTER - timedelta(minutes=1)
     assert cs.verdict(_result("failed", 2), stale, NOW) == cs.EXIT_JEV_FAILED
     assert cs.verdict(_result("failed", 2), None, NOW) == cs.EXIT_JEV_FAILED
+
+
+def test_exit_code_alerts_on_a_permanent_role_failure_alone():
+    drain = cls.DrainResult(status="ok")
+    drain.roles = cls.DrainResult(status="failed", failed=1, permanent=True, error="HTTP 401")
+    assert cs.exit_code(drain, NOW, None, NOW) == cs.EXIT_JEV_FAILED
+
+
+def test_exit_code_is_ok_when_both_fields_are():
+    drain = cls.DrainResult(status="ok")
+    drain.roles = cls.DrainResult(status="disabled")
+    assert cs.exit_code(drain, NOW, None, NOW) == 0
+    assert cs.exit_code(None, None, None, NOW) == 0
 
 
 def test_verdict_without_a_drain_is_ok():
@@ -308,3 +322,83 @@ async def test_a_busy_drain_runs_once_the_lock_frees(db, db_pool, jev_on):
     assert report.busy is False
     assert len(waits) == 1
     assert asked
+
+
+# --- role types (#303 step 3) ----------------------------------------------
+
+
+async def _role(db, org_id, title) -> str:
+    rid = generate_id()
+    await db.execute(
+        "INSERT INTO roles (id, organization_id, title) VALUES ($1, $2, $3)", rid, org_id, title
+    )
+    return rid
+
+
+@pytest.mark.integration
+async def test_rules_execute_writes_role_rules_too(db):
+    role = await _role(db, await _org(db), "Lobbyist")
+    dry = await classify(db, source="rules", execute=False)
+    assert role in {c.role_id for c in dry.role_changes}
+    assert dry.role_written == 0
+
+    report = await classify(db, source="rules", execute=True)
+    assert report.role_written >= 1
+    assert await _rules_rows(db, role) == ["org_lobbyist"]
+
+
+@pytest.mark.integration
+async def test_all_dry_run_reports_the_role_backlog_when_the_role_flag_is_on(
+    db, jev_on, monkeypatch
+):
+    monkeypatch.setenv("JEV_ROLE_SUGGESTIONS_ENABLED", "1")
+    org = await _org(db)
+    await cls.record_decision(db, org_id=org, action="set", kind="business")
+    await _role(db, org, "Chief of Staff")
+    report = await classify(db, source="all", execute=False, ask=_fake_ask([]), limit=1)
+    assert report.role_jev_enabled is True
+    assert report.role_backlog >= 1
+    assert report.role_would_ask == 1
+    assert report.est_tokens == report.would_ask * cs.EST_TOKENS_PER_ORG + cs.EST_TOKENS_PER_ROLE
+
+
+@pytest.mark.integration
+async def test_all_execute_drains_roles_with_the_role_ask(db, jev_on, monkeypatch):
+    monkeypatch.setenv("JEV_ROLE_SUGGESTIONS_ENABLED", "1")
+    org = await _org(db)
+    await cls.record_decision(db, org_id=org, action="set", kind="business")
+    role = await _role(db, org, "Chief of Staff")
+    roles_asked: list = []
+
+    async def ask_role(state, crit, **kw):
+        roles_asked.append(state.title)
+        return jc.JevAnswer("none", 0.8, None, kw["model"], 300)
+
+    report = await classify(
+        db, source="all", execute=True, ask=_fake_ask([]), ask_role=ask_role, origin="timer"
+    )
+    assert report.drain.roles.status == "ok"
+    assert "Chief of Staff" in roles_asked
+    assert (
+        await db.fetchval(
+            "SELECT value FROM classification_suggestions WHERE entity_id=$1 AND source='jev'",
+            role,
+        )
+        == "none"
+    )
+
+
+@pytest.mark.integration
+async def test_role_rules_skipped_by_a_drain_are_reported_skipped(db, monkeypatch, caplog):
+    """CR 3: org and role rules take the lock in turn; a drain between them makes the
+    role half skip, and the report says so instead of "wrote 0"."""
+
+    async def busy(conn):
+        return None
+
+    monkeypatch.setattr(cs.rc, "apply_rules_locked", busy)
+    caplog.set_level(logging.INFO)
+    report = await classify(db, source="rules", execute=True)
+    assert report.role_busy is True
+    cs._log(report, source="rules", execute=True)
+    assert "role rules: skipped" in caplog.text

@@ -1,10 +1,12 @@
-"""HTTP client for TypeSafe Jev org-kind suggestions (#877).
+"""HTTP client for TypeSafe Jev suggestions: org kinds (#877) and role types (#303).
 
 Pure transport: no database. Owns the request shape, the configuration reads,
-the 429/529 retry policy and the response validation. The question itself
-(state, criteria, instructions) is built in ``src/core/org_kind_question.py``,
-which the gold set scores; the orchestration (which orgs, what is stored) is
-``src/core/classification.py``'s drain.
+the 429/529 retry policy and the response validation. :func:`ask` sends one
+Choice question about one entity. The questions themselves (state, criteria,
+instructions), which each gold set scores, are built in
+``src/core/org_kind_question.py`` (:func:`ask_kind`) and
+``src/core/role_type_question.py`` (:func:`ask_role_type`); the orchestration
+(which entities, what is stored) is ``src/core/classification.py``'s drain.
 
 Modelled on the WSLCB Licensing Tracker's ``jev_client.py``: plain ``httpx``,
 the API key read at call time and never logged nor quoted in an error. One org
@@ -14,6 +16,8 @@ stays in the backlog for the next drain.
 
 Configuration (environment, read at call time):
     JEV_SUGGESTIONS_ENABLED   1/true/yes to call Jev; anything else, off
+    JEV_ROLE_SUGGESTIONS_ENABLED  1/true/yes to also ask about role types (#303);
+                              needs JEV_SUGGESTIONS_ENABLED on too, the master switch
     TYPESAFE_API_KEY          the API key
     JEV_MODEL                 pinned model, default ``jev-1.14.0``
     JEV_CONFIDENCE_THRESHOLD  0–1, default 0.7: below it, an answer goes to review
@@ -29,6 +33,7 @@ from dataclasses import dataclass
 import httpx
 
 from src.core import org_kind_question as q
+from src.core import role_type_question as rq
 from src.core.logging import get_logger
 from src.core.retry import is_transient_httpx
 
@@ -46,6 +51,7 @@ AUTH_STATUSES = frozenset({401, 403})
 ERROR_EXCERPT_CHARS = 200
 
 ENABLED_ENV = "JEV_SUGGESTIONS_ENABLED"
+ROLE_ENABLED_ENV = "JEV_ROLE_SUGGESTIONS_ENABLED"
 API_KEY_ENV = "TYPESAFE_API_KEY"
 MODEL_ENV = "JEV_MODEL"
 THRESHOLD_ENV = "JEV_CONFIDENCE_THRESHOLD"
@@ -84,9 +90,21 @@ class JevError(Exception):
         return self.status in AUTH_STATUSES
 
 
+def _flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes")
+
+
 def is_enabled() -> bool:
     """Return True if ``JEV_SUGGESTIONS_ENABLED`` is 1/true/yes. Gates calls only."""
-    return os.environ.get(ENABLED_ENV, "").strip().lower() in ("1", "true", "yes")
+    return _flag(ENABLED_ENV)
+
+
+def is_role_enabled() -> bool:
+    """True when Jev may be asked about role types: both flags on (#303 step 3).
+
+    ``JEV_SUGGESTIONS_ENABLED`` stays the one switch that stops every call.
+    """
+    return is_enabled() and _flag(ROLE_ENABLED_ENV)
 
 
 def get_api_key() -> str:
@@ -149,9 +167,12 @@ def _is_unit(value: object) -> bool:
     )
 
 
-def parse_response(data: object, crit: dict[str, str], model: str) -> JevAnswer:
+def parse_response(
+    data: object, crit: dict[str, str], model: str, question_name: str = q.QUESTION_NAME
+) -> JevAnswer:
     """Validate a reply body; raise :class:`JevError` if anything is off.
 
+    The answer is read from *question_name* (the org-kind question's by default).
     A missing or blank ``model`` echo falls back to the requested *model*.
     """
     if not isinstance(data, dict):
@@ -161,9 +182,9 @@ def parse_response(data: object, crit: dict[str, str], model: str) -> JevAnswer:
     if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens < 0:
         raise _malformed("usage.input_tokens is not a non-negative integer")
     answers = data.get("answers")
-    answer = answers.get(q.QUESTION_NAME) if isinstance(answers, dict) else None
+    answer = answers.get(question_name) if isinstance(answers, dict) else None
     if not isinstance(answer, dict):
-        raise _malformed(f"no answer object for {q.QUESTION_NAME}")
+        raise _malformed(f"no answer object for {question_name}")
     choice = answer.get("choice")
     if choice not in crit:
         raise _malformed(f"choice {choice!r} is not an option")
@@ -207,7 +228,61 @@ async def ask_kind(
     max_attempts: int = MAX_ATTEMPTS,
     timeout: float = TIMEOUT,
 ) -> JevAnswer:
-    """Ask Jev for one org's kind.
+    """Ask Jev for one org's kind (:func:`ask` with the org-kind question)."""
+    return await ask(
+        q.build_state(org),
+        q.build_questions(crit),
+        crit,
+        question_name=q.QUESTION_NAME,
+        api_key=api_key,
+        model=model,
+        client=client,
+        sleep=sleep,
+        max_attempts=max_attempts,
+        timeout=timeout,
+    )
+
+
+async def ask_role_type(
+    role: rq.RoleState,
+    crit: dict[str, str],
+    *,
+    api_key: str,
+    model: str,
+    client: httpx.AsyncClient,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    max_attempts: int = MAX_ATTEMPTS,
+    timeout: float = TIMEOUT,
+) -> JevAnswer:
+    """Ask Jev for one role's type (:func:`ask` with the role-type question)."""
+    return await ask(
+        rq.build_state(role),
+        rq.build_questions(crit),
+        crit,
+        question_name=rq.QUESTION_NAME,
+        api_key=api_key,
+        model=model,
+        client=client,
+        sleep=sleep,
+        max_attempts=max_attempts,
+        timeout=timeout,
+    )
+
+
+async def ask(
+    state: dict,
+    questions: dict,
+    crit: dict[str, str],
+    *,
+    question_name: str,
+    api_key: str,
+    model: str,
+    client: httpx.AsyncClient,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    max_attempts: int = MAX_ATTEMPTS,
+    timeout: float = TIMEOUT,
+) -> JevAnswer:
+    """Ask Jev one Choice question, *question_name* over *crit*, about one *state*.
 
     Retries 429/529 up to *max_attempts* attempts, sleeping ``2**attempt``
     seconds between them. Raises :class:`JevError` for a missing key (before
@@ -216,7 +291,7 @@ async def ask_kind(
     """
     if not api_key:
         raise JevError(f"{API_KEY_ENV} is not set")
-    body = build_request(org, crit, model)
+    body = {"model": model, "state": state, "questions": questions}
     headers = {"Authorization": f"Bearer {api_key}"}
     for attempt in range(max_attempts):
         try:
@@ -250,5 +325,5 @@ async def ask_kind(
             data = response.json()
         except ValueError:
             raise _malformed("body is not JSON") from None
-        return parse_response(data, crit, model)
+        return parse_response(data, crit, model, question_name)
     raise AssertionError  # pragma: no cover — the loop always returns or raises

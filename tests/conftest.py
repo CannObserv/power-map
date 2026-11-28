@@ -102,6 +102,18 @@ def _dbt_needs_its_marker(request, monkeypatch):
         monkeypatch.setattr(mapping, "dbtRunner", _DbtNeedsItsMarker(request.node.nodeid))
 
 
+@pytest.fixture(autouse=True)
+def _jev_role_flag_off(monkeypatch):
+    """Role-type Jev calls are off unless a test turns them on (#303 step 3).
+
+    The tests load ``/etc/power-map/.env``, which turns the master
+    ``JEV_SUGGESTIONS_ENABLED`` on and holds the real key. A drain that also read
+    a role flag set there would call TypeSafe from any test that drains without
+    faking the role ask.
+    """
+    monkeypatch.delenv("JEV_ROLE_SUGGESTIONS_ENABLED", raising=False)
+
+
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def db_pool():
     """Session-scoped asyncpg pool for integration test helpers.

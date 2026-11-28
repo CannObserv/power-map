@@ -564,6 +564,7 @@ async def run_import(conn: asyncpg.Connection, config: ImportConfig) -> dict[str
                     t["title"],
                     t["notes"],
                 )
+                wake()  # #303: suggest its type soon (the drainer debounces past the commit)
                 if actual_role_id is None:
                     # Conflict fired (race or pre-existing row) — look up the winner
                     actual_role_id = await conn.fetchval(

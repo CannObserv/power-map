@@ -213,6 +213,23 @@ async def seed_admin_fixtures(db) -> dict:
             s["org_id"],
             title,
         )
+    # Type suggestions (#303): rules and the AI answer on the first role, so its
+    # Type panel renders the table with both Accepts.
+    for source, value, confidence in (
+        ("rules", "org_board_member", None),
+        ("jev", "org_executive", 0.81),
+    ):
+        await db.execute(
+            "INSERT INTO classification_suggestions"
+            " (id, entity_type, entity_id, field, source, value, model, confidence)"
+            " VALUES ($1, 'role', $2, 'role_type', $3, $4, $5, $6)",
+            generate_id(),
+            s["role_id"],
+            source,
+            value,
+            "role-rules-1" if source == "rules" else "jev-1.14.0",
+            confidence,
+        )
     org_sub = await seed_subresources(db, "organization", s["org_id"], ident_types["organization"])
     s["org_sub"] = org_sub
     org_event_type = await db.fetchval("SELECT id FROM entity_event_types WHERE slug = 'founded'")

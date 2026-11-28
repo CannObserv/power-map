@@ -80,7 +80,9 @@ RETRY_POLICY: dict[str, str | InProcess] = {
     # #877: the DB connect and every Jev request share one budget. A Jev attempt
     # is bounded by the script (JEV_TIMEOUT x JEV_ATTEMPTS + its 429 sleeps);
     # normal is 200 orgs, 4 in flight, a few seconds each, plus the wait for a
-    # drain already running (BUSY_RETRIES x BUSY_WAIT).
+    # drain already running (BUSY_RETRIES x BUSY_WAIT). Since #303 step 3 a run
+    # also drains up to 200 roles; measured 2026-11-28, 50 asks take ~2 s, so
+    # 400 asks are ~16 s and the 300 s still holds both with room to spare.
     "power-map-classification": InProcess(
         ("scripts.classify_suggestions",),
         JEV_TIMEOUT * JEV_ATTEMPTS + sum(2**i for i in range(JEV_ATTEMPTS - 1)),
