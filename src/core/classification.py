@@ -31,8 +31,10 @@ import httpx
 from src.core import classification_store as cs
 from src.core import jev_client as jc
 from src.core import org_kind_question as q
+from src.core import role_classification as rc
 from src.core.classification_store import ACTIONS as ACTIONS
 from src.core.classification_store import DECIDING_ACTIONS as DECIDING_ACTIONS
+from src.core.classification_store import DRAIN_LOCK_KEY as DRAIN_LOCK_KEY
 from src.core.classification_store import (
     ORG_KIND,
     Action,
@@ -524,9 +526,6 @@ async def review_queue(db: asyncpg.Connection, *, threshold: float) -> ReviewQue
 
 # --- the drain: rules, then Jev (phase 2) ---------------------------------
 
-# pg_try_advisory_lock key: one drain at a time across workers and processes.
-DRAIN_LOCK_KEY = 8770002
-
 
 _BACKLOG_WHERE = """
 FROM organizations o
@@ -615,33 +614,52 @@ async def drain(
     *,
     origin: Origin,
     ask: AskFn = jc.ask_kind,
+    ask_role: AskFn = jc.ask_role_type,
     client: httpx.AsyncClient | None = None,
     limit: int | None = None,
 ) -> DrainResult:
-    """Run rules for every active org, then ask Jev about the backlog.
+    """Run rules for every active org, then ask Jev about the backlog; then the roles.
 
     One drain at a time (``DRAIN_LOCK_KEY``): a second returns ``busy``. With
     ``JEV_SUGGESTIONS_ENABLED`` off it runs rules only (``disabled``). The
     backlog is the active orgs with no live answer from the pinned model,
-    newest first, at most *limit* (default ``JEV_MAX_PER_RUN``).
+    newest first, at most *limit* (default ``JEV_MAX_PER_RUN``). Then, under
+    the same lock, :func:`rc.drain_roles` does the same for role types; its
+    result is the returned one's ``roles``.
     """
     if not await db.fetchval("SELECT pg_try_advisory_lock($1)", DRAIN_LOCK_KEY):
         return DrainResult(status="busy")
     try:
-        rules_written = await apply_rules(db, await plan_rules(db))
-        if not jc.is_enabled():
-            return DrainResult(status="disabled", rules_written=rules_written)
-        model = jc.get_model()
-        rows = await db.fetch(_BACKLOG_SQL, model, limit or jc.max_per_run())
-        if not rows:
-            return DrainResult(status="idle", rules_written=rules_written)
-        result = await _ask_and_record(
-            db, [r["id"] for r in rows], origin=origin, ask=ask, client=client, replace=False
+        result = await _drain_orgs(db, origin=origin, ask=ask, client=client, limit=limit)
+        result.roles = await rc.drain_roles(
+            db, origin=origin, ask=ask_role, client=client, limit=limit
         )
-        result.rules_written = rules_written
         return result
     finally:
         await db.execute("SELECT pg_advisory_unlock($1)", DRAIN_LOCK_KEY)
+
+
+async def _drain_orgs(
+    db: asyncpg.Connection,
+    *,
+    origin: Origin,
+    ask: AskFn,
+    client: httpx.AsyncClient | None,
+    limit: int | None,
+) -> DrainResult:
+    """The org-kind half of :func:`drain`; the caller holds the lock."""
+    rules_written = await apply_rules(db, await plan_rules(db))
+    if not jc.is_enabled():
+        return DrainResult(status="disabled", rules_written=rules_written)
+    model = jc.get_model()
+    rows = await db.fetch(_BACKLOG_SQL, model, limit or jc.max_per_run())
+    if not rows:
+        return DrainResult(status="idle", rules_written=rules_written)
+    result = await _ask_and_record(
+        db, [r["id"] for r in rows], origin=origin, ask=ask, client=client, replace=False
+    )
+    result.rules_written = rules_written
+    return result
 
 
 async def reask_eligible(

@@ -27,13 +27,25 @@ plan ``docs/plans/2026-11-28-303-step-3-role-type-suggestions.md``.
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
 import asyncpg
+import httpx
 
 from src.core import classification_store as cs
-from src.core.classification_store import ROLE_TYPE, Action, DecisionError
+from src.core import jev_client as jc
+from src.core import role_type_question as rq
+from src.core.classification_store import (
+    DRAIN_LOCK_KEY,
+    ROLE_TYPE,
+    Action,
+    AskFn,
+    DecisionError,
+    DrainResult,
+    Origin,
+)
 from src.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -292,3 +304,117 @@ async def apply_rules(db: asyncpg.Connection, changes: Iterable[RulesChange]) ->
     """Insert the planned rules rows in one transaction; return how many."""
     rows = [(c.role_id, c.value, c.note) for c in changes]
     return await cs.insert_rules(db, ROLE_TYPE, rows, version=RULES_VERSION)
+
+
+async def apply_rules_locked(db: asyncpg.Connection) -> list[RulesChange] | None:
+    """Plan and apply role rules under ``DRAIN_LOCK_KEY``; None when a drain holds it."""
+    if not await db.fetchval("SELECT pg_try_advisory_lock($1)", DRAIN_LOCK_KEY):
+        return None
+    try:
+        changes = await plan_rules(db)
+        await apply_rules(db, changes)
+        return changes
+    finally:
+        await db.execute("SELECT pg_advisory_unlock($1)", DRAIN_LOCK_KEY)
+
+
+# --- Jev: the backlog and the drain -----------------------------------------
+
+# Untyped eligible roles with no live answer from the model, on an org whose
+# kind is settled: set, or dismissed. Each role is asked once per model, and the
+# org's kind is part of what Jev reads, so a role on an org still in the kind
+# review queue waits until the org is decided.
+_BACKLOG_WHERE = f"""
+FROM roles r
+JOIN organizations o ON o.id = r.organization_id
+WHERE {_ELIGIBLE}
+  AND r.role_type_id IS NULL
+  AND (o.org_kind_id IS NOT NULL OR (
+      SELECT m.manual_action FROM classification_suggestions m
+      WHERE m.entity_type = 'organization' AND m.entity_id = o.id
+        AND m.field = 'org_kind' AND m.source = 'manual' AND m.ignored_at IS NULL
+      ORDER BY m.created_at DESC, m.id DESC LIMIT 1) = 'dismiss')
+  AND NOT EXISTS (
+      SELECT 1 FROM classification_suggestions s
+      WHERE s.entity_type = 'role' AND s.entity_id = r.id
+        AND s.field = 'role_type' AND s.source = 'jev'
+        AND s.model = $1 AND s.ignored_at IS NULL)
+"""
+_BACKLOG_SQL = f"SELECT r.id {_BACKLOG_WHERE} ORDER BY r.created_at DESC, r.id LIMIT $2"
+_BACKLOG_COUNT_SQL = f"SELECT count(*) {_BACKLOG_WHERE}"
+
+
+async def jev_backlog_count(db: asyncpg.Connection, model: str) -> int:
+    """Untyped eligible roles, on a settled org, with no live Jev answer from *model*."""
+    return await db.fetchval(_BACKLOG_COUNT_SQL, model)
+
+
+async def _load_role_question(
+    db: asyncpg.Connection, role_ids: Sequence[str]
+) -> tuple[dict[str, rq.RoleState], dict[str, str]]:
+    """What Jev is asked about *role_ids*: each role's state, and the type criteria."""
+    return await rq.load_states(db, role_ids), dict(rq.CRITERIA)
+
+
+async def drain_roles(
+    db: asyncpg.Connection,
+    *,
+    origin: Origin,
+    ask: AskFn = jc.ask_role_type,
+    client: httpx.AsyncClient | None = None,
+    limit: int | None = None,
+) -> DrainResult:
+    """Role rules, then Jev on the role backlog. The caller holds ``DRAIN_LOCK_KEY``.
+
+    :func:`src.core.classification.drain` runs it after the org kinds, under the
+    same lock. Jev is asked only with :func:`jc.is_role_enabled` (``disabled``
+    otherwise), about at most *limit* roles (default ``JEV_MAX_PER_RUN``).
+    """
+    rules_written = await apply_rules(db, await plan_rules(db))
+    if not jc.is_role_enabled():
+        return DrainResult(status="disabled", rules_written=rules_written)
+    rows = await db.fetch(_BACKLOG_SQL, jc.get_model(), limit or jc.max_per_run())
+    if not rows:
+        return DrainResult(status="idle", rules_written=rules_written)
+    result = await cs.ask_and_record(
+        db,
+        ROLE_TYPE,
+        [r["id"] for r in rows],
+        load=_load_role_question,
+        origin=origin,
+        ask=ask,
+        client=client,
+        replace=False,
+    )
+    result.rules_written = rules_written
+    return result
+
+
+async def last_answered_at(db: asyncpg.Connection) -> datetime | None:
+    """When a run last stored a role-type Jev answer (any origin), or None."""
+    return await cs.last_answered_at(db, ROLE_TYPE)
+
+
+@dataclass(frozen=True)
+class RoleJevHealth:
+    """Jev on role types, for the dashboard: the flag, the backlog, failures, tokens."""
+
+    enabled: bool
+    backlog: int
+    last_success: datetime | None
+    failed_runs_7d: int
+    tokens_all: int
+    tokens_month: int
+
+
+async def health(db: asyncpg.Connection) -> RoleJevHealth:
+    """Read role-type Jev health: the flag from the environment, the rest from the runs."""
+    row = await cs.run_stats(db, ROLE_TYPE)
+    return RoleJevHealth(
+        enabled=jc.is_role_enabled(),
+        backlog=await jev_backlog_count(db, jc.get_model()),
+        last_success=row["last_success"],
+        failed_runs_7d=row["failed_7d"],
+        tokens_all=int(row["tokens_all"]),
+        tokens_month=int(row["tokens_month"]),
+    )

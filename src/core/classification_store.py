@@ -234,6 +234,10 @@ async def insert_rules(
 
 # --- Jev: ask, store, record the run ----------------------------------------
 
+# pg_try_advisory_lock key: one drain at a time across workers and processes,
+# for both fields (rules and Jev writes, and bulk accept's plan-then-accept).
+DRAIN_LOCK_KEY = 8770002
+
 # Jev requests in flight at once; answers are stored after each group.
 CONCURRENCY = 4
 # Consecutive groups with no answer before a run gives up (the API is down).
@@ -260,6 +264,9 @@ class DrainResult:
     # A failure that asking again won't fix: no key, a 4xx, a malformed reply,
     # another model answering. The timer alerts on one at once (#833).
     permanent: bool = False
+    # The role-type drain that ran after the org kinds, under the same lock
+    # (#303 step 3); None when this result is itself a field's own, or busy.
+    roles: "DrainResult | None" = None
 
 
 def _retire_jev_sql(spec: FieldSpec) -> str:

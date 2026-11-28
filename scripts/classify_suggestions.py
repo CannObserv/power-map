@@ -1,7 +1,9 @@
-"""Record org-kind suggestions into classification_suggestions (#877).
+"""Record org-kind and role-type suggestions into classification_suggestions (#877, #303).
 
-Sources only *suggest*; nothing here sets an org's kind (an operator does, in
-the admin Kind panel, or with the bulk-accept script). Two sources:
+Sources only *suggest*; nothing here sets an org's kind or a role's type (an
+operator does, on the admin panels, or with the bulk-accept script). Each run
+covers org kinds, then role types (``src.core.role_classification``: the exact
+title, and Jev with ``JEV_ROLE_SUGGESTIONS_ENABLED`` on too). Two sources:
 
 - ``--source rules``: the kind an org's identifiers imply
   (``entity_identifier_types.implies_org_kind_id``). A row is written only when
@@ -43,6 +45,7 @@ import asyncpg
 from scripts._dsn import add_dsn_args, build_parser, resolve_dsn
 from src.core import classification as cls
 from src.core import jev_client as jc
+from src.core import role_classification as rc
 from src.core.classification import RulesChange, plan_rules
 from src.core.logging import configure_logging, get_logger
 from src.core.retry import Backoff, connect_with_retry, retry_async
@@ -55,6 +58,9 @@ EXIT_JEV_FAILED = 3
 STALE_AFTER = timedelta(hours=48)
 # A rough per-org request size for the dry run's estimate (the spike: ~755).
 EST_TOKENS_PER_ORG = 800
+# A role's state is a title and its org's name, kind and registries: a guess
+# until the role gold set measures it.
+EST_TOKENS_PER_ROLE = 600
 # Per Jev request from this script: bounded so the timer's worst case fits
 # its TimeoutStartSec (tests/test_infra_retry.py).
 JEV_TIMEOUT = 30.0
@@ -79,6 +85,12 @@ class Report:
     est_tokens: int | None = None
     # Rules were skipped: a drain held the lock (and applies rules itself).
     busy: bool = False
+    # Role types (#303): the same, for the roles half of the run.
+    role_changes: list[rc.RulesChange] = field(default_factory=list)
+    role_written: int = 0
+    role_jev_enabled: bool = False
+    role_backlog: int | None = None
+    role_would_ask: int | None = None
 
 
 def _record_rules(report: Report, applied: list[RulesChange] | None) -> None:
@@ -92,12 +104,14 @@ def _record_rules(report: Report, applied: list[RulesChange] | None) -> None:
     report.written = len(applied)
 
 
-def bounded_ask(backoff: Backoff) -> cls.AskFn:
-    """``jc.ask_kind`` with this script's bounds, transient failures retried on *backoff*."""
+def bounded_ask(backoff: Backoff, base: cls.AskFn | None = None) -> cls.AskFn:
+    """*base* (default ``jc.ask_kind``, read now; or ``jc.ask_role_type``) with this
+    script's bounds, transient failures retried on *backoff*."""
+    base = base if base is not None else jc.ask_kind
 
-    async def ask(org, crit, **kw):
+    async def ask(state, crit, **kw):
         return await retry_async(
-            lambda: jc.ask_kind(org, crit, timeout=JEV_TIMEOUT, max_attempts=JEV_ATTEMPTS, **kw),
+            lambda: base(state, crit, timeout=JEV_TIMEOUT, max_attempts=JEV_ATTEMPTS, **kw),
             transient=lambda e: isinstance(e, jc.JevError) and e.transient,
             backoff=backoff,
             label="Jev request",
@@ -124,6 +138,7 @@ async def classify(
     execute: bool,
     origin: str = "cli",
     ask: cls.AskFn = jc.ask_kind,
+    ask_role: cls.AskFn = jc.ask_role_type,
     limit: int | None = None,
     reask_ids: Sequence[str] | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -139,9 +154,12 @@ async def classify(
         raise ValueError("--reask-ids needs --source all")
     changes = await plan_rules(conn)
     report = Report(changes=changes, counts=Counter(c.value for c in changes))
+    report.role_changes = await rc.plan_rules(conn)
     if source == "rules":
         if execute:
             _record_rules(report, await cls.apply_rules_locked(conn))
+            applied = await rc.apply_rules_locked(conn)
+            report.role_written = len(applied) if applied is not None else 0
         return report
 
     report.jev_enabled = jc.is_enabled()
@@ -153,7 +171,13 @@ async def classify(
     else:
         report.backlog = await cls.jev_backlog_count(conn, jc.get_model())
         report.would_ask = min(report.backlog, cap)
-    report.est_tokens = report.would_ask * EST_TOKENS_PER_ORG
+    report.role_jev_enabled = jc.is_role_enabled()
+    if reask_ids is None:
+        report.role_backlog = await rc.jev_backlog_count(conn, jc.get_model())
+        report.role_would_ask = min(report.role_backlog, cap)
+    report.est_tokens = report.would_ask * EST_TOKENS_PER_ORG + (
+        (report.role_would_ask or 0) * EST_TOKENS_PER_ROLE if report.role_jev_enabled else 0
+    )
     if not execute:
         return report
     if reask_ids is not None:
@@ -162,7 +186,9 @@ async def classify(
         report.drain.rules_written = report.written
     else:
         for attempt in range(BUSY_RETRIES + 1):
-            report.drain = await cls.drain(conn, origin=origin, ask=ask, limit=cap)
+            report.drain = await cls.drain(
+                conn, origin=origin, ask=ask, ask_role=ask_role, limit=cap
+            )
             if report.drain.status != "busy" or attempt == BUSY_RETRIES:
                 break
             await sleep(BUSY_WAIT)
@@ -170,6 +196,8 @@ async def classify(
             _record_rules(report, None)
         else:
             report.written = report.drain.rules_written
+            if report.drain.roles is not None:
+                report.role_written = report.drain.roles.rules_written
     return report
 
 
@@ -189,6 +217,17 @@ def _log(report: Report, *, source: str, execute: bool) -> None:
             replaced,
             breakdown,
         )
+    if not report.busy:
+        role_counts = Counter(c.value for c in report.role_changes)
+        role_breakdown = ", ".join(f"{k}={n}" for k, n in sorted(role_counts.items()))
+        if execute:
+            logger.info("role rules: wrote %d row(s)", report.role_written)
+        else:
+            logger.info(
+                "role rules: dry run — would write %d row(s): %s",
+                len(report.role_changes),
+                role_breakdown or "no change",
+            )
     if source != "all":
         return
     d = report.drain
@@ -206,15 +245,29 @@ def _log(report: Report, *, source: str, execute: bool) -> None:
             report.est_tokens,
         )
     else:
+        _log_jev("jev", d)
+    if d is None and report.role_backlog is not None:
         logger.info(
-            "jev: %s — asked %d, answered %d, failed %d, %d input tokens%s",
-            d.status,
-            d.asked,
-            d.answered,
-            d.failed,
-            d.input_tokens,
-            f" (last error: {d.error})" if d.error else "",
+            "role jev: dry run — %s; backlog %d, would ask %d.",
+            "enabled" if report.role_jev_enabled else "DISABLED (JEV_ROLE_SUGGESTIONS_ENABLED off)",
+            report.role_backlog,
+            report.role_would_ask,
         )
+    elif d is not None and d.roles is not None:
+        _log_jev("role jev", d.roles)
+
+
+def _log_jev(label: str, d: cls.DrainResult) -> None:
+    logger.info(
+        "%s: %s — asked %d, answered %d, failed %d, %d input tokens%s",
+        label,
+        d.status,
+        d.asked,
+        d.answered,
+        d.failed,
+        d.input_tokens,
+        f" (last error: {d.error})" if d.error else "",
+    )
 
 
 async def run(
@@ -236,16 +289,32 @@ async def run(
             execute=execute,
             origin=origin,
             ask=bounded_ask(backoff),
+            ask_role=bounded_ask(backoff, jc.ask_role_type),
             limit=limit,
             reask_ids=reask_ids,
         )
+        roles = report.drain.roles if report.drain is not None else None
         last = await cls.last_answered_at(conn) if report.drain is not None else None
+        last_role = await rc.last_answered_at(conn) if roles is not None else None
     finally:
         await conn.close()
     _log(report, source=source, execute=execute)
-    code = verdict(report.drain, last, datetime.now(UTC))
-    if code:
-        logger.error("jev_failed: Jev is failing (%s)", report.drain.error)
+    return exit_code(report.drain, last, last_role, datetime.now(UTC))
+
+
+def exit_code(
+    drain: cls.DrainResult | None,
+    last: datetime | None,
+    last_role: datetime | None,
+    now: datetime,
+) -> int:
+    """The run's exit: :func:`verdict` on org kinds and on role types, the worse one."""
+    roles = drain.roles if drain is not None else None
+    code = 0
+    for label, result, answered in (("", drain, last), ("role ", roles, last_role)):
+        if verdict(result, answered, now):
+            logger.error("jev_failed: %sJev is failing (%s)", label, result.error)
+            code = EXIT_JEV_FAILED
     return code
 
 

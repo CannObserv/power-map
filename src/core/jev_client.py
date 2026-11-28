@@ -14,6 +14,8 @@ stays in the backlog for the next drain.
 
 Configuration (environment, read at call time):
     JEV_SUGGESTIONS_ENABLED   1/true/yes to call Jev; anything else, off
+    JEV_ROLE_SUGGESTIONS_ENABLED  1/true/yes to also ask about role types (#303);
+                              needs JEV_SUGGESTIONS_ENABLED on too, the master switch
     TYPESAFE_API_KEY          the API key
     JEV_MODEL                 pinned model, default ``jev-1.14.0``
     JEV_CONFIDENCE_THRESHOLD  0–1, default 0.7: below it, an answer goes to review
@@ -29,6 +31,7 @@ from dataclasses import dataclass
 import httpx
 
 from src.core import org_kind_question as q
+from src.core import role_type_question as rq
 from src.core.logging import get_logger
 from src.core.retry import is_transient_httpx
 
@@ -46,6 +49,7 @@ AUTH_STATUSES = frozenset({401, 403})
 ERROR_EXCERPT_CHARS = 200
 
 ENABLED_ENV = "JEV_SUGGESTIONS_ENABLED"
+ROLE_ENABLED_ENV = "JEV_ROLE_SUGGESTIONS_ENABLED"
 API_KEY_ENV = "TYPESAFE_API_KEY"
 MODEL_ENV = "JEV_MODEL"
 THRESHOLD_ENV = "JEV_CONFIDENCE_THRESHOLD"
@@ -84,9 +88,21 @@ class JevError(Exception):
         return self.status in AUTH_STATUSES
 
 
+def _flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes")
+
+
 def is_enabled() -> bool:
     """Return True if ``JEV_SUGGESTIONS_ENABLED`` is 1/true/yes. Gates calls only."""
-    return os.environ.get(ENABLED_ENV, "").strip().lower() in ("1", "true", "yes")
+    return _flag(ENABLED_ENV)
+
+
+def is_role_enabled() -> bool:
+    """True when Jev may be asked about role types: both flags on (#303 step 3).
+
+    ``JEV_SUGGESTIONS_ENABLED`` stays the one switch that stops every call.
+    """
+    return is_enabled() and _flag(ROLE_ENABLED_ENV)
 
 
 def get_api_key() -> str:
@@ -216,6 +232,32 @@ async def ask_kind(
         q.build_questions(crit),
         crit,
         question_name=q.QUESTION_NAME,
+        api_key=api_key,
+        model=model,
+        client=client,
+        sleep=sleep,
+        max_attempts=max_attempts,
+        timeout=timeout,
+    )
+
+
+async def ask_role_type(
+    role: rq.RoleState,
+    crit: dict[str, str],
+    *,
+    api_key: str,
+    model: str,
+    client: httpx.AsyncClient,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    max_attempts: int = MAX_ATTEMPTS,
+    timeout: float = TIMEOUT,
+) -> JevAnswer:
+    """Ask Jev for one role's type (:func:`ask` with the role-type question)."""
+    return await ask(
+        rq.build_state(role),
+        rq.build_questions(crit),
+        crit,
+        question_name=rq.QUESTION_NAME,
         api_key=api_key,
         model=model,
         client=client,

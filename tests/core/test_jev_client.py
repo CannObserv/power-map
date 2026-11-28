@@ -11,6 +11,7 @@ import pytest
 
 from src.core import jev_client as jc
 from src.core import org_kind_question as q
+from src.core import role_type_question as rq
 
 KEY = "sk-test-SECRET-do-not-log"
 CRIT = q.criteria([("business", "A company"), ("nonprofit", "A charity")])
@@ -242,3 +243,44 @@ async def test_a_missing_key_is_permanent():
     with pytest.raises(jc.JevError) as exc:
         await jc.ask_kind(ORG, CRIT, api_key="", model="jev-1.14.0", client=client)
     assert exc.value.transient is False
+
+
+# --- role types (#303 step 3) ----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("master", "role", "on"),
+    [("1", "1", True), ("1", "", False), ("", "1", False), ("0", "yes", False)],
+)
+def test_role_flag_needs_the_master_flag(monkeypatch, master, role, on):
+    monkeypatch.setenv("JEV_SUGGESTIONS_ENABLED", master)
+    monkeypatch.setenv("JEV_ROLE_SUGGESTIONS_ENABLED", role)
+    assert jc.is_role_enabled() is on
+
+
+async def test_ask_role_type_sends_the_role_question_and_reads_its_answer():
+    role = rq.RoleState("Chief of Staff", "Acme Co", "Business", ())
+    body = {
+        "model": "jev-1.14.0",
+        "answers": {"role_type": {"choice": "none", "confidence": 0.8}},
+        "usage": {"input_tokens": 321},
+    }
+    client, seen = _client((200, body))
+    async with client:
+        answer = await jc.ask_role_type(
+            role, rq.CRITERIA, api_key=KEY, model="jev-1.14.0", client=client, sleep=_no_sleep
+        )
+    sent = json.loads(seen[0].content)
+    assert sent["state"] == rq.build_state(role)
+    assert sent["questions"] == rq.build_questions(rq.CRITERIA)
+    assert (answer.kind, answer.confidence, answer.input_tokens) == ("none", 0.8, 321)
+
+
+async def test_ask_role_type_refuses_an_answer_to_another_question():
+    role = rq.RoleState("Owner", "Acme Co", None, ())
+    client, _ = _client((200, _reply()))  # answers "kind", not "role_type"
+    async with client:
+        with pytest.raises(jc.JevError, match="no answer object for role_type"):
+            await jc.ask_role_type(
+                role, rq.CRITERIA, api_key=KEY, model="jev-1.14.0", client=client, sleep=_no_sleep
+            )
