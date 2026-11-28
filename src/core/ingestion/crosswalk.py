@@ -16,6 +16,9 @@ one write a merge owes the table:
 * **Re-pointing** after a merge (#514). The table stores where each anchor
   resolves, so a merge that retires a row must write the new answer or every
   anchor naming the row keeps pointing at nothing.
+* **Resolving** after a hard delete (#910), for the same reason: the row is gone
+  with no successor, and an anchor still saying `live` reads `stale` in every
+  dry run, which blocks every `--execute`.
 """
 
 import asyncpg
@@ -26,6 +29,7 @@ __all__ = [
     "PRODUCER_SOURCE",
     "TOMBSTONE_TYPE",
     "repoint_anchors",
+    "resolve_deleted_anchors",
 ]
 
 ANCHOR_KINDS = ("person", "organization", "role", "assignment")
@@ -85,3 +89,29 @@ async def repoint_anchors(db: asyncpg.Connection, kind: str, pairs: list[tuple[s
     for loser_id, winner_id in pairs:
         moved += len(await db.fetch(sql, kind, loser_id, winner_id))
     return moved
+
+
+# The walk's answer for a row deleted with no successor (`merge_history`): no
+# pm_id, `deleted_no_successor` — out of scope, so the applier leaves the anchor
+# be, and the marts drop the producer's row on it rather than mint its twin.
+# `exported_pm_id` and `retracted_at` stay: what the producer sent, and history.
+_RESOLVE_DELETED_SQL = """
+UPDATE producer_crosswalk
+   SET pm_id = NULL, resolution = 'deleted_no_successor'
+ WHERE kind = $1 AND pm_id = $2
+RETURNING id
+"""
+
+
+async def resolve_deleted_anchors(db: asyncpg.Connection, kind: str, pm_id: str) -> int:
+    """Resolve every anchor naming a hard-deleted row as ``deleted_no_successor``;
+    return how many.
+
+    ``kind`` is in the crosswalk's vocabulary (``assignment``, not
+    ``role_assignment``). Every source moves, as on a merge. Call it inside the
+    delete's transaction: `delete_entity_ancillary` does, for every admin hard
+    delete (#910).
+    """
+    if kind not in ANCHOR_KINDS:
+        raise ValueError(f"not a crosswalk kind: {kind!r} (one of {', '.join(ANCHOR_KINDS)})")
+    return len(await db.fetch(_RESOLVE_DELETED_SQL, kind, pm_id))

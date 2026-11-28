@@ -69,6 +69,18 @@ def test_a_span_whose_anchor_left_scope_is_neither_diffed_nor_created(build):
     assert SPAN_OUT not in _by_span(built, DATES)
 
 
+def test_a_span_whose_row_a_curator_hard_deleted_is_not_created_again(build):
+    """#910: a hard delete resolves its anchor `deleted_no_successor` (pm_id NULL). The
+    producer still naming the span must not bring it back: the delete sticks."""
+    crosswalk = [r for r in DEFAULT_CROSSWALK if r[3] != SPAN_OUT]
+    crosswalk.append(crosswalk_row(SPAN_OUT, None, "deleted_no_successor", kind="assignment"))
+
+    built = build(crosswalk=tuple(crosswalk))
+
+    assert SPAN_OUT not in _by_span(built, SPANS)
+    assert SPAN_OUT not in _by_span(built, DATES)
+
+
 def test_the_dates_follow_valid_to(build):
     assert _by_span(build(), DATES) == {
         SPAN_OPEN: (RA1, SPAN_OPEN, date(2021, 1, 11), None, True),

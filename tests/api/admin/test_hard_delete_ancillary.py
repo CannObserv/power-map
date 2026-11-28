@@ -101,6 +101,40 @@ async def test_hard_delete_leaves_no_polymorphic_row(client, db, entity_type):
         )
 
 
+#: The crosswalk's kind for each anchorable entity type (#910); a jurisdiction has none.
+ANCHOR_KIND = {
+    "person": "person",
+    "organization": "organization",
+    "role": "role",
+    "role_assignment": "assignment",
+}
+
+
+@pytest.mark.parametrize("entity_type", sorted(ANCHOR_KIND))
+async def test_hard_delete_resolves_the_producers_anchor(client, db, entity_type):
+    """#910: an anchor left `live` on a deleted row reads `stale` in every dry run and
+    blocks every `--execute`; the delete resolves it `deleted_no_successor` instead."""
+    eid = await archived_entity(db, entity_type)
+    xid = generate_id()
+    await db.execute(
+        "INSERT INTO producer_crosswalk"
+        " (id, source, kind, producer_id, exported_pm_id, pm_id, resolution)"
+        " VALUES ($1, 'usa_wa', $2, $3, $4, $4, 'live')",
+        xid,
+        ANCHOR_KIND[entity_type],
+        generate_id(),
+        eid,
+    )
+
+    r = await client.delete(f"/admin/{ROUTES[entity_type]}/{eid}/", headers=HTMX_HEADERS)
+    assert r.status_code == 200, r.text
+
+    anchor = await db.fetchrow(
+        "SELECT exported_pm_id, pm_id, resolution FROM producer_crosswalk WHERE id = $1", xid
+    )
+    assert tuple(anchor) == (eid, None, "deleted_no_successor")
+
+
 async def test_producer_reobserving_a_deleted_identifier_gets_a_new_entity(client, db):
     """Across the seam: resolve_entity mints afresh, not ``organization_archived`` (#481)."""
     eid = await archived_entity(db, "organization")
