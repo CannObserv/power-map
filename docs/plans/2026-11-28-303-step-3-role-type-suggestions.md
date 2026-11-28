@@ -1,7 +1,7 @@
 ---
 title: "#303 step 3: role-type suggestions, gold set, bulk accept, review"
 date: 2026-11-28
-status: draft
+status: approved (operator, 2026-11-28)
 ---
 
 # #303 step 3: role-type suggestions, gold set, bulk accept and review
@@ -72,6 +72,13 @@ The role field joins the org field in the same machinery. It does not fork into 
 4. **PR 2, gold set.** Sample, draft labels, and send the review sheet (unsure rows plus 30 random) to you. Commit `gold.csv` (role_id, slug) once you approve.
 5. **PR 2, score.** Run the harness on `jev-1.14.0` and post the per-slug results to #303, as aggregates only. You approve the trust set, then you turn the flag on and the backlog drains.
 6. **PR 3.** Bulk accept `--field role_type` with D3's title fixes, and the review queue's field switch. Ship gate, CR, merge and deploy. Then a dry run with aggregates posted, and `--execute` only on your word.
+
+## Decisions (operator, 2026-11-28)
+
+- Plan approved.
+- **Jev's criteria live in code**, not in a `role_types` column: no API change.
+- **D4 per slug**: a rules slug, like a Jev slug, is bulk-accepted only once it clears the bar on the gold set.
+- **My call, not yet ruled on:** rules suggest `org_executive` for "Executive Director" on a government org, as D1 reads. A suggestion decides nothing, and the gold set scores the slug before any bulk accept.
 
 ## Open questions / risks
 
