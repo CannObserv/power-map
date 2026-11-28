@@ -223,6 +223,17 @@ async def test_an_absent_span_whose_row_is_gone_is_stale():
     assert entries[S2].kind == "stale"
 
 
+async def test_an_absent_span_whose_row_a_curator_hard_deleted_is_not_diffed():
+    """#910: the hard delete resolved the anchor `deleted_no_successor`, so the span
+    leaves scope instead of reading `stale` above, which no --allow flag lifts."""
+    gone = xa(S2, None, retracted_at=RETRACTED, resolution="deleted_no_successor")
+    store = FakeLiveStore(crosswalk=[gone], tables={"role_assignments": []})
+
+    entries = await _entries(store)
+
+    assert S2 not in entries
+
+
 async def test_report_tables_still_refuse_an_archived_row_as_stale():
     """Only an archiving binding owns the difference between PM's archive and its own."""
     store = FakeLiveStore(

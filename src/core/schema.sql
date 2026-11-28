@@ -4450,6 +4450,27 @@ CREATE TRIGGER trg_producer_crosswalk_updated_at
     BEFORE UPDATE ON producer_crosswalk
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+-- #910: before it, an admin hard delete left its producer's anchor `live` on a row
+-- that no longer exists, read `stale` by every dry run after. The delete now
+-- resolves it (`resolve_deleted_anchors`); this repairs what came before, on the
+-- evidence only: an anchor with a target (any resolution, as the route), no row,
+-- and a tombstone with no successor. A merge tombstone is the re-point's
+-- business. Matches nothing on a re-apply, and nothing once the 90-day tombstone
+-- prune has passed.
+UPDATE producer_crosswalk x
+   SET pm_id = NULL, resolution = 'deleted_no_successor'
+ WHERE x.pm_id IS NOT NULL
+   -- The crosswalk kind's tombstone type: TOMBSTONE_TYPE in src/core/ingestion/crosswalk.py.
+   AND EXISTS (SELECT 1 FROM deleted_entities d
+                WHERE d.entity_type = CASE x.kind WHEN 'assignment' THEN 'role_assignment'
+                                                  ELSE x.kind END
+                  AND d.entity_id = x.pm_id
+                  AND d.merged_into IS NULL)
+   AND NOT EXISTS (SELECT 1 FROM people t WHERE x.kind = 'person' AND t.id = x.pm_id)
+   AND NOT EXISTS (SELECT 1 FROM organizations t WHERE x.kind = 'organization' AND t.id = x.pm_id)
+   AND NOT EXISTS (SELECT 1 FROM roles t WHERE x.kind = 'role' AND t.id = x.pm_id)
+   AND NOT EXISTS (SELECT 1 FROM role_assignments t WHERE x.kind = 'assignment' AND t.id = x.pm_id);
+
 -- ---------------------------------------------------------------------------
 -- Curation overlay (#497 / #490 design § Curation overlay)
 --

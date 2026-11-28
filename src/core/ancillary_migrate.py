@@ -45,6 +45,7 @@ from typing import NamedTuple
 import asyncpg
 
 from src.core.citations import CITABLE_ENTITY_TABLES
+from src.core.ingestion.crosswalk import TOMBSTONE_TYPE, resolve_deleted_anchors
 
 
 class _AncillarySpec(NamedTuple):
@@ -749,6 +750,10 @@ HARD_DELETABLE_TYPES = frozenset(
 )
 
 
+#: The crosswalk kind of each hard-deletable type a producer can anchor (#910).
+_ANCHOR_KIND = {tombstone: kind for kind, tombstone in TOMBSTONE_TYPE.items()}
+
+
 async def delete_entity_ancillary(db: asyncpg.Connection, entity_type: str, entity_id: str) -> None:
     """Drop every polymorphic row an entity owns, before its hard ``DELETE``.
 
@@ -757,8 +762,9 @@ async def delete_entity_ancillary(db: asyncpg.Connection, entity_type: str, enti
     entity row ``FOR UPDATE`` first, so no identifier can land between it and
     the ``DELETE`` for ``refuse_delete_while_identified`` to refuse (#630). The route's
     'deleted' tombstone announces the removal, so no per-table signal is
-    needed. Outliving the entity on purpose: its ``deleted_entities``
-    tombstone. Another entity's event
+    needed. A producer's crosswalk anchor on the entity is resolved
+    ``deleted_no_successor``, not dropped (#910). Outliving the entity on
+    purpose: its ``deleted_entities`` tombstone. Another entity's event
     linking here is not this entity's to drop: the route refuses the delete
     first, via ``inbound_link_conflict`` (#608).
 
@@ -777,6 +783,10 @@ async def delete_entity_ancillary(db: asyncpg.Connection, entity_type: str, enti
     await db.execute(
         f"SELECT 1 FROM {ENTITY_TABLES[entity_type]} WHERE id=$1 FOR UPDATE", entity_id
     )
+    # #910: a producer's anchor on this row would go on saying `live`, and read
+    # `stale` in every dry run after; the delete resolves it, as a merge re-points.
+    if kind := _ANCHOR_KIND.get(entity_type):
+        await resolve_deleted_anchors(db, kind, entity_id)
     if entity_type == "person":
         await db.execute(
             "DELETE FROM citations WHERE entity_type='person_name' AND entity_id IN"
