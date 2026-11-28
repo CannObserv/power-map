@@ -4453,12 +4453,13 @@ CREATE TRIGGER trg_producer_crosswalk_updated_at
 -- #910: before it, an admin hard delete left its producer's anchor `live` on a row
 -- that no longer exists, read `stale` by every dry run after. The delete now
 -- resolves it (`resolve_deleted_anchors`); this repairs what came before, on the
--- evidence only: an in-scope anchor, no row, and a tombstone with no successor.
--- A merge tombstone is the re-point's business. Matches nothing on a re-apply,
--- and nothing once the 90-day tombstone prune has passed.
+-- evidence only: an anchor with a target (any resolution, as the route), no row,
+-- and a tombstone with no successor. A merge tombstone is the re-point's
+-- business. Matches nothing on a re-apply, and nothing once the 90-day tombstone
+-- prune has passed.
 UPDATE producer_crosswalk x
    SET pm_id = NULL, resolution = 'deleted_no_successor'
- WHERE x.resolution IN ('live', 'merged')
+ WHERE x.pm_id IS NOT NULL
    AND EXISTS (SELECT 1 FROM deleted_entities d
                 WHERE d.entity_type = CASE x.kind WHEN 'assignment' THEN 'role_assignment'
                                                   ELSE x.kind END

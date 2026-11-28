@@ -3,9 +3,10 @@
 Before #910 a hard delete never touched `producer_crosswalk`, so an anchor on a
 deleted row kept `resolution = 'live'` and read `stale` in every dry run. The
 route now resolves it (`resolve_deleted_anchors`); the schema repairs what came
-before: an in-scope anchor whose row is gone and whose tombstone names no
-successor. A merged tombstone is the re-point's business, and a missing row with
-no tombstone is no evidence of a delete, so both are left alone.
+before: an anchor whose row is gone and whose tombstone names no successor,
+whatever its resolution, as the route does (CR 1). A merged tombstone is the
+re-point's business, and a missing row with no tombstone is no evidence of a
+delete, so both are left alone.
 """
 
 import pytest
@@ -31,17 +32,18 @@ async def _anchor(conn, kind, pm_id, resolution="live"):
 
 
 async def test_apply_schema_resolves_anchors_a_hard_delete_left_live(db_pool):
-    deleted, merged, survivor, unexplained, present = (generate_id() for _ in range(5))
+    deleted, merged, survivor, unexplained, present, archived = (generate_id() for _ in range(6))
     async with db_pool.acquire() as conn:
         anchors: dict[str, str] = {}
         try:
             await conn.execute("INSERT INTO people (id) VALUES ($1)", present)
             await conn.execute(
                 "INSERT INTO deleted_entities (entity_type, entity_id, merged_into) VALUES"
-                " ('role_assignment', $1, NULL), ('person', $2, $3)",
+                " ('role_assignment', $1, NULL), ('person', $2, $3), ('role_assignment', $4, NULL)",
                 deleted,
                 merged,
                 survivor,
+                archived,
             )
             anchors = {
                 "deleted": await _anchor(conn, "assignment", deleted),
@@ -49,6 +51,7 @@ async def test_apply_schema_resolves_anchors_a_hard_delete_left_live(db_pool):
                 "merged": await _anchor(conn, "person", merged),
                 "unexplained": await _anchor(conn, "person", unexplained),
                 "present": await _anchor(conn, "person", present),
+                "archived": await _anchor(conn, "assignment", archived, "archived"),
             }
 
             await apply_schema(conn)
@@ -66,7 +69,8 @@ async def test_apply_schema_resolves_anchors_a_hard_delete_left_live(db_pool):
                 "DELETE FROM producer_crosswalk WHERE id = ANY($1)", list(anchors.values())
             )
             await conn.execute(
-                "DELETE FROM deleted_entities WHERE entity_id = ANY($1)", [deleted, merged]
+                "DELETE FROM deleted_entities WHERE entity_id = ANY($1)",
+                [deleted, merged, archived],
             )
             await conn.execute("DELETE FROM people WHERE id = $1", present)
 
@@ -76,4 +80,5 @@ async def test_apply_schema_resolves_anchors_a_hard_delete_left_live(db_pool):
         "merged": (merged, "live"),
         "unexplained": (unexplained, "live"),
         "present": (present, "live"),
+        "archived": (None, "deleted_no_successor"),
     }
