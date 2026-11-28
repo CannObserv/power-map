@@ -355,16 +355,21 @@ async def apply_rules_locked(db: asyncpg.Connection) -> list[RulesChange] | None
 # kind is settled: set, or dismissed. Each role is asked once per model, and the
 # org's kind is part of what Jev reads, so a role on an org still in the kind
 # review queue waits until the org is decided.
+# SQL over roles r JOIN organizations o: the roles Jev is asked about (before
+# the once-per-model test). The role gold set samples exactly this population.
+ASKABLE = f"""
+    {_ELIGIBLE}
+    AND r.role_type_id IS NULL
+    AND (o.org_kind_id IS NOT NULL OR (
+        SELECT m.manual_action FROM classification_suggestions m
+        WHERE m.entity_type = 'organization' AND m.entity_id = o.id
+          AND m.field = 'org_kind' AND m.source = 'manual' AND m.ignored_at IS NULL
+        ORDER BY m.created_at DESC, m.id DESC LIMIT 1) = 'dismiss')
+"""
 _BACKLOG_WHERE = f"""
 FROM roles r
 JOIN organizations o ON o.id = r.organization_id
-WHERE {_ELIGIBLE}
-  AND r.role_type_id IS NULL
-  AND (o.org_kind_id IS NOT NULL OR (
-      SELECT m.manual_action FROM classification_suggestions m
-      WHERE m.entity_type = 'organization' AND m.entity_id = o.id
-        AND m.field = 'org_kind' AND m.source = 'manual' AND m.ignored_at IS NULL
-      ORDER BY m.created_at DESC, m.id DESC LIMIT 1) = 'dismiss')
+WHERE {ASKABLE}
   AND NOT EXISTS (
       SELECT 1 FROM classification_suggestions s
       WHERE s.entity_type = 'role' AND s.entity_id = r.id
