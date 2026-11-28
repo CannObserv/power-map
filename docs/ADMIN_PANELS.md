@@ -75,7 +75,11 @@ Phase 2 adds the AI row (Jev's answer and confidence), "accepted from AI · NN %
 
 ### AI suggestions card (#877)
 
-The dashboard's Activity section shows Jev's health (`classification.health`): on, off, or on with no API key (presence only, never the key); the last successful call; orgs awaiting an answer from the pinned model; runs with failures in 7 days; input tokens this month and all time. TypeSafe's price isn't in the repo, so spend shows as tokens. Phase 3b adds the review queue's count (`data-review-count`), the untouched orgs the next bulk accept would take (`data-ready-count`), and a Review link.
+The dashboard's Activity section shows Jev's health (`classification.health`): on, off, or on with no API key (presence only, never the key); the last successful call; orgs awaiting an answer from the pinned model; runs with failures in 7 days; input tokens this month and all time. TypeSafe's price isn't in the repo, so spend shows as tokens. Phase 3b adds the review queue's count (`data-review-count`), the untouched orgs the next bulk accept would take (`data-ready-count`), and a Review link. #303 step 3 adds role types (`role_classification.health`): the role flag, roles awaiting AI (`data-role-backlog`), failed runs and tokens.
+
+### Role Type suggestions panel (#303 step 3)
+
+On the role page, under the structural fields: `GET`/`POST /admin/roles/{id}/type/` (`src/api/admin/roles_type.py`, `_type_panel.html`), the org Kind panel's shape for `org_*` role types: each source's latest answer, then Accept, Set (an `org_*` type), Dismiss and Clear through `record_role_decision`. A role a producer or the structural edit typed with a non-`org_*` type, and every seat, is read-only here: the type and where to change it. No Re-ask until Jev for roles is on. The structural edit records a type it changes as a manual row, so bulk accept leaves that role alone.
 
 ### Kind review queue (#877 phase 3b)
 

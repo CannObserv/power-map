@@ -345,9 +345,9 @@ every run, and rows behind them wait. Raise `--limit` past the stuck count (the 
 counts give it) to reach them. This bites the opt-in statuses most: a `--status
 unsupported` run re-asks the same rows until the validator covers their country.
 
-## Org-kind suggestions (#877)
+## Org-kind and role-type suggestions (#877, #303)
 
-`scripts/classify_suggestions.py` records suggestions; it never sets a kind (the admin Kind panel and bulk accept do).
+`scripts/classify_suggestions.py` records suggestions; it never sets a kind (the admin Kind panel and bulk accept do). Each run also covers role types, Jev only with `JEV_ROLE_SUGGESTIONS_ENABLED` on too (`docs/SCHEMA.md` § role types).
 - `--source rules`: an org's identifier-implied kind (`entity_identifier_types.implies_org_kind_id`), written only when it changed. Run after a deploy that changes the rule seed, and after bulk identifier changes.
 - `--source all`: the drain. Rules, then TypeSafe Jev for the active orgs with no answer from the pinned model, at most `--limit` (default `JEV_MAX_PER_RUN`). The dry run prints the backlog and an estimate of input tokens. `--reask-ids FILE` asks again about those org ids, skipping any an operator decided. Changing `JEV_MODEL` needs no flag: the new model has its own backlog.
 

@@ -80,6 +80,12 @@ The role field joins the org field in the same machinery. It does not fork into 
 - **D4 per slug**: a rules slug, like a Jev slug, is bulk-accepted only once it clears the bar on the gold set.
 - **My call, not yet ruled on:** rules suggest `org_executive` for "Executive Director" on a government org, as D1 reads. A suggestion decides nothing, and the gold set scores the slug before any bulk accept.
 
+## Revisions during PR 1 (2026-11-28)
+
+- **Step 1's bulk-accept and review-queue generalization moves to PR 3**, the first PR that uses them for roles: PR 1 then changes less live code. Step 1 shipped the store, decisions, merge carry, rules and Jev writes, and the ask loop.
+- **"Fills only a NULL type" became "never overwrites a type it didn't set"**: `record_role_decision` acts on an untyped or `org_*`-typed role, so an operator can change their own decision; a producer's type and a seat are refused.
+- **The D2 identifier guard reads `implies_org_kind_id`** (an identifier implying `legislature` or `political_party`) instead of naming identifier slugs: `src/core` stays WA-free (#497).
+
 ## Open questions / risks
 
 - **Jev's criteria live in code (recommended) or in a `role_types.description` column.** The column is a public API change.
