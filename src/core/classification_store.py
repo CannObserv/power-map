@@ -363,8 +363,13 @@ async def _ask_all(
     model: str,
     replace: bool,
 ) -> DrainResult:
-    """Ask Jev about each entity, a few at a time, storing each group's answers."""
+    """Ask Jev about each entity, a few at a time, storing each group's answers.
+
+    An entity with no state (merged or deleted since the backlog was read) is
+    left out, not asked: the run goes on with the rest.
+    """
     states, crit = await load(db, ids)
+    ids = [i for i in ids if i in states]
     result = DrainResult(status="ok")
     dead_groups = 0
     for start in range(0, len(ids), CONCURRENCY):

@@ -10,6 +10,7 @@ import pytest
 import pytest_asyncio
 
 from src.core import classification as cls
+from src.core import classification_store as cs
 from src.core import jev_client as jc
 from src.core import role_classification as rc
 from src.core.db import generate_id
@@ -168,3 +169,29 @@ async def test_role_health_counts_the_backlog_and_reads_the_role_runs(db):
     assert drained.backlog == 0
     assert drained.last_success is not None
     assert drained.tokens_all >= after.tokens_all + 400
+
+
+async def test_a_role_gone_before_its_state_loads_is_skipped_not_fatal(db):
+    """CR 2: a role merged or deleted between the backlog query and the load has no
+    state; the run asks about the rest instead of failing on it."""
+    kept = await _role(db, await _org(db, "business"), "Chief of Staff")
+    gone = generate_id()
+
+    async def load(conn, ids):
+        states, crit = await rc._load_role_question(conn, ids)
+        assert gone not in states
+        return states, crit
+
+    asked: list = []
+    result = await cs.ask_and_record(
+        db,
+        cs.ROLE_TYPE,
+        [gone, kept],
+        load=load,
+        origin="cli",
+        ask=_fake_ask(asked),
+        client=None,
+        replace=False,
+    )
+    assert (result.status, result.asked, result.answered) == ("ok", 1, 1)
+    assert len(await _jev_rows(db, kept)) == 1
