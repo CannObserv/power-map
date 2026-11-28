@@ -1,10 +1,12 @@
-"""HTTP client for TypeSafe Jev org-kind suggestions (#877).
+"""HTTP client for TypeSafe Jev suggestions: org kinds (#877) and role types (#303).
 
 Pure transport: no database. Owns the request shape, the configuration reads,
-the 429/529 retry policy and the response validation. The question itself
-(state, criteria, instructions) is built in ``src/core/org_kind_question.py``,
-which the gold set scores; the orchestration (which orgs, what is stored) is
-``src/core/classification.py``'s drain.
+the 429/529 retry policy and the response validation. :func:`ask` sends one
+Choice question about one entity. The questions themselves (state, criteria,
+instructions), which each gold set scores, are built in
+``src/core/org_kind_question.py`` (:func:`ask_kind`) and
+``src/core/role_type_question.py`` (:func:`ask_role_type`); the orchestration
+(which entities, what is stored) is ``src/core/classification.py``'s drain.
 
 Modelled on the WSLCB Licensing Tracker's ``jev_client.py``: plain ``httpx``,
 the API key read at call time and never logged nor quoted in an error. One org

@@ -14,7 +14,10 @@ The drain (:func:`drain`, phase 2) runs the sources: rules for every active
 org, then Jev for the orgs with no live answer from the pinned model. It runs
 in-process (``src/core/classification_drainer.py``), from the CLI and from the
 daily timer (``scripts/classify_suggestions.py``), one at a time under a
-Postgres advisory lock. It writes suggestions and run rows only.
+Postgres advisory lock. It writes suggestions and run rows only. After the
+org kinds it runs the role types under the same lock
+(``src/core/role_classification.py``); what the two fields share lives in
+``src/core/classification_store.py``.
 
 Design: ``docs/plans/2026-11-24-org-kind-suggestions-design.md``.
 """
