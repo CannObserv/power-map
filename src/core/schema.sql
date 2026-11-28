@@ -4460,6 +4460,7 @@ CREATE TRIGGER trg_producer_crosswalk_updated_at
 UPDATE producer_crosswalk x
    SET pm_id = NULL, resolution = 'deleted_no_successor'
  WHERE x.pm_id IS NOT NULL
+   -- The crosswalk kind's tombstone type: TOMBSTONE_TYPE in src/core/ingestion/crosswalk.py.
    AND EXISTS (SELECT 1 FROM deleted_entities d
                 WHERE d.entity_type = CASE x.kind WHEN 'assignment' THEN 'role_assignment'
                                                   ELSE x.kind END
