@@ -19,20 +19,30 @@ Postgres advisory lock. It writes suggestions and run rows only.
 Design: ``docs/plans/2026-11-24-org-kind-suggestions-design.md``.
 """
 
-import asyncio
-import json
 from collections import Counter
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Literal, get_args
 
 import asyncpg
 import httpx
 
+from src.core import classification_store as cs
 from src.core import jev_client as jc
 from src.core import org_kind_question as q
-from src.core.db import generate_id
+from src.core.classification_store import ACTIONS as ACTIONS
+from src.core.classification_store import DECIDING_ACTIONS as DECIDING_ACTIONS
+from src.core.classification_store import (
+    ORG_KIND,
+    Action,
+    AskFn,
+    DecisionError,
+    DrainResult,
+    Origin,
+)
+from src.core.classification_store import DrainStatus as DrainStatus
+from src.core.classification_store import is_deciding as is_deciding
 from src.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -40,14 +50,7 @@ logger = get_logger(__name__)
 # rules-2 (2026-11-27): one identifier-type rule retired (the seed in schema.sql says which).
 RULES_VERSION = "rules-2"
 
-Action = Literal["accept", "set", "dismiss", "clear"]
-ACTIONS: tuple[Action, ...] = ("accept", "set", "dismiss", "clear")
-DECIDING_ACTIONS = frozenset({"accept", "set", "dismiss"})
 SOURCES = ("rules", "jev", "manual")
-
-
-class DecisionError(ValueError):
-    """An operator decision that can't be recorded; the message is safe to show."""
 
 
 def rules_kind(implied: Iterable[tuple[str, str]]) -> tuple[str | None, str | None]:
@@ -70,37 +73,14 @@ def rules_kind(implied: Iterable[tuple[str, str]]) -> tuple[str | None, str | No
     return "none", "conflict: " + ", ".join(f"{k} ({s})" for k, s in sorted(by_kind.items()))
 
 
-_LATEST_SQL = """
-SELECT DISTINCT ON (source)
-       source, value, manual_action, accepted_source, confidence, model, note, created_by,
-       created_at
-FROM classification_suggestions
-WHERE entity_type = 'organization' AND entity_id = $1 AND field = 'org_kind'
-  AND ignored_at IS NULL
-ORDER BY source, created_at DESC, id DESC
-"""
-
-
 def _touched(org_ref: str) -> str:
-    """SQL: an operator has acted on the org at *org_ref*: any ``manual`` row, an
-    ignored one included. Bulk accept's test, and the review queue's for ``ready``."""
-    return f"""EXISTS (
-    SELECT 1 FROM classification_suggestions t
-    WHERE t.entity_type = 'organization' AND t.entity_id = {org_ref}
-      AND t.field = 'org_kind' AND t.source = 'manual')"""
-
-
-_TOUCHED_SQL = f"SELECT {_touched('$1')}"
+    """SQL: an operator has acted on the org at *org_ref* (:func:`cs.touched`)."""
+    return cs.touched(ORG_KIND, org_ref)
 
 
 async def latest_answers(db: asyncpg.Connection, org_id: str) -> dict[str, asyncpg.Record]:
     """Each source's current answer for an org, keyed by source; ignored rows skipped."""
-    return {r["source"]: r for r in await db.fetch(_LATEST_SQL, org_id)}
-
-
-def is_deciding(manual: asyncpg.Record | None) -> bool:
-    """True when a latest ``manual`` row decides: accept, set or dismiss."""
-    return manual is not None and manual["manual_action"] in DECIDING_ACTIONS
+    return await cs.latest_answers(db, ORG_KIND, org_id)
 
 
 async def is_decided(db: asyncpg.Connection, org_id: str) -> bool:
@@ -140,44 +120,18 @@ async def record_decision(
     *untouched_only* / *undecided_only*) an org an operator has acted on or
     decided.
     """
-    if action not in ACTIONS:
-        raise DecisionError(f"unknown action: {action!r}")
-    if action in ("accept", "set") and not kind:
-        raise DecisionError(f"{action} needs a kind")
-    if action == "accept" and source not in ("rules", "jev"):
-        raise DecisionError("accept needs the source whose answer it takes (rules or jev)")
     async with db.transaction():
-        locked = await db.fetchval(
-            "SELECT id FROM organizations WHERE id=$1 AND archived_at IS NULL FOR UPDATE", org_id
-        )
-        if locked is None:
-            raise DecisionError(f"organization {org_id} not found or archived")
-        if untouched_only and await db.fetchval(_TOUCHED_SQL, org_id):
-            raise DecisionError("an operator has acted on it")
-        if undecided_only and is_deciding((await latest_answers(db, org_id)).get("manual")):
-            raise DecisionError("already decided (stale page?)")
-        kind_id = None
-        if action in ("accept", "set"):
-            kind_id = await db.fetchval("SELECT id FROM org_kinds WHERE slug=$1", kind)
-            if kind_id is None:
-                raise DecisionError(f"unknown kind: {kind!r}")
-        if action == "accept":
-            current = (await latest_answers(db, org_id)).get(source)
-            if current is None or current["value"] != kind:
-                raise DecisionError(f"{source} no longer suggests {kind!r} (stale page?)")
-            note = note or f"accepted {source}"
-        await db.execute(
-            "INSERT INTO classification_suggestions"
-            " (id, entity_type, entity_id, field, source, value, manual_action, accepted_source,"
-            "  note, created_by)"
-            " VALUES ($1, 'organization', $2, 'org_kind', 'manual', $3, $4, $5, $6, $7)",
-            generate_id(),
-            org_id,
-            kind if action in ("accept", "set") else None,
-            action,
-            source if action == "accept" else None,
-            note,
-            user_id,
+        kind_id = await cs.prepare_decision(
+            db,
+            ORG_KIND,
+            entity_id=org_id,
+            action=action,
+            value=kind,
+            source=source,
+            user_id=user_id,
+            note=note,
+            untouched_only=untouched_only,
+            undecided_only=undecided_only,
         )
         await db.execute("UPDATE organizations SET org_kind_id=$1 WHERE id=$2", kind_id, org_id)
     logger.info("org kind decision org=%s action=%s kind=%s", org_id, action, kind)
@@ -192,39 +146,13 @@ async def carry_kind_on_merge(db: asyncpg.Connection, *, loser_id: str, survivor
     deleted: they describe an identity that no longer exists. Survivor rules are
     recomputed by the next rules run, because its identifiers changed.
     """
-    survivor_decided = await is_decided(db, survivor_id)
-    loser_decision = (await latest_answers(db, loser_id)).get("manual")
-    if not survivor_decided and is_deciding(loser_decision):
-        await db.execute(
-            "UPDATE classification_suggestions SET entity_id=$1"
-            " WHERE entity_type='organization' AND entity_id=$2 AND source='manual'",
-            survivor_id,
-            loser_id,
-        )
-        # The moved rows keep their timestamps, so a newer `clear` of the
-        # survivor's own would still read as latest. Restate the carried decision.
-        await db.execute(
-            "INSERT INTO classification_suggestions"
-            " (id, entity_type, entity_id, field, source, value, manual_action, accepted_source,"
-            "  note)"
-            " VALUES ($1, 'organization', $2, 'org_kind', 'manual', $3, $4, $5, $6)",
-            generate_id(),
-            survivor_id,
-            loser_decision["value"],
-            loser_decision["manual_action"],
-            loser_decision["accepted_source"],
-            f"carried from merged {loser_id}",
-        )
+    if await cs.carry_decision_on_merge(db, ORG_KIND, loser_id=loser_id, survivor_id=survivor_id):
         await db.execute(
             "UPDATE organizations SET org_kind_id ="
             " (SELECT org_kind_id FROM organizations WHERE id=$2) WHERE id=$1",
             survivor_id,
             loser_id,
         )
-    await db.execute(
-        "DELETE FROM classification_suggestions WHERE entity_type='organization' AND entity_id=$1",
-        loser_id,
-    )
 
 
 @dataclass(frozen=True)
@@ -284,17 +212,8 @@ async def plan_rules(db: asyncpg.Connection) -> list[RulesChange]:
 
 async def apply_rules(db: asyncpg.Connection, changes: Iterable[RulesChange]) -> int:
     """Insert the planned rules rows in one transaction; return how many."""
-    rows = [(generate_id(), c.org_id, c.value, RULES_VERSION, c.note) for c in changes]
-    if not rows:
-        return 0
-    async with db.transaction():
-        await db.executemany(
-            "INSERT INTO classification_suggestions"
-            " (id, entity_type, entity_id, field, source, value, model, note)"
-            " VALUES ($1, 'organization', $2, 'org_kind', 'rules', $3, $4, $5)",
-            rows,
-        )
-    return len(rows)
+    rows = [(c.org_id, c.value, c.note) for c in changes]
+    return await cs.insert_rules(db, ORG_KIND, rows, version=RULES_VERSION)
 
 
 # --- bulk accept (phase 3) ------------------------------------------------
@@ -607,30 +526,6 @@ async def review_queue(db: asyncpg.Connection, *, threshold: float) -> ReviewQue
 
 # pg_try_advisory_lock key: one drain at a time across workers and processes.
 DRAIN_LOCK_KEY = 8770002
-# Jev requests in flight at once; answers are stored after each group.
-CONCURRENCY = 4
-# Consecutive groups with no answer before a run gives up (the API is down).
-MAX_DEAD_GROUPS = 2
-
-DrainStatus = Literal["ok", "partial", "failed", "busy", "disabled", "idle"]
-Origin = Literal["wake", "tick", "cli", "timer", "reask"]
-AskFn = Callable[..., Awaitable[jc.JevAnswer]]
-
-
-@dataclass
-class DrainResult:
-    """What one drain did. ``busy``/``disabled``/``idle`` asked nothing."""
-
-    status: DrainStatus
-    rules_written: int = 0
-    asked: int = 0
-    answered: int = 0
-    failed: int = 0
-    input_tokens: int = 0
-    error: str | None = None
-    # A failure that asking again won't fix: no key, a 4xx, a malformed reply,
-    # another model answering. The timer alerts on one at once (#833).
-    permanent: bool = False
 
 
 _BACKLOG_WHERE = """
@@ -645,30 +540,6 @@ WHERE o.archived_at IS NULL
 _BACKLOG_SQL = f"SELECT o.id {_BACKLOG_WHERE} ORDER BY o.created_at DESC, o.id LIMIT $2"
 _BACKLOG_COUNT_SQL = f"SELECT count(*) {_BACKLOG_WHERE}"
 
-_RETIRE_JEV_SQL = """
-UPDATE classification_suggestions SET ignored_at = clock_timestamp()
-WHERE entity_type = 'organization' AND entity_id = $1 AND field = 'org_kind'
-  AND source = 'jev' AND model = $2 AND ignored_at IS NULL
-"""
-# Only for an org still active: one archived, merged away or deleted while its
-# request was in flight gets no row (the table has no FK to catch an orphan).
-_INSERT_JEV_SQL = """
-INSERT INTO classification_suggestions
-    (id, entity_type, entity_id, field, source, value, confidence, probabilities,
-     model, input_tokens)
-SELECT $1::text, 'organization', $2::text, 'org_kind', 'jev', $3::text, $4::float8,
-       $5::jsonb, $6::text, $7::int
-WHERE EXISTS (SELECT 1 FROM organizations WHERE id = $2::text AND archived_at IS NULL)
-ON CONFLICT (entity_type, entity_id, field, model)
-    WHERE source = 'jev' AND ignored_at IS NULL
-DO NOTHING
-"""
-_INSERT_RUN_SQL = """
-INSERT INTO classification_runs
-    (id, field, origin, status, model, asked, answered, failed, input_tokens,
-     error, started_at)
-VALUES ($1, 'org_kind', $2, $3, $4, $5, $6, $7, $8, $9, $10)
-"""
 _ACTIVE_SQL = """
 SELECT o.id FROM organizations o
 WHERE o.id = ANY($1::text[]) AND o.archived_at IS NULL
@@ -701,10 +572,8 @@ async def apply_rules_locked(db: asyncpg.Connection) -> list[RulesChange] | None
 
 
 async def last_answered_at(db: asyncpg.Connection) -> datetime | None:
-    """When a run last stored a Jev answer (any origin), or None."""
-    return await db.fetchval(
-        "SELECT max(finished_at) FROM classification_runs WHERE field = 'org_kind' AND answered > 0"
-    )
+    """When a run last stored an org-kind Jev answer (any origin), or None."""
+    return await cs.last_answered_at(db, ORG_KIND)
 
 
 async def jev_backlog_count(db: asyncpg.Connection, model: str) -> int:
@@ -712,73 +581,11 @@ async def jev_backlog_count(db: asyncpg.Connection, model: str) -> int:
     return await db.fetchval(_BACKLOG_COUNT_SQL, model)
 
 
-async def _store_answers(
-    db: asyncpg.Connection, answers: Sequence[tuple[str, jc.JevAnswer]], *, replace: bool
-) -> None:
-    """Insert one ``jev`` row per answer; with *replace*, retire the live one first."""
-    if not answers:
-        return
-    async with db.transaction():
-        for org_id, a in answers:
-            if replace:
-                await db.execute(_RETIRE_JEV_SQL, org_id, a.model)
-            await db.execute(
-                _INSERT_JEV_SQL,
-                generate_id(),
-                org_id,
-                a.kind,
-                a.confidence,
-                json.dumps(a.probabilities) if a.probabilities is not None else None,
-                a.model,
-                a.input_tokens,
-            )
-
-
-async def _ask_all(
-    db: asyncpg.Connection,
-    org_ids: Sequence[str],
-    *,
-    ask: AskFn,
-    client: httpx.AsyncClient,
-    api_key: str,
-    model: str,
-    replace: bool,
-) -> DrainResult:
-    """Ask Jev about each org, a few at a time, storing each group's answers."""
-    crit = q.criteria(await q.load_kinds(db))
-    states = await q.load_states(db, org_ids)
-    result = DrainResult(status="ok")
-    dead_groups = 0
-    for start in range(0, len(org_ids), CONCURRENCY):
-        group = org_ids[start : start + CONCURRENCY]
-        replies = await asyncio.gather(
-            *(ask(states[o], crit, api_key=api_key, model=model, client=client) for o in group),
-            return_exceptions=True,
-        )
-        result.asked += len(group)
-        answers: list[tuple[str, jc.JevAnswer]] = []
-        stop = False
-        for org_id, reply in zip(group, replies, strict=True):
-            if isinstance(reply, jc.JevAnswer) and reply.model != model:
-                reply = jc.JevError(f"answered by {reply.model}, not the pinned {model}")
-            if isinstance(reply, jc.JevAnswer):
-                answers.append((org_id, reply))
-                result.input_tokens += reply.input_tokens
-            elif isinstance(reply, jc.JevError):
-                result.failed += 1
-                result.error = str(reply)
-                result.permanent = result.permanent or not reply.transient
-                stop = stop or reply.auth
-            else:
-                raise reply
-        await _store_answers(db, answers, replace=replace)
-        result.answered += len(answers)
-        dead_groups = 0 if answers else dead_groups + 1
-        if stop or dead_groups >= MAX_DEAD_GROUPS:
-            break
-    if result.failed:
-        result.status = "partial" if result.answered else "failed"
-    return result
+async def _load_org_question(
+    db: asyncpg.Connection, org_ids: Sequence[str]
+) -> tuple[dict[str, q.OrgState], dict[str, str]]:
+    """What Jev is asked about *org_ids*: each org's state, and the kind criteria."""
+    return await q.load_states(db, org_ids), q.criteria(await q.load_kinds(db))
 
 
 async def _ask_and_record(
@@ -791,42 +598,16 @@ async def _ask_and_record(
     replace: bool,
 ) -> DrainResult:
     """Ask about *org_ids* and write the run row (there is always one here)."""
-    started = datetime.now(UTC)
-    model = jc.get_model()
-    api_key = jc.get_api_key()
-    if not api_key:
-        result = DrainResult(status="failed", error=f"{jc.API_KEY_ENV} is not set", permanent=True)
-    elif client is None:
-        async with httpx.AsyncClient() as own:
-            result = await _ask_all(
-                db, org_ids, ask=ask, client=own, api_key=api_key, model=model, replace=replace
-            )
-    else:
-        result = await _ask_all(
-            db, org_ids, ask=ask, client=client, api_key=api_key, model=model, replace=replace
-        )
-    await db.execute(
-        _INSERT_RUN_SQL,
-        generate_id(),
-        origin,
-        result.status,
-        model,
-        result.asked,
-        result.answered,
-        result.failed,
-        result.input_tokens,
-        result.error,
-        started,
+    return await cs.ask_and_record(
+        db,
+        ORG_KIND,
+        org_ids,
+        load=_load_org_question,
+        origin=origin,
+        ask=ask,
+        client=client,
+        replace=replace,
     )
-    if result.failed:
-        logger.warning(
-            "classification %s: %d/%d Jev answers failed (%s)",
-            origin,
-            result.failed,
-            result.asked,
-            result.error,
-        )
-    return result
 
 
 async def drain(
@@ -910,23 +691,10 @@ class JevHealth:
     tokens_month: int
 
 
-_HEALTH_SQL = """
-SELECT max(finished_at) FILTER (WHERE answered > 0) AS last_success,
-       count(*) FILTER (WHERE failed > 0 AND finished_at >= now() - interval '7 days')
-           AS failed_7d,
-       COALESCE(sum(input_tokens), 0) AS tokens_all,
-       COALESCE(sum(input_tokens) FILTER (
-           WHERE finished_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),
-           0) AS tokens_month
-FROM classification_runs
-WHERE field = 'org_kind'
-"""
-
-
 async def health(db: asyncpg.Connection) -> JevHealth:
     """Read Jev's health: config from the environment, the rest from ``classification_runs``."""
     model = jc.get_model()
-    row = await db.fetchrow(_HEALTH_SQL)
+    row = await cs.run_stats(db, ORG_KIND)
     return JevHealth(
         enabled=jc.is_enabled(),
         key_present=bool(jc.get_api_key()),

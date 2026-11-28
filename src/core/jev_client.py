@@ -149,9 +149,12 @@ def _is_unit(value: object) -> bool:
     )
 
 
-def parse_response(data: object, crit: dict[str, str], model: str) -> JevAnswer:
+def parse_response(
+    data: object, crit: dict[str, str], model: str, question_name: str = q.QUESTION_NAME
+) -> JevAnswer:
     """Validate a reply body; raise :class:`JevError` if anything is off.
 
+    The answer is read from *question_name* (the org-kind question's by default).
     A missing or blank ``model`` echo falls back to the requested *model*.
     """
     if not isinstance(data, dict):
@@ -161,9 +164,9 @@ def parse_response(data: object, crit: dict[str, str], model: str) -> JevAnswer:
     if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens < 0:
         raise _malformed("usage.input_tokens is not a non-negative integer")
     answers = data.get("answers")
-    answer = answers.get(q.QUESTION_NAME) if isinstance(answers, dict) else None
+    answer = answers.get(question_name) if isinstance(answers, dict) else None
     if not isinstance(answer, dict):
-        raise _malformed(f"no answer object for {q.QUESTION_NAME}")
+        raise _malformed(f"no answer object for {question_name}")
     choice = answer.get("choice")
     if choice not in crit:
         raise _malformed(f"choice {choice!r} is not an option")
@@ -207,7 +210,35 @@ async def ask_kind(
     max_attempts: int = MAX_ATTEMPTS,
     timeout: float = TIMEOUT,
 ) -> JevAnswer:
-    """Ask Jev for one org's kind.
+    """Ask Jev for one org's kind (:func:`ask` with the org-kind question)."""
+    return await ask(
+        q.build_state(org),
+        q.build_questions(crit),
+        crit,
+        question_name=q.QUESTION_NAME,
+        api_key=api_key,
+        model=model,
+        client=client,
+        sleep=sleep,
+        max_attempts=max_attempts,
+        timeout=timeout,
+    )
+
+
+async def ask(
+    state: dict,
+    questions: dict,
+    crit: dict[str, str],
+    *,
+    question_name: str,
+    api_key: str,
+    model: str,
+    client: httpx.AsyncClient,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    max_attempts: int = MAX_ATTEMPTS,
+    timeout: float = TIMEOUT,
+) -> JevAnswer:
+    """Ask Jev one Choice question, *question_name* over *crit*, about one *state*.
 
     Retries 429/529 up to *max_attempts* attempts, sleeping ``2**attempt``
     seconds between them. Raises :class:`JevError` for a missing key (before
@@ -216,7 +247,7 @@ async def ask_kind(
     """
     if not api_key:
         raise JevError(f"{API_KEY_ENV} is not set")
-    body = build_request(org, crit, model)
+    body = {"model": model, "state": state, "questions": questions}
     headers = {"Authorization": f"Bearer {api_key}"}
     for attempt in range(max_attempts):
         try:
@@ -250,5 +281,5 @@ async def ask_kind(
             data = response.json()
         except ValueError:
             raise _malformed("body is not JSON") from None
-        return parse_response(data, crit, model)
+        return parse_response(data, crit, model, question_name)
     raise AssertionError  # pragma: no cover — the loop always returns or raises
