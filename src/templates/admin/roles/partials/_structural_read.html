@@ -1,5 +1,6 @@
 {# admin/roles/partials/_structural_read.html — role type / jurisdiction / qualifier (read) #}
-<div id="structural-field" style="margin-top:var(--space-5)">
+{# #303: re-fetched when the Type suggestions panel decides a type #}
+<div id="structural-field" style="margin-top:var(--space-5)" hx-get="/admin/roles/{{ role.id }}/inline/structural/" hx-trigger="roleTypeDecided from:body" hx-swap="outerHTML">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-3)">
     <div style="display:flex;align-items:center;gap:var(--space-2)">
       <h3 class="field-group-label" style="margin:0">Role type</h3>

@@ -199,3 +199,32 @@ async def test_dashboard_shows_role_type_health(client, db):
     assert r.status_code == 200
     assert "Role types: AI" in r.text
     assert f'data-role-backlog="{health.backlog}"' in r.text
+
+
+# --- CR 1: the two type surfaces on the role page refresh each other ---------
+
+
+def _events(resp) -> dict:
+    return json.loads(resp.headers["HX-Trigger"])
+
+
+async def test_a_panel_decision_tells_the_structural_block_to_refresh(client, db):
+    role = await _role(db)
+    r = await client.post(
+        f"/admin/roles/{role}/type/", data={"action": "set", "role_type": "org_owner"}, headers=HTMX
+    )
+    assert _events(r).get("roleTypeDecided") is True
+    page = await client.get(f"/admin/roles/{role}/", headers=AUTH)
+    assert 'hx-trigger="roleTypeDecided from:body"' in page.text
+    assert f'hx-get="/admin/roles/{role}/inline/structural/"' in page.text
+
+
+async def test_a_structural_save_tells_the_panel_to_refresh(client, db):
+    role = await _role(db)
+    owner = await db.fetchval("SELECT id FROM role_types WHERE slug = 'org_owner'")
+    r = await client.post(
+        f"/admin/roles/{role}/inline/structural/", data={"role_type_id": owner}, headers=HTMX
+    )
+    assert _events(r).get("roleTypeEdited") is True
+    page = await client.get(f"/admin/roles/{role}/", headers=AUTH)
+    assert 'hx-trigger="load, roleTypeEdited from:body"' in page.text

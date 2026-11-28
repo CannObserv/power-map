@@ -136,4 +136,6 @@ async def role_type_decide(
         body = "Dismissed: no organization role type applies."
     else:
         body = "Type cleared: back to undecided."
-    return templates.TemplateResponse(request, _PANEL, ctx, headers=flash_trigger("success", body))
+    # The structural block above shows the type too: it re-fetches on this event.
+    headers = flash_trigger("success", body, extra={"roleTypeDecided": True})
+    return templates.TemplateResponse(request, _PANEL, ctx, headers=headers)

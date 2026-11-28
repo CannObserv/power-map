@@ -451,7 +451,8 @@ async def role_inline_structural_post(
         request,
         "admin/roles/partials/_structural_read.html",
         {"role": role},
-        headers=flash_trigger("success", flash_body),
+        # #303: the Type suggestions panel re-fetches on this event.
+        headers=flash_trigger("success", flash_body, extra={"roleTypeEdited": True}),
     )
 
 
