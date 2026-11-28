@@ -6,6 +6,7 @@ then Jev (a fake here; nothing calls the API). Dry run by default;
 ``--execute`` writes. The DB-backed tests need TEST_DATABASE_URL.
 """
 
+import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -385,3 +386,19 @@ async def test_all_execute_drains_roles_with_the_role_ask(db, jev_on, monkeypatc
         )
         == "none"
     )
+
+
+@pytest.mark.integration
+async def test_role_rules_skipped_by_a_drain_are_reported_skipped(db, monkeypatch, caplog):
+    """CR 3: org and role rules take the lock in turn; a drain between them makes the
+    role half skip, and the report says so instead of "wrote 0"."""
+
+    async def busy(conn):
+        return None
+
+    monkeypatch.setattr(cs.rc, "apply_rules_locked", busy)
+    caplog.set_level(logging.INFO)
+    report = await classify(db, source="rules", execute=True)
+    assert report.role_busy is True
+    cs._log(report, source="rules", execute=True)
+    assert "role rules: skipped" in caplog.text

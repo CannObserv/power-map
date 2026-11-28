@@ -88,6 +88,8 @@ class Report:
     # Role types (#303): the same, for the roles half of the run.
     role_changes: list[rc.RulesChange] = field(default_factory=list)
     role_written: int = 0
+    # Role rules were skipped: a drain took the lock between the org and role halves.
+    role_busy: bool = False
     role_jev_enabled: bool = False
     role_backlog: int | None = None
     role_would_ask: int | None = None
@@ -159,6 +161,7 @@ async def classify(
         if execute:
             _record_rules(report, await cls.apply_rules_locked(conn))
             applied = await rc.apply_rules_locked(conn)
+            report.role_busy = applied is None
             report.role_written = len(applied) if applied is not None else 0
         return report
 
@@ -217,7 +220,9 @@ def _log(report: Report, *, source: str, execute: bool) -> None:
             replaced,
             breakdown,
         )
-    if not report.busy:
+    if report.role_busy and not report.busy:
+        logger.warning("role rules: skipped — a drain holds the lock and applies rules itself")
+    elif not report.busy:
         role_counts = Counter(c.value for c in report.role_changes)
         role_breakdown = ", ".join(f"{k}={n}" for k, n in sorted(role_counts.items()))
         if execute:
