@@ -173,8 +173,15 @@
       <dd style="margin:0;font-weight:600;{% if role_jev.failed_runs_7d %}color:var(--color-danger){% else %}color:var(--color-text){% endif %}">{{ role_jev.failed_runs_7d }}</dd>
       <dt>Role types: input tokens (this month / all time)</dt>
       <dd style="margin:0;font-weight:600;color:var(--color-text)">{{ "{:,}".format(role_jev.tokens_month) }} / {{ "{:,}".format(role_jev.tokens_all) }}</dd>
+      <dt>Role types: to review</dt>
+      <dd style="margin:0;font-weight:600;color:var(--color-text)" data-role-review-count="{{ role_review_count }}">{{ role_review_count }} roles</dd>
+      <dt>Role types: ready for the bulk accept</dt>
+      <dd style="margin:0;font-weight:600;color:var(--color-text)" data-role-ready-count="{{ role_ready_count }}">{{ role_ready_count }} roles</dd>
     </dl>
-    <a href="/admin/classification/review/" class="btn btn--sm btn--secondary">Review →</a>
+    <div class="btn-group">
+      <a href="/admin/classification/review/" class="btn btn--sm btn--secondary">Review →</a>
+      <a href="/admin/classification/review/?field=role_type" class="btn btn--sm btn--secondary">Type review →</a>
+    </div>
   </div>
 
   {# Import History #}

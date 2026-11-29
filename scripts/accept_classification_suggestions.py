@@ -1,4 +1,6 @@
-"""Bulk-accept org-kind suggestions, as an operator (#877 phase 3, design D7).
+"""Bulk-accept classification suggestions, as an operator: org kinds and role types.
+
+**Org kinds** (``--field org_kind``; #877 phase 3, design D7).
 
 Sets ``organizations.org_kind_id`` for the backlog through
 ``classification.record_decision``, the only writer, one org per transaction,
@@ -22,10 +24,30 @@ Names go to this terminal only; post aggregates. ``--execute`` refuses while
 Jev has orgs to answer (a rules kind can't be checked against an answer that
 hasn't arrived) unless ``--allow-unanswered``.
 
+**Role types** (``--field role_type``; #303 step 3, design D3/D4 as revised
+2026-11-29). Through ``role_classification.record_role_decision``, the only
+writer of ``roles.role_type_id``, the same way, over the askable roles (eligible,
+untyped, on an org whose kind is settled: the gold set's population) that no
+operator has touched. Per slug (D4), there is no acceptance by definition:
+
+- a **rules** type trusted for the deployed ``RULES_VERSION``
+  (``role_classification.TRUSTED_RULES_ROLE_TYPES``), unless Jev answers
+  anything else;
+- a **Jev** type at or above the threshold on a type trusted for its model
+  (``TRUSTED_JEV_ROLE_TYPES``); an untrusted rules type waits for Jev to agree.
+
+D3's title fixes (``Board Memeber``, ``Principle Officer``, a lowercase
+``owner`` / ``lobbyist`` / ``Co-owner``) ride on the acceptances; a fix that
+would collide with another title on the org queues the row
+(``title_collision``). No skim: each trusted slug cleared the bar. ``--execute``
+also refuses while the rules are behind the deployed version (the drain writes
+them within 15 minutes). The report names no role.
+
 Usage:
     uv run python -m scripts.accept_classification_suggestions --field org_kind --operator EMAIL
     uv run python -m scripts.accept_classification_suggestions --field org_kind --operator EMAIL \\
         --execute
+    uv run python -m scripts.accept_classification_suggestions --field role_type --operator EMAIL
 """
 
 import asyncio
@@ -41,14 +63,18 @@ from scripts._dsn import add_dsn_args, build_parser, resolve_dsn
 from scripts.org_kind_gold import GOLD_PATH, read_gold
 from src.core import classification as cls
 from src.core import jev_client as jc
+from src.core import role_classification as rc
 from src.core.logging import configure_logging, get_logger
 
 logger = get_logger(__name__)
 
-FIELDS = ("org_kind",)
+FIELDS = ("org_kind", "role_type")
 # record_decision logs each decision at INFO; a run makes ~1,400 of them, and
 # the manual rows are the audit record. The run's own summary line remains.
-QUIET_LOGGERS = ("src.core.classification",)
+QUIET_LOGGERS = ("src.core.classification", "src.core.role_classification")
+# What each field's report calls its entities, and its queue reasons in order.
+_NOUNS = {"org_kind": ("orgs", "kind"), "role_type": ("roles", "type")}
+_REASONS = {"org_kind": cls.QUEUE_REASONS, "role_type": rc.QUEUE_REASONS}
 # Rules kinds accepted without a skim: the legislature's own identifiers.
 UNSKIMMED_RULES_KINDS = frozenset({"legislature"})
 
@@ -71,20 +97,26 @@ class SkimRow:
 class Report:
     """What a run planned and, with ``--execute``, wrote."""
 
-    items: list[cls.BulkItem]
+    items: list[cls.BulkItem] | list[rc.BulkItem]
     unanswered: int
     field_name: str = "org_kind"
     skim: list[SkimRow] = field(default_factory=list)
     result: cls.BulkResult | None = None
+    # role_type: rules rows the deployed RULES_VERSION has yet to write.
+    rules_pending: int = 0
 
 
-def summarize(items: Iterable[cls.BulkItem]) -> tuple[Counter, Counter]:
-    """Acceptances by ``(source, kind)``, and the queue by reason."""
+def _value(item: cls.BulkItem | rc.BulkItem) -> str | None:
+    return item.kind if isinstance(item, cls.BulkItem) else item.role_type
+
+
+def summarize(items: Iterable[cls.BulkItem | rc.BulkItem]) -> tuple[Counter, Counter]:
+    """Acceptances by ``(source, value)``, and the queue by reason."""
     to_accept: Counter = Counter()
     queue: Counter = Counter()
     for i in items:
         if i.source:
-            to_accept[(i.source, i.kind)] += 1
+            to_accept[(i.source, _value(i))] += 1
         else:
             queue[i.reason] += 1
     return to_accept, queue
@@ -128,8 +160,16 @@ async def accept(
 ) -> Report:
     """Plan the bulk accept and, with *execute*, run it as *operator*."""
     if field_name not in FIELDS:
-        raise UsageError(f"no bulk accept for {field_name!r} yet (only {', '.join(FIELDS)})")
+        raise UsageError(f"no bulk accept for {field_name!r} (only {', '.join(FIELDS)})")
     user_id = await _operator_id(db, operator)
+    if field_name == "role_type":
+        return await _accept_roles(
+            db,
+            user_id=user_id,
+            execute=execute,
+            allow_unanswered=allow_unanswered,
+            threshold=threshold,
+        )
     items = await cls.plan_bulk_accept(db, threshold=threshold)
     unanswered = await cls.jev_backlog_count(db, jc.get_model())
     report = Report(
@@ -153,28 +193,78 @@ async def accept(
     return report
 
 
+async def _accept_roles(
+    db: asyncpg.Connection,
+    *,
+    user_id: str,
+    execute: bool,
+    allow_unanswered: bool,
+    threshold: float,
+) -> Report:
+    """The role-type run: plan, and with *execute*, accept under the drain lock."""
+    report = Report(
+        items=await rc.plan_bulk_accept(db, threshold=threshold),
+        unanswered=await rc.jev_backlog_count(db, jc.get_model()),
+        field_name="role_type",
+        rules_pending=await rc.rules_pending(db),
+    )
+    if not execute:
+        return report
+    if report.rules_pending:
+        raise UsageError(
+            f"the rules are behind {rc.RULES_VERSION}: {report.rules_pending} rows to write;"
+            " the drain writes them within 15 minutes"
+        )
+    if report.unanswered and not allow_unanswered:
+        raise UsageError(
+            f"{report.unanswered} roles are still unanswered by Jev; wait for the backlog to"
+            " drain, or pass --allow-unanswered"
+        )
+    ran = await rc.run_bulk_accept(db, threshold=threshold, user_id=user_id)
+    if ran is None:
+        raise UsageError("a classification drain is running; try again in a minute")
+    report.items, report.result = ran
+    return report
+
+
 def report_lines(report: Report, *, execute: bool) -> list[str]:
-    """The operator's summary. Only the skim list names orgs."""
+    """The operator's summary. Only the org skim list names anything."""
     to_accept, queue = summarize(report.items)
+    entities, noun = _NOUNS[report.field_name]
     lines = [
         f"{'EXECUTE' if execute else 'dry run'} ({report.field_name}):"
-        f" {len(report.items)} untouched orgs with no kind;"
+        f" {len(report.items)} untouched {entities} with no {noun};"
         f" Jev backlog still unanswered: {report.unanswered}",
         f"accept ({to_accept.total()}):",
-        *(f"  {src:<5} {kind:<20} {n}" for (src, kind), n in sorted(to_accept.items())),
+        *(f"  {src:<5} {value:<20} {n}" for (src, value), n in sorted(to_accept.items())),
         f"review queue ({queue.total()}):",
-        *(f"  {reason:<12} {queue[reason]}" for reason in cls.QUEUE_REASONS if queue[reason]),
-        f"skim: rules acceptances outside the legislature ({len(report.skim)}):",
         *(
-            f"  {r.kind:<16} {r.name or '(no name)'}  [{r.org_id}]"
-            + (f"  gold: {r.gold}" if r.gold else "  not in the gold set")
-            for r in sorted(report.skim, key=lambda r: (r.kind, r.name or ""))
+            f"  {reason:<15} {queue[reason]}"
+            for reason in _REASONS[report.field_name]
+            if queue[reason]
         ),
     ]
+    if report.field_name == "role_type":
+        fixes = sum(1 for i in report.items if i.source and i.new_title)
+        lines += [
+            f"title fixes with the acceptances: {fixes}",
+            f"rules still to write ({rc.RULES_VERSION}): {report.rules_pending}",
+        ]
+    else:
+        lines += [
+            f"skim: rules acceptances outside the legislature ({len(report.skim)}):",
+            *(
+                f"  {r.kind:<16} {r.name or '(no name)'}  [{r.org_id}]"
+                + (f"  gold: {r.gold}" if r.gold else "  not in the gold set")
+                for r in sorted(report.skim, key=lambda r: (r.kind, r.name or ""))
+            ),
+        ]
     if report.result is not None:
         accepted, skipped = report.result.accepted, report.result.skipped
         lines.append(f"accepted: {accepted.total()}; skipped: {len(skipped)}")
-        lines += [f"  skipped {org_id}: {why}" for org_id, why in skipped]
+        if report.field_name == "role_type":
+            lines.append(f"titles fixed: {report.result.retitled}")
+        lines += [f"  skipped {entity_id}: {why}" for entity_id, why in skipped]
     return lines
 
 
@@ -227,7 +317,7 @@ def main() -> None:
     parser.add_argument(
         "--allow-unanswered",
         action="store_true",
-        help="Execute even while Jev has orgs to answer",
+        help="Execute even while Jev has entities to answer",
     )
     args = parser.parse_args()
     dsn = resolve_dsn(args, parser)

@@ -17,8 +17,9 @@ Design: ``docs/plans/2026-11-28-303-step-3-role-type-suggestions.md``.
 
 import asyncio
 import json
+from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -260,6 +261,28 @@ async def insert_rules(
 
 # pg_try_advisory_lock key: one drain at a time across workers and processes,
 # for both fields (rules and Jev writes, and bulk accept's plan-then-accept).
+# --- bulk accept: what both fields' plans share ------------------------------
+
+
+@dataclass(frozen=True)
+class JevView:
+    """An entity's live Jev answer, as bulk accept weighs it."""
+
+    value: str
+    confidence: float | None
+    model: str
+
+
+@dataclass
+class BulkResult:
+    """What a bulk-accept run wrote: acceptances by ``(source, value)``, entities it
+    skipped with the reason, and (role types) titles it fixed on the way (D3)."""
+
+    accepted: Counter = field(default_factory=Counter)
+    skipped: list[tuple[str, str]] = field(default_factory=list)
+    retitled: int = 0
+
+
 DRAIN_LOCK_KEY = 8770002
 
 # Jev requests in flight at once; answers are stored after each group.
