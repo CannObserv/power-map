@@ -26,8 +26,9 @@ connecting. Only ``(role_id, role_type)`` is ever committed, at
 ``review`` picks the rows the operator checks; ``finalize`` writes the
 committed set; ``eval-set`` builds the vendored ``typesafe-eval.py`` set from
 it through production's question builder (``role_type_question``), outside
-every work tree; ``score`` reads the harness cache and the rules' live
-suggestions and prints the report per slug, aggregates only.
+every work tree; ``score`` reads the harness cache, answers each gold title with
+this code's rules (``RULES_VERSION``, not prod's last run), and prints the
+report per slug, aggregates only.
 
 Usage:
     uv run python -m scripts.role_type_gold sample --out data/gold-303/worksheet.csv
@@ -349,8 +350,18 @@ def score_jev(
     return score
 
 
+def rules_answers(cases: list[dict]) -> dict[str, str]:
+    """The rules' answer per eval case, as this code (``rc.RULES_VERSION``) gives it.
+
+    Read from each case's title, not from prod's live suggestions: those carry
+    the rules version prod last ran, and the trust set is for the version that
+    ships. Every gold role is askable, so eligible; no rule is ``none``.
+    """
+    return {c["id"]: rc.rules_type(c["state"]["role"]["title"]) or rq.NONE_TYPE for c in cases}
+
+
 def score_rules(gold: list[tuple[str, str]], rules: dict[str, str]) -> dict[str, KindScore]:
-    """Score the rules source's live suggestions against the gold labels.
+    """Score the rules' answers against the gold labels.
 
     A rules ``none`` ("no rule applies") is no answer: only a named type counts.
     """
@@ -385,6 +396,7 @@ def render_report(
         f"Top choice right on {s.correct_all}/{s.cases} ({_pct(top)});"
         f" at confidence ≥ {threshold}, {s.answered} answered ({_pct(coverage)} coverage),"
         f" {sum(t.correct for t in s.types.values())} right. {s.input_tokens:,} input tokens.",
+        f"**Rules** (`{rc.RULES_VERSION}`, as this code answers each gold title).",
         "",
         f"| type | gold | Jev answers ≥ {threshold} | right | precision"
         " | rules suggest | right | precision |",
@@ -455,27 +467,14 @@ async def run_eval_set(dsn: str, out: Path) -> None:
     logger.info("eval-set: %d cases into %s (%d gold roles gone)", len(cases), out, len(missing))
 
 
-_RULES_SQL = """
-SELECT DISTINCT ON (entity_id) entity_id, value FROM classification_suggestions
-WHERE entity_type = 'role' AND field = 'role_type' AND source = 'rules'
-  AND ignored_at IS NULL AND entity_id = ANY($1::text[])
-ORDER BY entity_id, created_at DESC, id DESC
-"""
-
-
-async def run_score(dsn: str, eval_set: Path, cache: Path, model: str, threshold: float) -> str:
-    """Score the harness's replies and the rules source; return the markdown report."""
+def run_score(eval_set: Path, cache: Path, model: str, threshold: float) -> str:
+    """Score the harness's replies and the rules source; return the markdown report (no DB)."""
     with eval_set.open() as f:
         cases = [json.loads(line) for line in f if line.strip()]
     gold = [(c["id"], c["expected"][rq.QUESTION_NAME]) for c in cases]
     crit = cases[0]["questions"][rq.QUESTION_NAME]["criteria"] if cases else {}
     jev_score = score_jev(gold, read_replies(cache), crit, model, threshold)
-    conn = await _connect_read_only(dsn)
-    try:
-        rows = await conn.fetch(_RULES_SQL, [rid for rid, _ in gold])
-    finally:
-        await conn.close()
-    rules = score_rules(gold, {r["entity_id"]: r["value"] for r in rows})
+    rules = score_rules(gold, rules_answers(cases))
     missing = len(read_gold(GOLD_PATH)) - len(gold)
     return render_report(jev_score, rules, missing, threshold)
 
@@ -499,7 +498,7 @@ def main() -> None:
     f.add_argument("--review", type=Path, required=True, help="The operator's review sheet")
     e = sub.add_parser("eval-set", help="Build the harness JSONL from the gold set (read-only)")
     e.add_argument("--out", type=Path, required=True, help="Set JSONL, outside every work tree")
-    c = sub.add_parser("score", help="Score the harness cache and the rules (read-only)")
+    c = sub.add_parser("score", help="Score the harness cache and the rules (no DB)")
     c.add_argument("--set", type=Path, required=True, help="The eval-set JSONL")
     c.add_argument("--cache", type=Path, required=True, help="typesafe-eval.py's --cache file")
     c.add_argument("--model", default=jev.DEFAULT_MODEL, help="The model the harness asked")
@@ -512,8 +511,7 @@ def main() -> None:
         logger.info("finalize: %d labels into %s", len(gold), GOLD_PATH)
         return
     if args.command == "score":
-        dsn = resolve_dsn(args, parser)
-        print(asyncio.run(run_score(dsn, args.set, args.cache, args.model, args.threshold)), end="")
+        print(run_score(args.set, args.cache, args.model, args.threshold), end="")
         return
     out = args.out.expanduser()
     try:

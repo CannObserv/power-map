@@ -10,6 +10,7 @@ import pytest_asyncio
 
 from scripts import role_type_gold as g
 from src.core import classification as cls
+from src.core import role_classification as rc
 from src.core import role_type_question as rq
 from src.core.db import generate_id
 
@@ -125,6 +126,14 @@ def test_rules_none_is_no_answer():
     assert scores["none"].answered == 0
 
 
+def test_the_rules_are_scored_as_this_code_answers_each_title_not_from_prod():
+    def case(rid, title):
+        return {"id": rid, "state": rq.build_state(rq.RoleState(title, "Org", None, ()))}
+
+    cases = [case("a", "Executive  Director"), case("b", "Employee"), case("c", "Chair")]
+    assert g.rules_answers(cases) == {"a": "org_officer", "b": "org_staff", "c": "none"}
+
+
 def test_the_bar_is_90_percent_on_20_answers_and_none_is_never_trusted():
     types = {
         "org_owner": g.KindScore(gold=20, answered=20, correct=18),
@@ -142,6 +151,7 @@ def test_the_report_carries_aggregates_only():
     )
     report = g.render_report(s, g.score_rules(gold, {}), 0, 0.7)
     assert "01SECRETROLEID" not in report
+    assert rc.RULES_VERSION in report
     assert "| org_owner | 1 | 1 | 1 | 100% |" in report
 
 
