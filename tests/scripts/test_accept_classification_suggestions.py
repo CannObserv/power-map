@@ -15,6 +15,7 @@ import pytest_asyncio
 
 from scripts import accept_classification_suggestions as acs
 from src.core import classification as cls
+from src.core import role_classification as rc
 from src.core.db import generate_id
 
 MODEL = "jev-1.14.0"
@@ -73,13 +74,17 @@ def test_report_lines_name_orgs_only_in_the_skim():
     assert "dry run (org_kind)" in text
 
 
+def test_both_fields_have_a_bulk_accept():
+    assert acs.FIELDS == ("org_kind", "role_type")
+
+
 @pytest.mark.integration
 async def test_a_field_without_a_bulk_accept_is_refused(db):
-    """CR 6: --field reaches the run, and only org_kind has a bulk accept yet (#303 adds one)."""
-    with pytest.raises(acs.UsageError, match="no bulk accept for 'role_type'"):
+    """CR 6: --field reaches the run."""
+    with pytest.raises(acs.UsageError, match="no bulk accept for 'bogus'"):
         await acs.accept(
             db,
-            field_name="role_type",
+            field_name="bogus",
             operator="x@test.com",
             execute=False,
             allow_unanswered=True,
@@ -88,9 +93,10 @@ async def test_a_field_without_a_bulk_accept_is_refused(db):
         )
 
 
-def test_a_run_quiets_the_per_decision_log_lines():
+@pytest.mark.parametrize("name", ["src.core.classification", "src.core.role_classification"])
+def test_a_run_quiets_the_per_decision_log_lines(name):
     """CR 5: ~1,400 INFO lines would bury the summary; the manual rows are the record."""
-    logger = logging.getLogger("src.core.classification")
+    logger = logging.getLogger(name)
     before = logger.level
     try:
         acs.quiet_decision_logs()
@@ -98,6 +104,40 @@ def test_a_run_quiets_the_per_decision_log_lines():
         assert logger.isEnabledFor(logging.WARNING)
     finally:
         logger.setLevel(before)
+
+
+def _role_item(role_id, source=None, role_type=None, reason=None, new_title=None):
+    return rc.BulkItem(
+        role_id=role_id,
+        title="Owner",
+        new_title=new_title,
+        rules=None,
+        jev=None,
+        confidence=None,
+        source=source,
+        role_type=role_type,
+        model=None,
+        reason=reason,
+    )
+
+
+def test_the_role_report_counts_types_title_fixes_and_names_no_role():
+    report = acs.Report(
+        items=[
+            _role_item("01AAA", "rules", "org_owner", new_title="Owner"),
+            _role_item("01BBB", "jev", "org_staff"),
+            _role_item("01CCC", reason="title_collision"),
+        ],
+        unanswered=3,
+        field_name="role_type",
+        rules_pending=0,
+    )
+    text = "\n".join(acs.report_lines(report, execute=False))
+    assert "dry run (role_type): 3 untouched roles with no type" in text
+    assert "rules org_owner" in text.replace("  ", " ").replace("  ", " ")
+    assert "title_collision 1" in " ".join(text.split())
+    assert "title fixes with the acceptances: 1" in text
+    assert "01AAA" not in text and "skim" not in text
 
 
 # --- DB-backed -------------------------------------------------------------
@@ -224,3 +264,74 @@ async def test_execute_refuses_while_a_drain_runs(db, db_pool):
         finally:
             await drainer.execute("SELECT pg_advisory_unlock($1)", cls.DRAIN_LOCK_KEY)
     assert await _kind(db, org) is None
+
+
+# --- role types (#303 step 3, PR 3) ----------------------------------------
+
+
+async def _role(db, title, kind="business") -> str:
+    org = await _org(db)
+    await cls.record_decision(db, org_id=org, action="set", kind=kind)
+    rid = generate_id()
+    await db.execute(
+        "INSERT INTO roles (id, organization_id, title) VALUES ($1,$2,$3)", rid, org, title
+    )
+    return rid
+
+
+async def _role_type_and_title(db, role_id):
+    return tuple(
+        await db.fetchrow(
+            "SELECT t.slug, r.title FROM roles r LEFT JOIN role_types t ON t.id = r.role_type_id"
+            " WHERE r.id = $1",
+            role_id,
+        )
+    )
+
+
+async def _rules_current(db):
+    """Write the rules the deployed version would, so the run isn't refused as behind."""
+    await rc.apply_rules(db, await rc.plan_rules(db))
+
+
+@pytest.mark.integration
+async def test_role_execute_accepts_a_trusted_rules_type_and_fixes_the_title(db):
+    role, email = await _role(db, "owner"), await _user(db)
+    await _rules_current(db)
+    report = await _run(db, email, field_name="role_type", execute=True)
+    assert report.result.accepted[("rules", "org_owner")] >= 1
+    assert report.result.retitled >= 1
+    assert await _role_type_and_title(db, role) == ("org_owner", "Owner")
+
+
+@pytest.mark.integration
+async def test_role_dry_run_writes_nothing_and_reports_pending_rules(db):
+    role, email = await _role(db, "Founder"), await _user(db)
+    report = await _run(db, email, field_name="role_type")
+    assert report.result is None and report.rules_pending >= 1
+    assert await _role_type_and_title(db, role) == (None, "Founder")
+
+
+@pytest.mark.integration
+async def test_role_execute_refuses_while_the_rules_are_behind(db):
+    role, email = await _role(db, "Founder"), await _user(db)
+    with pytest.raises(acs.UsageError, match="rules are behind"):
+        await _run(db, email, field_name="role_type", execute=True)
+    assert await _role_type_and_title(db, role) == (None, "Founder")
+
+
+@pytest.mark.integration
+async def test_role_execute_waits_for_jev_unless_told_not_to(db, monkeypatch):
+    await _role(db, "Founder")
+    email = await _user(db)
+    await _rules_current(db)
+    monkeypatch.setattr(rc, "jev_backlog_count", _always(5))
+    with pytest.raises(acs.UsageError, match="5 roles are still unanswered"):
+        await _run(db, email, field_name="role_type", execute=True, allow_unanswered=False)
+
+
+def _always(n):
+    async def count(*_):
+        return n
+
+    return count

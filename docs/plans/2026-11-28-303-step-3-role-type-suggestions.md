@@ -93,6 +93,16 @@ The role field joins the org field in the same machinery. It does not fork into 
 - **Vocabulary revision** (`docs/plans/2026-11-29-303-role-vocabulary-revision-design.md`, approved 2026-11-29; #913 closed as superseded). One org vocabulary for public and private orgs: `org_executive` folded into `org_officer`, `org_staff` added (v0.86.0), and `role-rules-3`. The same 305 roles were relabelled: public seats became `org_board_member`; elected heads, judges and function heads became `org_officer`; the staff long tail became `org_staff`. The operator reviewed 14 unsure rows by pattern ruling, plus a fresh random 30. `score` now answers the rules from each gold title with the shipping `RULES_VERSION`, not from prod's last run.
 - **Re-score** (#303 comment 7250958586; it supersedes the score above): Jev clears the bar for `org_owner`, `org_founder`, `org_officer`, `org_board_member`, `org_lobbyist` and `org_staff`; the rules clear it for all of those but `org_staff`, which has 4 rules answers. `org_member` stays review-only. The trust sets await the operator's approval.
 
+## PR 3 (2026-11-29): the calls made in building it
+
+- **Scope is `ASKABLE`**, the gold set's population: bulk accept and Type review cover untyped eligible roles on an org whose kind is settled. A role on an org still in Kind review waits there, as it does for Jev.
+- **Per slug, no acceptance by definition (D4).** A rules type is accepted only when it is trusted for the deployed `RULES_VERSION`, so a new rules version trusts nothing until it is re-scored. An untrusted rules type (`org_staff`) waits for Jev to agree at a trusted level. Any Jev answer that names something else makes the role `disagree`, as for orgs.
+- **Trust sets in code**, keyed like `TRUSTED_JEV_KINDS`: `TRUSTED_RULES_ROLE_TYPES` (by rules version) and `TRUSTED_JEV_ROLE_TYPES` (by model), as approved (#303 comment 7251064239).
+- **Stale rules refuse `--execute`.** A live rules row answers for the version that wrote it, so the run refuses while `plan_rules` would still write anything.
+- **D3's title fix shares the acceptance's transaction.** A fix that would collide (`uq_role_org_title`'s scope) makes the row `title_collision`, and it waits for review.
+- **Type review is `?field=role_type`** on the Kind review route. It has its own rows template, a sidebar link and dashboard counts, and adds no new route.
+- `JevView` and `BulkResult` (now with `retitled`) moved to `classification_store`, re-exported from `classification` unchanged.
+
 ## Open questions / risks
 
 - **Jev's criteria live in code (recommended) or in a `role_types.description` column.** The column is a public API change.

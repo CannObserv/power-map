@@ -32,6 +32,7 @@ import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal, get_args
 
 import asyncpg
 import httpx
@@ -44,8 +45,10 @@ from src.core.classification_store import (
     ROLE_TYPE,
     Action,
     AskFn,
+    BulkResult,
     DecisionError,
     DrainResult,
+    JevView,
     Origin,
 )
 from src.core.logging import get_logger
@@ -463,3 +466,332 @@ async def health(db: asyncpg.Connection) -> RoleJevHealth:
         tokens_all=int(row["tokens_all"]),
         tokens_month=int(row["tokens_month"]),
     )
+
+
+# --- bulk accept and the review queue (PR 3, design D3/D4) -----------------
+
+# The gold set's trust sets (operator, 2026-11-29; #303 comment 7251064239):
+# the types that cleared the bar (>= 90 % on >= 20 answers). The rules' set is
+# keyed by the rules version it was scored on, so a new RULES_VERSION trusts
+# nothing until it is scored again; Jev's by the answering model.
+TRUSTED_RULES_ROLE_TYPES: dict[str, frozenset[str]] = {
+    "role-rules-3": frozenset(
+        {"org_owner", "org_founder", "org_officer", "org_board_member", "org_lobbyist"}
+    ),
+}
+TRUSTED_JEV_ROLE_TYPES: dict[str, frozenset[str]] = {
+    "jev-1.14.0": frozenset(
+        {
+            "org_owner",
+            "org_founder",
+            "org_officer",
+            "org_board_member",
+            "org_lobbyist",
+            "org_staff",
+        }
+    ),
+}
+
+QueueReason = Literal["disagree", "title_collision", "low", "untrusted", "none", "unanswered"]
+# In the order the bulk-accept report lists them.
+QUEUE_REASONS: tuple[QueueReason, ...] = get_args(QueueReason)
+ReviewReason = Literal[
+    "disagree", "title_collision", "low", "untrusted", "none", "unanswered", "cleared"
+]
+# The queue's reasons: bulk accept's, then a cleared role whose answers it would take.
+REVIEW_REASONS: tuple[ReviewReason, ...] = get_args(ReviewReason)
+_DISPUTES = frozenset({"disagree", "title_collision"})
+
+# D3: the clear errors fixed on the rows bulk accept takes. Misspellings match
+# case-folded; the lowercase forms match exactly, so the org's own casing of
+# anything else (Chairman, Co-Founder) stays.
+_SPELLING_FIXES = {"board memeber": "Board Member", "principle officer": "Principal Officer"}
+_CASE_FIXES = {
+    "owner": "Owner",
+    "lobbyist": "Lobbyist",
+    "co-owner": "Co-Owner",
+    "Co-owner": "Co-Owner",
+}
+
+
+def trusted_rules_types(version: str = RULES_VERSION) -> frozenset[str]:
+    """The rules types bulk accept takes for *version*: none for an unscored version."""
+    return TRUSTED_RULES_ROLE_TYPES.get(version, frozenset())
+
+
+def title_fix(title: str) -> str | None:
+    """D3's fixed title, or None when the title needs no fix."""
+    collapsed = " ".join(title.split())
+    fixed = _SPELLING_FIXES.get(collapsed.casefold()) or _CASE_FIXES.get(collapsed)
+    return fixed if fixed and fixed != title else None
+
+
+def bulk_outcome(
+    rules: str | None, jev: JevView | None, *, threshold: float
+) -> tuple[str, str | None]:
+    """What bulk accept does with a role's live answers (design D4, per slug).
+
+    *rules* is the latest rules value (``none`` or None: no rule applies), *jev*
+    the live Jev answer. Returns ``("rules" | "jev", type)`` to accept, or
+    ``(reason, None)`` to leave the role for the review queue:
+
+    - any rules type with a Jev answer naming anything else: ``disagree``;
+    - a rules type trusted for :data:`RULES_VERSION`: accepted;
+    - otherwise Jev's type at or above *threshold* on a type trusted for its
+      model (an untrusted rules type waits for Jev to agree): else ``low``,
+      ``untrusted``, ``none`` or ``unanswered``.
+    """
+    rules = None if rules in (None, rq.NONE_TYPE) else rules
+    if rules and jev is not None and jev.value != rules:
+        return "disagree", None
+    if rules and rules in trusted_rules_types():
+        return "rules", rules
+    if jev is None:
+        return "unanswered", None
+    if jev.value == rq.NONE_TYPE:
+        return "none", None
+    if jev.confidence is None or jev.confidence < threshold:
+        return "low", None
+    if jev.value not in TRUSTED_JEV_ROLE_TYPES.get(jev.model, frozenset()):
+        return "untrusted", None
+    return "jev", jev.value
+
+
+@dataclass(frozen=True)
+class BulkItem:
+    """One role's bulk-accept outcome: a ``source`` and type to accept, or a ``reason``."""
+
+    role_id: str
+    title: str
+    # D3's fix, applied with the acceptance; None when the title stays.
+    new_title: str | None
+    rules: str | None
+    jev: str | None
+    confidence: float | None
+    source: Literal["rules", "jev"] | None
+    role_type: str | None
+    # The accepted answer's version: RULES_VERSION or the Jev model.
+    model: str | None
+    reason: QueueReason | None
+
+
+# Each role's latest live rules and jev answers.
+_LIVE_CTE = """
+live AS (
+    SELECT DISTINCT ON (entity_id, source) entity_id, source, value, confidence, model
+    FROM classification_suggestions
+    WHERE entity_type = 'role' AND field = 'role_type'
+      AND source IN ('rules', 'jev') AND ignored_at IS NULL
+    ORDER BY entity_id, source, created_at DESC, id DESC)
+"""
+_MANUAL_CTE = """
+manual AS (
+    SELECT DISTINCT ON (entity_id) entity_id, manual_action
+    FROM classification_suggestions
+    WHERE entity_type = 'role' AND field = 'role_type'
+      AND source = 'manual' AND ignored_at IS NULL
+    ORDER BY entity_id, created_at DESC, id DESC)
+"""
+# Askable roles (the gold set's population) whose latest manual row, if any, is
+# a clear; with their live answers and whether a fixed title is taken on the org.
+_QUEUE_INPUT_SQL = f"""
+WITH {_LIVE_CTE}, {_MANUAL_CTE}
+SELECT r.id AS role_id, r.title, r.organization_id AS org_id, dn.display_name AS org_name,
+       m.manual_action, {cs.touched(ROLE_TYPE, "r.id")} AS touched,
+       lr.value AS rules_value, j.value AS jev_value, j.confidence AS jev_confidence,
+       j.model AS jev_model
+FROM roles r
+JOIN organizations o ON o.id = r.organization_id
+LEFT JOIN live lr ON lr.entity_id = r.id AND lr.source = 'rules'
+LEFT JOIN live j ON j.entity_id = r.id AND j.source = 'jev'
+LEFT JOIN manual m ON m.entity_id = r.id
+LEFT JOIN v_org_display_names dn ON dn.organization_id = o.id
+WHERE {ASKABLE}
+  AND (m.manual_action IS NULL OR m.manual_action = 'clear')
+ORDER BY r.id
+"""
+# Another active, non-jurisdictional role on the org holds this title
+# (uq_role_org_title's scope): a fix to it would collide.
+_TITLE_TAKEN_SQL = """
+SELECT EXISTS (
+    SELECT 1 FROM roles o
+    WHERE o.organization_id = $1 AND lower(o.title) = lower($2) AND o.id <> $3
+      AND o.archived_at IS NULL AND o.jurisdiction_id IS NULL)
+"""
+
+
+async def _row_outcome(
+    db: asyncpg.Connection, r: asyncpg.Record, *, threshold: float
+) -> tuple[str, str | None, str | None]:
+    """:func:`bulk_outcome` on a row, plus the D3 title fix: ``(outcome, type, new_title)``.
+
+    The one reading of a row that the plan and the review queue share. An
+    accepted row whose fix would collide is ``title_collision`` (D3: the whole
+    row waits, so one seat isn't counted twice under two spellings).
+    """
+    jev = JevView(r["jev_value"], r["jev_confidence"], r["jev_model"]) if r["jev_value"] else None
+    outcome, role_type = bulk_outcome(r["rules_value"], jev, threshold=threshold)
+    if outcome not in ("rules", "jev"):
+        return outcome, None, None
+    new_title = title_fix(r["title"])
+    if new_title and new_title.casefold() != r["title"].casefold():
+        if await db.fetchval(_TITLE_TAKEN_SQL, r["org_id"], new_title, r["role_id"]):
+            return "title_collision", None, None
+    return outcome, role_type, new_title
+
+
+async def plan_bulk_accept(db: asyncpg.Connection, *, threshold: float) -> list[BulkItem]:
+    """Every askable role no operator has touched, and what bulk accept would do with it."""
+    items = []
+    for r in await db.fetch(_QUEUE_INPUT_SQL):
+        if r["touched"]:
+            continue
+        outcome, role_type, new_title = await _row_outcome(db, r, threshold=threshold)
+        accepted = outcome in ("rules", "jev")
+        items.append(
+            BulkItem(
+                role_id=r["role_id"],
+                title=r["title"],
+                new_title=new_title,
+                rules=r["rules_value"],
+                jev=r["jev_value"],
+                confidence=r["jev_confidence"],
+                source=outcome if accepted else None,
+                role_type=role_type,
+                model=(RULES_VERSION if outcome == "rules" else r["jev_model"])
+                if accepted
+                else None,
+                reason=None if accepted else outcome,
+            )
+        )
+    return items
+
+
+async def apply_bulk_accept(
+    db: asyncpg.Connection, items: Iterable[BulkItem], *, user_id: str
+) -> BulkResult:
+    """Accept each planned item, one transaction per role, fixing its title first (D3).
+
+    Through :func:`record_role_decision` (``untouched_only``), the only writer
+    of ``roles.role_type_id``: a role an operator reached after the plan, or
+    whose answer changed since, is skipped with the reason and left as it was,
+    title included. A fix that collides after all is skipped too.
+    """
+    result = BulkResult()
+    for item in items:
+        if item.source is None:
+            continue
+        try:
+            async with db.transaction():
+                if item.new_title:
+                    await db.execute(
+                        "UPDATE roles SET title=$1 WHERE id=$2", item.new_title, item.role_id
+                    )
+                await record_role_decision(
+                    db,
+                    role_id=item.role_id,
+                    action="accept",
+                    role_type=item.role_type,
+                    source=item.source,
+                    user_id=user_id,
+                    note=f"bulk accept {item.model}",
+                    untouched_only=True,
+                )
+        except DecisionError as e:
+            result.skipped.append((item.role_id, str(e)))
+        except asyncpg.UniqueViolationError:
+            result.skipped.append((item.role_id, "title_collision"))
+        else:
+            result.accepted[(item.source, item.role_type)] += 1
+            result.retitled += bool(item.new_title)
+    return result
+
+
+async def run_bulk_accept(
+    db: asyncpg.Connection, *, threshold: float, user_id: str
+) -> tuple[list[BulkItem], BulkResult] | None:
+    """Plan and apply a bulk accept under ``DRAIN_LOCK_KEY``; None when a drain holds it.
+
+    As for org kinds: the lock keeps the drain's writes out from between the
+    plan and the acceptances.
+    """
+    if not await db.fetchval("SELECT pg_try_advisory_lock($1)", DRAIN_LOCK_KEY):
+        return None
+    try:
+        items = await plan_bulk_accept(db, threshold=threshold)
+        return items, await apply_bulk_accept(db, items, user_id=user_id)
+    finally:
+        await db.execute("SELECT pg_advisory_unlock($1)", DRAIN_LOCK_KEY)
+
+
+async def rules_pending(db: asyncpg.Connection) -> int:
+    """Rules rows the current RULES_VERSION would still write: the live answers are behind."""
+    return len(await plan_rules(db))
+
+
+@dataclass(frozen=True)
+class ReviewItem:
+    """One role in the review queue: its title, org, live answers and why it's there."""
+
+    role_id: str
+    title: str
+    org_id: str
+    org_name: str | None
+    rules: str | None
+    jev: str | None
+    confidence: float | None
+    reason: ReviewReason
+    # The role's latest manual row is a ``clear``: an operator sent it back.
+    cleared: bool
+
+
+@dataclass(frozen=True)
+class ReviewQueue:
+    """The queue, in review order, and the untouched roles the next bulk run would accept."""
+
+    items: list[ReviewItem]
+    ready: int
+
+
+def order_review(items: Iterable[ReviewItem]) -> list[ReviewItem]:
+    """Disputes first, then Jev confidence ascending, no answer last, then the role id."""
+    return sorted(
+        items,
+        key=lambda i: (
+            i.reason not in _DISPUTES,
+            i.confidence is None,
+            i.confidence or 0.0,
+            i.role_id,
+        ),
+    )
+
+
+async def review_queue(db: asyncpg.Connection, *, threshold: float) -> ReviewQueue:
+    """Every undecided askable role bulk accept leaves for an operator, in review order.
+
+    The org-kind queue's contract (:func:`src.core.classification.review_queue`):
+    the reason is the plan's; a cleared role bulk accept would otherwise take is
+    ``cleared``; an untouched one is counted in ``ready``, not listed.
+    """
+    items, ready = [], 0
+    for r in await db.fetch(_QUEUE_INPUT_SQL):
+        outcome, _, _ = await _row_outcome(db, r, threshold=threshold)
+        if outcome in ("rules", "jev"):
+            if not r["touched"]:
+                ready += 1
+                continue
+            outcome = "cleared"
+        items.append(
+            ReviewItem(
+                role_id=r["role_id"],
+                title=r["title"],
+                org_id=r["org_id"],
+                org_name=r["org_name"],
+                rules=r["rules_value"],
+                jev=r["jev_value"],
+                confidence=r["jev_confidence"],
+                reason=outcome,
+                cleared=r["manual_action"] == "clear",
+            )
+        )
+    return ReviewQueue(items=order_review(items), ready=ready)

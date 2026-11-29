@@ -56,6 +56,7 @@ async def dashboard(
     review = await classification.review_queue(db, threshold=jc.confidence_threshold())
     # #303 step 3: role types, the same machinery behind its own flag.
     role_jev = await role_classification.health(db)
+    role_review = await role_classification.review_queue(db, threshold=jc.confidence_threshold())
     return templates.TemplateResponse(
         request,
         "admin/dashboard.html",
@@ -68,5 +69,7 @@ async def dashboard(
             "review_count": len(review.items),
             "ready_count": review.ready,
             "role_jev": role_jev,
+            "role_review_count": len(role_review.items),
+            "role_ready_count": role_review.ready,
         },
     )

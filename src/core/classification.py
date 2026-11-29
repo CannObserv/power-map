@@ -22,9 +22,8 @@ org kinds it runs the role types under the same lock
 Design: ``docs/plans/2026-11-24-org-kind-suggestions-design.md``.
 """
 
-from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, get_args
 
@@ -46,7 +45,9 @@ from src.core.classification_store import (
     DrainResult,
     Origin,
 )
+from src.core.classification_store import BulkResult as BulkResult
 from src.core.classification_store import DrainStatus as DrainStatus
+from src.core.classification_store import JevView as JevView
 from src.core.classification_store import is_deciding as is_deciding
 from src.core.logging import get_logger
 
@@ -237,15 +238,6 @@ QueueReason = Literal["disagree", "conflict", "low", "untrusted", "none", "unans
 QUEUE_REASONS: tuple[QueueReason, ...] = get_args(QueueReason)
 
 
-@dataclass(frozen=True)
-class JevView:
-    """An org's live Jev answer, as bulk accept weighs it."""
-
-    value: str
-    confidence: float | None
-    model: str
-
-
 def bulk_outcome(
     rules: tuple[str, str | None] | None, jev: JevView | None, *, threshold: float
 ) -> tuple[str, str | None]:
@@ -349,14 +341,6 @@ async def plan_bulk_accept(db: asyncpg.Connection, *, threshold: float) -> list[
             )
         )
     return items
-
-
-@dataclass
-class BulkResult:
-    """What a bulk-accept run wrote: acceptances by ``(source, kind)``, and orgs it skipped."""
-
-    accepted: Counter = field(default_factory=Counter)
-    skipped: list[tuple[str, str]] = field(default_factory=list)
 
 
 async def apply_bulk_accept(
