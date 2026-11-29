@@ -287,25 +287,30 @@ class BulkItem:
     reason: QueueReason | None
 
 
-# Each org's latest live rules and jev answers.
-_LIVE_CTE = """
-live AS (
-    SELECT DISTINCT ON (entity_id, source) entity_id, source, value, note, confidence, model
-    FROM classification_suggestions
-    WHERE entity_type = 'organization' AND field = 'org_kind'
-      AND source IN ('rules', 'jev') AND ignored_at IS NULL
-    ORDER BY entity_id, source, created_at DESC, id DESC)
-"""
+def _latest_sql(source: str, cols: str) -> str:
+    """An org's latest live row from *source*: one index lookup per org (LATERAL).
+
+    Not a ``DISTINCT ON`` CTE joined back: the planner misjudges its size and
+    scans it once per org (#303 CR 3, ~400 ms on prod).
+    """
+    return f"""(
+    SELECT {cols} FROM classification_suggestions s
+    WHERE s.entity_type = 'organization' AND s.entity_id = o.id AND s.field = 'org_kind'
+      AND s.source = '{source}' AND s.ignored_at IS NULL
+    ORDER BY s.created_at DESC, s.id DESC LIMIT 1)"""
+
+
+_RULES_LATERAL = _latest_sql("rules", "s.value, s.note, s.model")
+_JEV_LATERAL = _latest_sql("jev", "s.value, s.confidence, s.model")
 
 # Active orgs with no kind and no manual row at all, with their live answers.
 _BULK_INPUT_SQL = f"""
-WITH {_LIVE_CTE}
 SELECT o.id AS org_id,
        r.value AS rules_value, r.note AS rules_note, r.model AS rules_model,
        j.value AS jev_value, j.confidence AS jev_confidence, j.model AS jev_model
 FROM organizations o
-LEFT JOIN live r ON r.entity_id = o.id AND r.source = 'rules'
-LEFT JOIN live j ON j.entity_id = o.id AND j.source = 'jev'
+LEFT JOIN LATERAL {_RULES_LATERAL} r ON TRUE
+LEFT JOIN LATERAL {_JEV_LATERAL} j ON TRUE
 WHERE o.archived_at IS NULL AND o.org_kind_id IS NULL
   AND NOT {_touched("o.id")}
 ORDER BY o.id
@@ -444,21 +449,14 @@ class ReviewQueue:
 
 # Active orgs with no kind whose latest manual row, if any, is a clear.
 _REVIEW_INPUT_SQL = f"""
-WITH {_LIVE_CTE},
-manual AS (
-    SELECT DISTINCT ON (entity_id) entity_id, manual_action
-    FROM classification_suggestions
-    WHERE entity_type = 'organization' AND field = 'org_kind'
-      AND source = 'manual' AND ignored_at IS NULL
-    ORDER BY entity_id, created_at DESC, id DESC)
 SELECT o.id AS org_id, dn.display_name AS name, m.manual_action,
        {_touched("o.id")} AS touched,
        r.value AS rules_value, r.note AS rules_note,
        j.value AS jev_value, j.confidence AS jev_confidence, j.model AS jev_model
 FROM organizations o
-LEFT JOIN live r ON r.entity_id = o.id AND r.source = 'rules'
-LEFT JOIN live j ON j.entity_id = o.id AND j.source = 'jev'
-LEFT JOIN manual m ON m.entity_id = o.id
+LEFT JOIN LATERAL {_RULES_LATERAL} r ON TRUE
+LEFT JOIN LATERAL {_JEV_LATERAL} j ON TRUE
+LEFT JOIN LATERAL {_latest_sql("manual", "s.manual_action")} m ON TRUE
 LEFT JOIN v_org_display_names dn ON dn.organization_id = o.id
 WHERE o.archived_at IS NULL AND o.org_kind_id IS NULL
   AND (m.manual_action IS NULL OR m.manual_action = 'clear')
