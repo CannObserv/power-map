@@ -365,7 +365,7 @@ uv run "${env_args[@]}" python -m scripts.accept_classification_suggestions --fi
 uv run "${env_args[@]}" python -m scripts.accept_classification_suggestions --field org_kind --operator EMAIL --execute  # supervised
 ```
 
-**Role types** (`--field role_type`, #303 step 3, D3/D4) do the same through `record_role_decision`, over askable roles no operator has touched, per slug: a rules type in `TRUSTED_RULES_ROLE_TYPES` for the deployed `RULES_VERSION` unless Jev disagrees, else a Jev type at the threshold in `TRUSTED_JEV_ROLE_TYPES`. D3's title fixes ride on the acceptances; one that would collide queues the row (`title_collision`). No skim, and the report names no role. `--execute` also refuses while the rules are behind the deployed version. The rest wait on Entities › Type review.
+**Role types:** `--field role_type` (#303), per slug, with D3's title fixes; the rules and refusals are in the script's docstring. The rest wait on Entities › Type review.
 
 **Configuration** (`/etc/power-map/.env`, read at call time; the service needs a restart to see a change): `JEV_SUGGESTIONS_ENABLED` (1/true/yes to call Jev; off by default), `TYPESAFE_API_KEY`, `JEV_MODEL` (default `jev-1.14.0`), `JEV_CONFIDENCE_THRESHOLD` (0.7), `JEV_MAX_PER_RUN` (2000). One org per request, so production asks exactly the question the gold set scores (`src/core/org_kind_question.py`; changing its text or a kind's `description` means re-scoring).
 
