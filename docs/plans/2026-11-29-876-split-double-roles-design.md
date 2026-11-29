@@ -1,6 +1,6 @@
 # Split double roles into single-office roles — design (#876)
 
-Status: draft, awaiting operator approval. Open questions answered 2026-11-29 (fold, relay).
+Status: approved 2026-11-29. Open questions answered 2026-11-29 (fold, relay).
 Follows #303 (org role-type vocabulary; [design](2026-11-24-org-role-type-vocabulary-design.md),
 [revision](2026-11-29-303-role-vocabulary-revision-design.md)).
 
