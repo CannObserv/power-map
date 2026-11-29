@@ -15,7 +15,7 @@ and the script can't disagree. Untouched orgs the next bulk run would accept
 aren't listed; the dashboard counts them.
 
 Each row's Accept rules, Accept AI, Set and Dismiss post one
-``POST /admin/classification/review/{org_id}/`` through
+``POST /admin/classification/review/{entity_id}/`` through
 ``record_decision(undecided_only=True)``, the only writer of
 ``organizations.org_kind_id``: an org decided elsewhere since the page loaded
 is refused, never overwritten. HTMX gets the current page's region back (the
@@ -146,9 +146,9 @@ async def review_queue(
     return templates.TemplateResponse(request, _PAGE, ctx, headers=headers)
 
 
-@router.post("/{org_id}/")
+@router.post("/{entity_id}/")
 async def review_decide(
-    org_id: str,
+    entity_id: str,
     request: Request,
     action: str = Form(...),
     kind: str = Form(""),
@@ -164,7 +164,7 @@ async def review_decide(
     page_size = min(max(page_size, PAGE_SIZE_MIN), PAGE_SIZE_MAX)
     if field == "role_type":
         return await _decide_role(
-            org_id,
+            entity_id,
             request,
             action=action,
             role_type=role_type,
@@ -177,7 +177,7 @@ async def review_decide(
     name = await db.fetchval(
         "SELECT COALESCE(dn.display_name, '(unnamed)') FROM organizations o"
         " LEFT JOIN v_org_display_names dn ON dn.organization_id = o.id WHERE o.id = $1",
-        org_id,
+        entity_id,
     )
     if name is None:
         raise HTTPException(status_code=404)
@@ -186,7 +186,7 @@ async def review_decide(
             raise classification.DecisionError(f"not a review action: {action!r}")
         await classification.record_decision(
             db,
-            org_id=org_id,
+            org_id=entity_id,
             action=action,
             kind=kind or None,
             source=source or None,
