@@ -125,6 +125,7 @@ async def test_page_lists_a_queued_role_with_its_org_answers_and_actions(client,
     # Set offers the org_* types only.
     assert 'value="org_staff"' in row and 'value="committee_member"' not in row
     assert 'aria-current="page">Type review' in r.text
+    assert "merge the two on the role's page before you accept" in r.text
 
 
 async def test_the_org_queue_is_unchanged_by_default(client, db):

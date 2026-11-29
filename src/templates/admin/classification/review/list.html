@@ -10,7 +10,7 @@
 {% block content %}
 <div class="page-header"><h1>{{ heading }}</h1></div>
 {% if roles %}
-<p>Roles whose type the bulk accept left for a person to decide: the rules and the AI disagree, a title fix would collide with another title at the organization, the AI isn't sure or isn't trusted for that type yet, or there's no answer. Only roles at an organization whose kind is settled are listed. Disagreements come first, then the least confident answers. Accept an answer, set another type, or dismiss (no type applies). A role you clear on its page comes back here.</p>
+<p>Roles whose type the bulk accept left for a person to decide: the rules and the AI disagree, a title fix would collide with another title at the organization, the AI isn't sure or isn't trusted for that type yet, or there's no answer. Only roles at an organization whose kind is settled are listed. Disagreements come first, then the least confident answers. Accept an answer, set another type, or dismiss (no type applies). A title-fix collision usually means a duplicate role: merge the two on the role's page before you accept. A role you clear on its page comes back here.</p>
 {% else %}
 <p>Organizations whose kind the bulk accept left for a person to decide: the rules and the AI disagree, the identifiers conflict, the AI isn't sure or isn't trusted for that kind yet, or there's no answer. Disagreements come first, then the least confident answers. Accept an answer, set another kind, or dismiss (no kind applies). An organization you clear on its page comes back here.</p>
 {% endif %}
