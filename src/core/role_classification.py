@@ -50,11 +50,14 @@ from src.core.logging import get_logger
 
 logger = get_logger(__name__)
 
-RULES_VERSION = "role-rules-1"
+# role-rules-2 (2026-11-29): "President and CEO" / "President & CEO" retired: two
+# roles, for #876 to split (operator ruling on the role gold set).
+RULES_VERSION = "role-rules-2"
 
 # Exact titles (whitespace collapsed, case-folded) → the type they suggest: the
 # vocabulary design's D1 table, plus D3's known typo (`Board Memeber`). A title
-# naming two roles ("CEO & Founder") is #876's to split, so it has no rule.
+# naming two roles ("CEO & Founder", "President & CEO") is #876's to split, so it
+# has no rule.
 RULES_TITLES: dict[str, str] = {
     "owner": "org_owner",
     "co-owner": "org_owner",
@@ -65,8 +68,6 @@ RULES_TITLES: dict[str, str] = {
     "chief executive officer": "org_executive",
     "executive director": "org_executive",
     "interim executive director": "org_executive",
-    "president and ceo": "org_executive",
-    "president & ceo": "org_executive",
     "coo": "org_officer",
     "chief operating officer": "org_officer",
     "cfo": "org_officer",

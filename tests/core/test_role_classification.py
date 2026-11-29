@@ -26,7 +26,6 @@ from src.core.db import generate_id
         ("Managing Member", "org_owner"),
         ("Co-Founder", "org_founder"),
         ("CEO", "org_executive"),
-        ("President & CEO", "org_executive"),
         ("Interim Executive Director", "org_executive"),
         ("CFO", "org_officer"),
         ("Chief Science Officer", "org_officer"),
@@ -51,6 +50,8 @@ def test_an_exact_title_suggests_its_type(title, expected):
         "Principal Officer",
         "Advisory Board Member",
         "CEO & Founder",  # two roles: #876 splits it, never typed by precedence
+        "President & CEO",  # two roles too (operator, 2026-11-29)
+        "President and CEO",
         "Founder and President",
         "Employee",
         "Chief of Staff",

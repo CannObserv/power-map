@@ -227,7 +227,7 @@ async def seed_admin_fixtures(db) -> dict:
             s["role_id"],
             source,
             value,
-            "role-rules-1" if source == "rules" else "jev-1.14.0",
+            "role-rules-2" if source == "rules" else "jev-1.14.0",
             confidence,
         )
     org_sub = await seed_subresources(db, "organization", s["org_id"], ident_types["organization"])
