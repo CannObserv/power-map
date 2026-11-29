@@ -68,6 +68,9 @@ data/schema_parity
 # #877 gold-set worksheets: org names, never committed (the repo is public;
 # only docs/research/org-kind/gold.csv, org_id + kind, is)
 data/gold-877/
+# #303 role gold-set worksheets: role titles and org names, never committed
+# (only docs/research/role-type/gold.csv, role_id + role_type, is)
+data/gold-303/
 src/core/ingestion/mapping/target
 src/core/ingestion/mapping/logs
 src/core/ingestion/mapping/dbt_packages

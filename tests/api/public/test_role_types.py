@@ -179,11 +179,11 @@ async def test_role_types_legislative_vocab_seeded(client, api_key):
 _ORG_VOCAB = {
     "org_owner": "Organization Owner",
     "org_founder": "Organization Founder",
-    "org_executive": "Organization Executive",
     "org_officer": "Organization Officer",
     "org_board_member": "Organization Board Member",
     "org_lobbyist": "Organization Lobbyist",
     "org_member": "Organization Member",
+    "org_staff": "Organization Staff",
 }
 
 
@@ -194,10 +194,12 @@ async def test_role_types_org_vocab_seeded(client, api_key):
     role_types has no remote write path, so a producer learns these slugs only
     from this catalog. All seven are non-jurisdictional, take no qualifier
     policy, and make no single-holder claim (co-owners, co-CEOs, boards).
+    `org_executive` is retired into `org_officer` (2026-11-29 revision).
     """
     response = await client.get("/api/v1/role-types", headers={"X-API-Key": api_key})
     by_slug = {r["slug"]: r for r in response.json()["data"]}
     assert set(_ORG_VOCAB) <= set(by_slug)
+    assert "org_executive" not in by_slug
     for slug, display_name in _ORG_VOCAB.items():
         row = by_slug[slug]
         assert row["display_name"] == display_name

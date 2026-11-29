@@ -6,6 +6,8 @@ status: accepted (D1–D3, D6, D7); D4–D5 revised 2026-11-24, detail follows t
 
 # Organization role-type vocabulary (#303)
 
+> **Revised 2026-11-29:** D1's vocabulary and its public-office exclusion, and D2 in part, are superseded by [`2026-11-29-303-role-vocabulary-revision-design.md`](2026-11-29-303-role-vocabulary-revision-design.md): one org vocabulary for public and private orgs, `org_executive` folded into `org_officer`, `org_staff` added.
+
 > **Revision, 2026-11-24 (operator).**
 > - The seven `org_*` slugs are confirmed.
 > - Compound titles will be split, not typed once by precedence (#876).

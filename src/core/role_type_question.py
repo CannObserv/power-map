@@ -4,12 +4,13 @@ Both the production drain (``src/core/role_classification.py``) and the role
 gold set build their requests from here, so the gold set scores exactly what
 runs. One role per request: the state holds one ``role``, and the question is
 one Choice named ``role_type`` over the seven ``org_*`` role types plus
-``none``.
+``none``. They apply to any org, public or private (the 2026-11-29 revision).
 
 The criteria are written here, not read from ``role_types`` (operator decision,
 2026-11-28): the table has no description column, and adding one would change
 ``GET /role-types`` for text only the classifier reads. Each criterion states
-the concept from the vocabulary design's D1.
+the concept from the vocabulary table in
+``docs/plans/2026-11-29-303-role-vocabulary-revision-design.md``.
 
 What is sent: the role's title, its org's display name, the org's kind (its
 display name, once an operator has settled it), and the full names of the
@@ -17,7 +18,8 @@ public registries that list the org (never the identifier values). Never a
 person's name: the role's holders are not read at all. Changing ``CONTEXT``,
 ``INSTRUCTIONS``, a criterion or the state means re-scoring the gold set.
 
-Design: ``docs/plans/2026-11-24-org-role-type-vocabulary-design.md`` (D1, D4).
+Design: ``docs/plans/2026-11-24-org-role-type-vocabulary-design.md`` (D4), revised
+``docs/plans/2026-11-29-303-role-vocabulary-revision-design.md``.
 """
 
 from collections import defaultdict
@@ -42,20 +44,20 @@ NONE_TYPE = "none"
 #: The options, in vocabulary (seed id) order, then ``none``.
 CRITERIA: dict[str, str] = {
     "org_owner": (
-        "Holds equity or ownership in the organization: an owner, co-owner or managing member"
+        "Holds equity or ownership in the organization: an owner, co-owner or managing "
+        "member, or a principal or partner of a small firm"
     ),
     "org_founder": "Founded or co-founded the organization",
-    "org_executive": (
-        "The organization's chief executive: a CEO, an executive director, or the appointed "
-        "head of a company, nonprofit or agency (not an elected office)"
-    ),
     "org_officer": (
-        "A named officer below the chief executive: a chief operating or financial officer, "
-        "general counsel, a vice president, or another chief officer"
+        "Leads the organization or one of its major functions: the chief executive (a CEO "
+        "or executive director), another chief officer, a vice president, general counsel, "
+        "an agency director or deputy director, a division head; an elected or appointed "
+        "head of a public body (a mayor, governor, county executive, attorney general or "
+        "prosecuting attorney); or a judge"
     ),
     "org_board_member": (
-        "A seat on the organization's governing board of directors, including its chair "
-        "or president"
+        "A seat on a governing or advisory body of the organization, public or private: a "
+        "board, council, commission or advisory committee, including its chair or president"
     ),
     "org_lobbyist": (
         "Lobbies government for or on behalf of the organization, as staff or under contract"
@@ -64,9 +66,13 @@ CRITERIA: dict[str, str] = {
         "A member of a membership organization (an association, coalition, union, cooperative "
         "or network), or the organization's representative in one"
     ),
+    "org_staff": (
+        "Anyone else employed by the organization: a manager, coordinator, specialist, "
+        "analyst, staff attorney, assistant or employee"
+    ),
     NONE_TYPE: (
-        "None of the others: an elected or public office, a legislative, committee or party "
-        "role, a staff position or employee, a title naming more than one role, or anything else"
+        "None of the others: a title naming more than one role, or a title that is not a "
+        "position at the organization"
     ),
 }
 

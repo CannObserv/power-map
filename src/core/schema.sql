@@ -2482,12 +2482,14 @@ END $$;
 -- peers (chamber_majority_leader, ...) are seeded only on first observation.
 -- The pre-#266 coarse `member` was split into committee_member + party_member.
 -- #303 vocab (all non-jurisdictional, every flag FALSE, occupancy `shared`): the
--- coarse organization functions org_owner/org_founder/org_executive/org_officer/
--- org_board_member/org_lobbyist/org_member, for any org without a more specific
--- prefix. The org's own label (CEO, President, Executive Director, Chairman,
--- Co-Owner) stays in the title. Seeded ahead of the data for the same reason as
--- the at-large seat: no remote write path. Reserved-not-seeded: org_board_chair,
--- org_staff. tests/core/test_role_type_prefix_sweep.py enforces the prefixes.
+-- coarse organization functions org_owner/org_founder/org_officer/
+-- org_board_member/org_lobbyist/org_member/org_staff, for any org, public or
+-- private, without a more specific prefix. The org's own label (CEO, President,
+-- Executive Director, Chairman, Co-Owner) stays in the title. Seeded ahead of the
+-- data for the same reason as the at-large seat: no remote write path.
+-- org_executive was folded into org_officer (2026-11-29 revision; retired below).
+-- Reserved-not-seeded: org_board_chair. tests/core/test_role_type_prefix_sweep.py
+-- enforces the prefixes.
 DROP TABLE IF EXISTS pg_temp._seed_role_types;
 CREATE TEMP TABLE _seed_role_types (LIKE role_types INCLUDING ALL);
 
@@ -2508,11 +2510,11 @@ INSERT INTO _seed_role_types (id, slug, display_name, expects_jurisdiction, requ
     ('01KX000000000000000000000C', 'party_member',                       'Party Member',                       FALSE, FALSE, FALSE, 'shared'),
     ('01KX000000000000000000000E', 'org_owner',                          'Organization Owner',                 FALSE, FALSE, FALSE, 'shared'),
     ('01KX000000000000000000000F', 'org_founder',                        'Organization Founder',               FALSE, FALSE, FALSE, 'shared'),
-    ('01KX000000000000000000000G', 'org_executive',                      'Organization Executive',             FALSE, FALSE, FALSE, 'shared'),
     ('01KX000000000000000000000H', 'org_officer',                        'Organization Officer',               FALSE, FALSE, FALSE, 'shared'),
     ('01KX000000000000000000000J', 'org_board_member',                   'Organization Board Member',          FALSE, FALSE, FALSE, 'shared'),
     ('01KX000000000000000000000K', 'org_lobbyist',                       'Organization Lobbyist',              FALSE, FALSE, FALSE, 'shared'),
-    ('01KX000000000000000000000M', 'org_member',                         'Organization Member',                FALSE, FALSE, FALSE, 'shared');
+    ('01KX000000000000000000000M', 'org_member',                         'Organization Member',                FALSE, FALSE, FALSE, 'shared'),
+    ('01KX000000000000000000000Q', 'org_staff',                          'Organization Staff',                 FALSE, FALSE, FALSE, 'shared');
 
 SELECT reconcile_seeded_slugs('role_types', '_seed_role_types');
 
@@ -2544,6 +2546,23 @@ BEGIN
         RAISE WARNING
             'role_type `member` still referenced by % role(s) — run '
             'scripts/migrate_member_role_type.py --execute, then re-apply schema', remaining;
+    END IF;
+END $$;
+
+-- Retire `org_executive` into `org_officer` (#303, 2026-11-29 revision: the line
+-- between the chief executive and the other officers bought no query). Its id
+-- stays out of the seed, so it is never reused. Guarded the same way: a role
+-- still typed `org_executive` keeps the row, and the WARNING says what to do.
+DO $$
+DECLARE remaining INT;
+BEGIN
+    SELECT count(*) INTO remaining FROM roles WHERE role_type_id = '01KX000000000000000000000G';
+    IF remaining = 0 THEN
+        DELETE FROM role_types WHERE id = '01KX000000000000000000000G';
+    ELSE
+        RAISE WARNING
+            'role_type `org_executive` still referenced by % role(s) — retype them '
+            '`org_officer`, then re-apply schema', remaining;
     END IF;
 END $$;
 

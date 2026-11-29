@@ -9,11 +9,11 @@ from src.core.db import generate_id
 ORG_TYPES = (
     "org_owner",
     "org_founder",
-    "org_executive",
     "org_officer",
     "org_board_member",
     "org_lobbyist",
     "org_member",
+    "org_staff",
 )
 
 

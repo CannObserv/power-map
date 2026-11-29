@@ -217,7 +217,7 @@ async def seed_admin_fixtures(db) -> dict:
     # Type panel renders the table with both Accepts.
     for source, value, confidence in (
         ("rules", "org_board_member", None),
-        ("jev", "org_executive", 0.81),
+        ("jev", "org_officer", 0.81),
     ):
         await db.execute(
             "INSERT INTO classification_suggestions"
@@ -227,7 +227,7 @@ async def seed_admin_fixtures(db) -> dict:
             s["role_id"],
             source,
             value,
-            "role-rules-1" if source == "rules" else "jev-1.14.0",
+            "role-rules-2" if source == "rules" else "jev-1.14.0",
             confidence,
         )
     org_sub = await seed_subresources(db, "organization", s["org_id"], ident_types["organization"])
