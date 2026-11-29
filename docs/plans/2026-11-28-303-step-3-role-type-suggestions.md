@@ -86,6 +86,11 @@ The role field joins the org field in the same machinery. It does not fork into 
 - **"Fills only a NULL type" became "never overwrites a type it didn't set"**: `record_role_decision` acts on an untyped or `org_*`-typed role, so an operator can change their own decision; a producer's type and a seat are refused.
 - **The D2 identifier guard reads `implies_org_kind_id`** (an identifier implying `legislature` or `political_party`) instead of naming identifier slugs: `src/core` stays WA-free (#497).
 
+## PR 2 outcome (2026-11-29)
+
+- **Gold set:** 305 roles (`docs/research/role-type/gold.csv`), sampled from `role_classification.ASKABLE` by `scripts/role_type_gold.py`. Labels were drafted before any Jev call, then the operator's rulings were applied: public-body seats `none` (their types: #913); principal/partner `org_owner`; association officers board/officer; a President or Managing Director `org_board_member`, the more powerful role; agency lobbying staff `org_lobbyist`; agency deputy directors `org_officer`; "President & CEO" a double role (#876). Applying them retired two rules titles (`role-rules-2`).
+- **Score** (`jev-1.14.0`, threshold 0.7; #303 comment 7249176170): `org_owner`, `org_founder`, `org_executive`, `org_officer` and `org_lobbyist` clear the bar for **both** Jev and the rules. `org_board_member` fails both (public boards), and `org_member` has 5 answers (review-only). The trust sets await the operator's approval; they are recorded in PR 3's bulk accept.
+
 ## Open questions / risks
 
 - **Jev's criteria live in code (recommended) or in a `role_types.description` column.** The column is a public API change.
