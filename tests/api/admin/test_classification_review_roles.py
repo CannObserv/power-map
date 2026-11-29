@@ -19,6 +19,7 @@ from src.api.main import app
 from src.core import classification as cls
 from src.core import role_classification as rc
 from src.core.db import generate_id
+from tests.api.admin.a11y import controls_missing_accessible_name, dangling_id_refs
 
 pytestmark = [pytest.mark.integration]
 
@@ -126,6 +127,14 @@ async def test_page_lists_a_queued_role_with_its_org_answers_and_actions(client,
     assert 'value="org_staff"' in row and 'value="committee_member"' not in row
     assert 'aria-current="page">Type review' in r.text
     assert "merge the two on the role's page before you accept" in r.text
+
+
+async def test_the_role_page_is_accessible(client, db):
+    """CR 5: the a11y render sweep keys one query per path, so it never renders this variant."""
+    await _disputed(db)
+    r = await client.get(URL, params={"field": "role_type", "page_size": 500}, headers=AUTH)
+    assert controls_missing_accessible_name(r.text) == []
+    assert dangling_id_refs(r.text) == []
 
 
 async def test_the_org_queue_is_unchanged_by_default(client, db):
