@@ -575,36 +575,31 @@ class BulkItem:
     reason: QueueReason | None
 
 
-# Each role's latest live rules and jev answers.
-_LIVE_CTE = """
-live AS (
-    SELECT DISTINCT ON (entity_id, source) entity_id, source, value, confidence, model
-    FROM classification_suggestions
-    WHERE entity_type = 'role' AND field = 'role_type'
-      AND source IN ('rules', 'jev') AND ignored_at IS NULL
-    ORDER BY entity_id, source, created_at DESC, id DESC)
-"""
-_MANUAL_CTE = """
-manual AS (
-    SELECT DISTINCT ON (entity_id) entity_id, manual_action
-    FROM classification_suggestions
-    WHERE entity_type = 'role' AND field = 'role_type'
-      AND source = 'manual' AND ignored_at IS NULL
-    ORDER BY entity_id, created_at DESC, id DESC)
-"""
+def _latest_sql(source: str, cols: str) -> str:
+    """A role's latest live row from *source*: one index lookup per role (LATERAL).
+
+    Not a ``DISTINCT ON`` CTE joined back: the planner misjudges its size and
+    scans it once per role (CR 1, ~400 ms on prod at 1,300 roles).
+    """
+    return f"""(
+    SELECT {cols} FROM classification_suggestions s
+    WHERE s.entity_type = 'role' AND s.entity_id = r.id AND s.field = 'role_type'
+      AND s.source = '{source}' AND s.ignored_at IS NULL
+    ORDER BY s.created_at DESC, s.id DESC LIMIT 1)"""
+
+
 # Askable roles (the gold set's population) whose latest manual row, if any, is
-# a clear; with their live answers and whether a fixed title is taken on the org.
+# a clear; with their live rules and Jev answers.
 _QUEUE_INPUT_SQL = f"""
-WITH {_LIVE_CTE}, {_MANUAL_CTE}
 SELECT r.id AS role_id, r.title, r.organization_id AS org_id, dn.display_name AS org_name,
        m.manual_action, {cs.touched(ROLE_TYPE, "r.id")} AS touched,
        lr.value AS rules_value, j.value AS jev_value, j.confidence AS jev_confidence,
        j.model AS jev_model
 FROM roles r
 JOIN organizations o ON o.id = r.organization_id
-LEFT JOIN live lr ON lr.entity_id = r.id AND lr.source = 'rules'
-LEFT JOIN live j ON j.entity_id = r.id AND j.source = 'jev'
-LEFT JOIN manual m ON m.entity_id = r.id
+LEFT JOIN LATERAL {_latest_sql("rules", "s.value")} lr ON TRUE
+LEFT JOIN LATERAL {_latest_sql("jev", "s.value, s.confidence, s.model")} j ON TRUE
+LEFT JOIN LATERAL {_latest_sql("manual", "s.manual_action")} m ON TRUE
 LEFT JOIN v_org_display_names dn ON dn.organization_id = o.id
 WHERE {ASKABLE}
   AND (m.manual_action IS NULL OR m.manual_action = 'clear')
