@@ -32,7 +32,7 @@ suggestions and prints the report per slug, aggregates only.
 Usage:
     uv run python -m scripts.role_type_gold sample --out data/gold-303/worksheet.csv
     uv run python -m scripts.role_type_gold review --worksheet data/gold-303/worksheet.csv \\
-        --out data/gold-303/review.csv
+        --out data/gold-303/review.csv   # a relabel round: --salt review-303-r2:
     uv run python -m scripts.role_type_gold finalize --worksheet data/gold-303/worksheet.csv \\
         --review data/gold-303/review.csv
     uv run python -m scripts.role_type_gold eval-set --out ~/gold-303-eval/set.jsonl
@@ -88,7 +88,8 @@ WORKSHEET_COLUMNS = (
     "unsure",
     "note",
 )
-# A label: one of the question's options (the seven org_* types, or none).
+# A label: one of the question's options (the seven org_* types, or none), as
+# revised 2026-11-29 (org_executive folded into org_officer; org_staff added).
 TYPES = frozenset(rq.CRITERIA)
 REVIEW_SALT = "review-303:"
 REVIEW_RANDOM = 30
@@ -197,9 +198,10 @@ def read_csv(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(f))
 
 
-def review_pick(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+def review_pick(rows: list[dict[str, str]], salt: str = REVIEW_SALT) -> list[dict[str, str]]:
     """The rows the operator reviews: every unsure one, then a seeded random 30 of the rest.
 
+    A later round (a relabel) passes its own *salt*, so its 30 are a fresh draw.
     Refuses an unlabelled row, or a label outside ``TYPES``.
     """
     for r in rows:
@@ -210,7 +212,7 @@ def review_pick(rows: list[dict[str, str]]) -> list[dict[str, str]]:
     unsure = [r for r in rows if r["unsure"] == "Y"]
     sure = sorted(
         (r for r in rows if r["unsure"] != "Y"),
-        key=lambda r: hashlib.md5((REVIEW_SALT + r["role_id"]).encode()).hexdigest(),
+        key=lambda r: hashlib.md5((salt + r["role_id"]).encode()).hexdigest(),
     )
     return unsure + sure[:REVIEW_RANDOM]
 
@@ -489,6 +491,9 @@ def main() -> None:
     r = sub.add_parser("review", help="Pick the rows to review into a private sheet (no DB)")
     r.add_argument("--worksheet", type=Path, required=True, help="The labelled worksheet")
     r.add_argument("--out", type=Path, required=True, help="Review CSV, private")
+    r.add_argument(
+        "--salt", default=REVIEW_SALT, help="Seeds the random 30; a new round takes a new one"
+    )
     f = sub.add_parser("finalize", help="Write the committed role_id,role_type set (no DB)")
     f.add_argument("--worksheet", type=Path, required=True, help="The labelled worksheet")
     f.add_argument("--review", type=Path, required=True, help="The operator's review sheet")
@@ -516,7 +521,7 @@ def main() -> None:
     except PrivatePathError as err:
         parser.error(str(err))
     if args.command == "review":
-        picked = review_pick(read_csv(args.worksheet.expanduser()))
+        picked = review_pick(read_csv(args.worksheet.expanduser()), args.salt)
         write_review(picked, out)
         unsure = sum(1 for p in picked if p["unsure"] == "Y")
         logger.info(

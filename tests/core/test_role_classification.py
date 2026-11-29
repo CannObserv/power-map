@@ -25,15 +25,17 @@ from src.core.db import generate_id
         ("  co-OWNER ", "org_owner"),
         ("Managing Member", "org_owner"),
         ("Co-Founder", "org_founder"),
-        ("CEO", "org_executive"),
-        ("Interim Executive Director", "org_executive"),
+        ("CEO", "org_officer"),  # role-rules-3: the chief executive is an officer
+        ("Interim Executive Director", "org_officer"),
         ("CFO", "org_officer"),
         ("Chief Science Officer", "org_officer"),
-        ("Chief Executive Officer", "org_executive"),
+        ("Chief Executive Officer", "org_officer"),
         ("General Counsel", "org_officer"),
         ("Board Memeber", "org_board_member"),
         ("Board of Directors", "org_board_member"),
         ("Contract Lobbyist", "org_lobbyist"),
+        ("Employee", "org_staff"),  # role-rules-3
+        ("  staff ", "org_staff"),
     ],
 )
 def test_an_exact_title_suggests_its_type(title, expected):
@@ -53,7 +55,7 @@ def test_an_exact_title_suggests_its_type(title, expected):
         "President & CEO",  # two roles too (operator, 2026-11-29)
         "President and CEO",
         "Founder and President",
-        "Employee",
+        "Staff Attorney",  # the staff long tail is Jev's, not a rule
         "Chief of Staff",
         "Vice President of Intellectual Property and Regulatory Affairs",
         "",

@@ -23,7 +23,9 @@ The rules source suggests from the exact title; Jev asks about untyped eligible
 roles.
 
 Design: ``docs/plans/2026-11-24-org-role-type-vocabulary-design.md`` (D1–D4),
-plan ``docs/plans/2026-11-28-303-step-3-role-type-suggestions.md``.
+as revised by ``docs/plans/2026-11-29-303-role-vocabulary-revision-design.md``
+(one vocabulary for public and private orgs); plan
+``docs/plans/2026-11-28-303-step-3-role-type-suggestions.md``.
 """
 
 import re
@@ -52,22 +54,26 @@ logger = get_logger(__name__)
 
 # role-rules-2 (2026-11-29): "President and CEO" / "President & CEO" retired: two
 # roles, for #876 to split (operator ruling on the role gold set).
-RULES_VERSION = "role-rules-2"
+# role-rules-3 (2026-11-29 vocabulary revision): the chief executive's titles
+# suggest org_officer (org_executive retired), and "Employee" / "Staff" suggest
+# the new org_staff. Board titles apply on public boards too; they always did in
+# code, and the revision makes that right.
+RULES_VERSION = "role-rules-3"
 
 # Exact titles (whitespace collapsed, case-folded) → the type they suggest: the
-# vocabulary design's D1 table, plus D3's known typo (`Board Memeber`). A title
-# naming two roles ("CEO & Founder", "President & CEO") is #876's to split, so it
-# has no rule.
+# vocabulary design's D1 table as revised, plus D3's known typo (`Board
+# Memeber`). A title naming two roles ("CEO & Founder", "President & CEO") is
+# #876's to split, so it has no rule.
 RULES_TITLES: dict[str, str] = {
     "owner": "org_owner",
     "co-owner": "org_owner",
     "managing member": "org_owner",
     "founder": "org_founder",
     "co-founder": "org_founder",
-    "ceo": "org_executive",
-    "chief executive officer": "org_executive",
-    "executive director": "org_executive",
-    "interim executive director": "org_executive",
+    "ceo": "org_officer",
+    "chief executive officer": "org_officer",
+    "executive director": "org_officer",
+    "interim executive director": "org_officer",
     "coo": "org_officer",
     "chief operating officer": "org_officer",
     "cfo": "org_officer",
@@ -86,8 +92,10 @@ RULES_TITLES: dict[str, str] = {
     "contract lobbyist": "org_lobbyist",
     "associate lobbyist": "org_lobbyist",
     "state lobbyist": "org_lobbyist",
+    "employee": "org_staff",
+    "staff": "org_staff",
 }
-# D1's "other `Chief … Officer`": any chief officer but the chief executive.
+# D1's "other `Chief … Officer`": any chief officer (the chief executive is listed above).
 _CHIEF_OFFICER = re.compile(r"^chief [a-z][a-z ]* officer$")
 
 # D2: titles that mean different things on a board, a committee, a party or a

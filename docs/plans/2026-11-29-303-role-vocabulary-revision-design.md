@@ -1,7 +1,7 @@
 ---
 title: "#303 role vocabulary, revised: one org vocabulary for public and private orgs"
 date: 2026-11-29
-status: draft (awaiting operator approval)
+status: approved (operator, 2026-11-29)
 supersedes: 2026-11-24-org-role-type-vocabulary-design.md (D1 and D2 in part; D3–D7 stand)
 ---
 

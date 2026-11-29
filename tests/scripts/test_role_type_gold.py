@@ -20,7 +20,8 @@ from src.core.db import generate_id
     ("title", "key"),
     [
         ("Owner", "rules:org_owner"),
-        ("Executive Director", "rules:org_executive"),
+        ("Executive Director", "rules:org_officer"),
+        ("Employee", "rules:org_staff"),
         ("Chair", "ambiguous"),
         ("Chief of Staff", "long_tail"),
         ("CEO & Founder", "long_tail"),
@@ -63,7 +64,14 @@ def test_review_takes_every_unsure_row_then_a_seeded_30():
     assert [r["role_id"] for r in picked[:5]] == [f"r{i:03}" for i in range(5)]
 
 
-@pytest.mark.parametrize("label", ["", "committee_member", "org_staff"])
+def test_a_second_round_draws_a_fresh_30_under_its_own_salt():
+    rows = [_row(f"r{i:03}", "none") for i in range(200)]
+    first = {r["role_id"] for r in g.review_pick(rows)}
+    second = {r["role_id"] for r in g.review_pick(rows, salt="review-303-r2:")}
+    assert len(second) == g.REVIEW_RANDOM and second != first
+
+
+@pytest.mark.parametrize("label", ["", "committee_member", "org_executive"])
 def test_review_refuses_an_unlabelled_row_or_a_foreign_type(label):
     with pytest.raises(ValueError):
         g.review_pick([_row("r1", label)])
