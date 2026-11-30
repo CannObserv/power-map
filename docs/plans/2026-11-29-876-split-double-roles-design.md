@@ -227,7 +227,7 @@ the form):
 - **Where:** `POST /admin/roles/new/`, the org page's new-role row, and the inline title
   edit.
 - **What:** after a successful save whose title the detector matches, a flash (built at `success` level, the #353 taxonomy's level for a save that happened; the body carries the caveat):
-  "This title may name two roles (Founder, CEO). Split it from the role page." It includes
+  "This title may name more than one role (Founder, CEO). Split it from the role page." It includes
   a link to the role's Split screen.
 - **No blocking.** The save is never refused or delayed.
 

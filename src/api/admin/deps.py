@@ -188,7 +188,7 @@ SHARED_FLASH_MESSAGES: dict[str, tuple[str, str]] = {
     # #876 D9: the save stands; the flash points at Split.
     "saved_double": (
         "success",
-        "Saved. The title may name two roles: split it from the role's page (Split).",
+        "Saved. The title may name more than one role: split it from the role's page (Split).",
     ),
 }
 

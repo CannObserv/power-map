@@ -234,9 +234,13 @@ async def test_the_inline_title_edit_nudges_a_double_title(client, db):
     )
     flash = _flash(r)
     assert flash["level"] == "success"
-    assert "may name two roles (Owner, CEO)" in flash["body"]
+    assert "may name more than one role (Owner, CEO)" in flash["body"]
     assert f'href="/admin/roles/{rid}/split/"' in flash["body"]
     assert await db.fetchval("SELECT title FROM roles WHERE id=$1", rid) == "Owner/CEO"
+    three = await client.post(
+        f"/admin/roles/{rid}/inline/title/", data={"title": "Owner/Founder/CEO"}, headers=HTMX
+    )
+    assert "may name more than one role (Owner, Founder, CEO)" in _flash(three)["body"]
     fallback = await client.post(
         f"/admin/roles/{rid}/inline/title/", data={"title": "Owner & CEO"}, headers=AUTH
     )
@@ -248,7 +252,7 @@ async def test_a_single_office_title_saves_without_the_nudge(client, db):
     r = await client.post(
         f"/admin/roles/{rid}/inline/title/", data={"title": "Co-Founder"}, headers=HTMX
     )
-    assert "two roles" not in _flash(r)["body"]
+    assert "more than one role" not in _flash(r)["body"]
 
 
 async def test_the_org_page_new_role_nudges_a_double_title(client, db):
@@ -257,7 +261,8 @@ async def test_the_org_page_new_role_nudges_a_double_title(client, db):
         f"/admin/orgs/{org}/roles/", data={"title": "Founder & CEO"}, headers=HTMX
     )
     flash = _flash(r)
-    assert flash["level"] == "success" and "may name two roles (Founder, CEO)" in flash["body"]
+    assert flash["level"] == "success"
+    assert "may name more than one role (Founder, CEO)" in flash["body"]
     rid = await db.fetchval(
         "SELECT id FROM roles WHERE organization_id=$1 AND title='Founder & CEO'", org
     )
@@ -276,4 +281,4 @@ async def test_role_create_nudges_a_double_title(client, db):
     assert r.status_code == 303
     assert r.headers["location"].endswith("/?flash=saved_double")
     page = await client.get(r.headers["location"], headers=AUTH)
-    assert "may name two roles" in page.text
+    assert "may name more than one role" in page.text

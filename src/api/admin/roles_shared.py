@@ -126,6 +126,6 @@ def double_role_nudge(role_id: str, title: str) -> str:
         return ""
     names = ", ".join(str(escape(p)) for p in parts)
     return (
-        f" This title may name two roles ({names}):"
+        f" This title may name more than one role ({names}):"
         f' <a href="/admin/roles/{escape(role_id)}/split/">split it</a>.'
     )
