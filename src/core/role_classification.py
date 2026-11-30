@@ -419,14 +419,16 @@ async def apply_rules_locked(db: asyncpg.Connection) -> list[RulesChange] | None
 # review queue waits until the org is decided.
 # SQL over roles r JOIN organizations o: the roles Jev is asked about (before
 # the once-per-model test). The role gold set samples exactly this population.
-ASKABLE = f"""
-    {_ELIGIBLE}
-    AND r.role_type_id IS NULL
-    AND (o.org_kind_id IS NOT NULL OR (
+# The org's kind is settled: set, or dismissed by a person.
+_KIND_SETTLED = """(o.org_kind_id IS NOT NULL OR (
         SELECT m.manual_action FROM classification_suggestions m
         WHERE m.entity_type = 'organization' AND m.entity_id = o.id
           AND m.field = 'org_kind' AND m.source = 'manual' AND m.ignored_at IS NULL
-        ORDER BY m.created_at DESC, m.id DESC LIMIT 1) = 'dismiss')
+        ORDER BY m.created_at DESC, m.id DESC LIMIT 1) = 'dismiss')"""
+ASKABLE = f"""
+    {_ELIGIBLE}
+    AND r.role_type_id IS NULL
+    AND {_KIND_SETTLED}
 """
 _BACKLOG_WHERE = f"""
 FROM roles r
@@ -542,11 +544,13 @@ TRUSTED_JEV_ROLE_TYPES: dict[str, frozenset[str]] = {
     ),
 }
 
-QueueReason = Literal["disagree", "title_collision", "low", "untrusted", "none", "unanswered"]
+QueueReason = Literal[
+    "double", "disagree", "title_collision", "low", "untrusted", "none", "unanswered"
+]
 # In the order the bulk-accept report lists them.
 QUEUE_REASONS: tuple[QueueReason, ...] = get_args(QueueReason)
 ReviewReason = Literal[
-    "disagree", "title_collision", "low", "untrusted", "none", "unanswered", "cleared"
+    "double", "disagree", "title_collision", "low", "untrusted", "none", "unanswered", "cleared"
 ]
 # The queue's reasons: bulk accept's, then a cleared role whose answers it would take.
 REVIEW_REASONS: tuple[ReviewReason, ...] = get_args(ReviewReason)
@@ -577,7 +581,7 @@ def title_fix(title: str) -> str | None:
 
 
 def bulk_outcome(
-    rules: str | None, jev: JevView | None, *, threshold: float
+    rules: str | None, jev: JevView | None, *, threshold: float, title: str
 ) -> tuple[str, str | None]:
     """What bulk accept does with a role's live answers (design D4, per slug).
 
@@ -585,12 +589,15 @@ def bulk_outcome(
     the live Jev answer. Returns ``("rules" | "jev", type)`` to accept, or
     ``(reason, None)`` to leave the role for the review queue:
 
+    - a *title* naming two roles: ``double``, whatever the answers (#876 D6);
     - any rules type with a Jev answer naming anything else: ``disagree``;
     - a rules type trusted for :data:`RULES_VERSION`: accepted;
     - otherwise Jev's type at or above *threshold* on a type trusted for its
       model (an untrusted rules type waits for Jev to agree): else ``low``,
       ``untrusted``, ``none`` or ``unanswered``.
     """
+    if double_role_parts(title):
+        return "double", None
     rules = None if rules in (None, rq.NONE_TYPE) else rules
     if rules and jev is not None and jev.value != rules:
         return "disagree", None
@@ -638,10 +645,14 @@ def _latest_sql(source: str, cols: str) -> str:
     ORDER BY s.created_at DESC, s.id DESC LIMIT 1)"""
 
 
-# Askable roles (the gold set's population) whose latest manual row, if any, is
-# a clear; with their live rules and Jev answers.
+# Eligible untyped roles whose latest manual row, if any, is a clear; with their
+# live rules and Jev answers. ``askable`` (the org's kind is settled) is the gold
+# set's population, which bulk accept plans and the queue lists; the rest are
+# listed only when double (#876 D6), so a double role on an org under Kind
+# review still reaches a person.
 _QUEUE_INPUT_SQL = f"""
 SELECT r.id AS role_id, r.title, r.organization_id AS org_id, dn.display_name AS org_name,
+       {_KIND_SETTLED} AS askable,
        m.manual_action, {cs.touched(ROLE_TYPE, "r.id")} AS touched,
        lr.value AS rules_value, j.value AS jev_value, j.confidence AS jev_confidence,
        j.model AS jev_model
@@ -651,7 +662,7 @@ LEFT JOIN LATERAL {_latest_sql("rules", "s.value")} lr ON TRUE
 LEFT JOIN LATERAL {_latest_sql("jev", "s.value, s.confidence, s.model")} j ON TRUE
 LEFT JOIN LATERAL {_latest_sql("manual", "s.manual_action")} m ON TRUE
 LEFT JOIN v_org_display_names dn ON dn.organization_id = o.id
-WHERE {ASKABLE}
+WHERE {_ELIGIBLE} AND r.role_type_id IS NULL
   AND (m.manual_action IS NULL OR m.manual_action = 'clear')
 ORDER BY r.id
 """
@@ -675,7 +686,7 @@ async def _row_outcome(
     row waits, so one seat isn't counted twice under two spellings).
     """
     jev = JevView(r["jev_value"], r["jev_confidence"], r["jev_model"]) if r["jev_value"] else None
-    outcome, role_type = bulk_outcome(r["rules_value"], jev, threshold=threshold)
+    outcome, role_type = bulk_outcome(r["rules_value"], jev, threshold=threshold, title=r["title"])
     if outcome not in ("rules", "jev"):
         return outcome, None, None
     new_title = title_fix(r["title"])
@@ -689,7 +700,7 @@ async def plan_bulk_accept(db: asyncpg.Connection, *, threshold: float) -> list[
     """Every askable role no operator has touched, and what bulk accept would do with it."""
     items = []
     for r in await db.fetch(_QUEUE_INPUT_SQL):
-        if r["touched"]:
+        if r["touched"] or not r["askable"]:
             continue
         outcome, role_type, new_title = await _row_outcome(db, r, threshold=threshold)
         accepted = outcome in ("rules", "jev")
@@ -799,10 +810,11 @@ class ReviewQueue:
 
 
 def order_review(items: Iterable[ReviewItem]) -> list[ReviewItem]:
-    """Disputes first, then Jev confidence ascending, no answer last, then the role id."""
+    """Double roles, then disputes, then Jev confidence ascending, no answer last, then id."""
     return sorted(
         items,
         key=lambda i: (
+            i.reason != "double",
             i.reason not in _DISPUTES,
             i.confidence is None,
             i.confidence or 0.0,
@@ -821,6 +833,8 @@ async def review_queue(db: asyncpg.Connection, *, threshold: float) -> ReviewQue
     items, ready = [], 0
     for r in await db.fetch(_QUEUE_INPUT_SQL):
         outcome, _, _ = await _row_outcome(db, r, threshold=threshold)
+        if not r["askable"] and outcome != "double":
+            continue
         if outcome in ("rules", "jev"):
             if not r["touched"]:
                 ready += 1

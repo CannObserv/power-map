@@ -56,6 +56,7 @@ def test_the_rules_trust_set_is_for_the_rules_that_run():
 
 def test_queue_reasons_are_every_reason_the_plan_can_give():
     assert rc.QUEUE_REASONS == (
+        "double",
         "disagree",
         "title_collision",
         "low",
@@ -91,7 +92,16 @@ def test_queue_reasons_are_every_reason_the_plan_can_give():
     ],
 )
 def test_bulk_outcome(rules, jev, expected):
-    assert rc.bulk_outcome(rules, jev, threshold=T) == expected
+    assert rc.bulk_outcome(rules, jev, threshold=T, title="Analyst") == expected
+
+
+@pytest.mark.parametrize(
+    ("rules", "jev"),
+    [(None, _jev("org_founder", 0.99)), ("org_owner", None), (None, None)],
+)
+def test_a_double_role_is_never_accepted(rules, jev):
+    """#876 D6: a title naming two roles waits for a split, whatever the answers."""
+    assert rc.bulk_outcome(rules, jev, threshold=T, title="Founder & CEO") == ("double", None)
 
 
 # --- D3 title fixes: pure ----------------------------------------------------
@@ -277,6 +287,29 @@ async def test_apply_records_the_operator_accept_and_skips_a_role_touched_since(
         "created_by": user,
     }
     assert await _type_and_title(db, late) == (None, "Owner")
+
+
+@pytest.mark.integration
+async def test_a_double_role_is_planned_as_double_and_queued_first(db):
+    """#876 D6: listed even on an org whose kind isn't settled; never bulk accepted."""
+    org = await _org(db)
+    double = await _role(db, org, "Founder & CEO")
+    await _suggest(db, double, "jev", "org_founder", 0.99)
+    low = await _role(db, org, "Analyst")
+    await _suggest(db, low, "jev", "org_staff", 0.4)
+    unsettled = await _org(db, kind=None)
+    waiting = await _role(db, unsettled, "President and CEO")
+    single = await _role(db, unsettled, "Owner")
+    await _suggest(db, single, "rules", "org_owner")
+
+    plan = await _plan(db, double, low, waiting, single)
+    assert set(plan) == {double, low}
+    assert (plan[double].reason, plan[double].source) == ("double", None)
+
+    queue = await rc.review_queue(db, threshold=T)
+    mine = [i for i in queue.items if i.role_id in (double, low, waiting, single)]
+    assert [i.reason for i in mine] == ["double", "double", "low"]
+    assert {i.role_id for i in mine[:2]} == {double, waiting}
 
 
 @pytest.mark.integration

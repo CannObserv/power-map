@@ -58,7 +58,7 @@ Design (approved 2026-11-29): [2026-11-29-876-split-double-roles-design.md](2026
    - `bulk_outcome` takes the title and returns `double` first.
    - Add `double` to `QueueReason`; `order_review` puts it first.
    - The queue input SQL covers eligible untyped roles plus the `askable` flag. `plan_bulk_accept` keeps askable rows only.
-   - The admin label is "Double role", and the row gets a **Split** link (a plain href to PR 2's route; until PR 2 ships it points to the role page).
+   - The admin label is "Double role". The row's **Split** link arrives with PR 2's route (step 7), so PR 1 never links to a page that doesn't exist yet.
    - Tests: the unit tests, the existing bulk/queue integration modules, and the Type review admin test.
 3. **`plan_split` / `apply_split`.**
    - `plan_split(db, role_id, parts)` returns a `SplitPlan`: the kept part, new/attach per part, the fold flag, and the copy/skip counts. Or it returns refusal reasons (D3).
@@ -91,7 +91,7 @@ Design (approved 2026-11-29): [2026-11-29-876-split-double-roles-design.md](2026
      - `POST …/split/preview/` (HTMX);
      - `POST …/split/` (HTMX partial plus `with_flash` fallback).
    - Part rows with add/remove controls.
-   - Entry points: the **Split** button on the role page header, and Type review's link repointed here.
+   - Entry points: the **Split** button on the role page header, and a **Split** link on Type review's `double` rows.
    - Tests: the routes, a refusal notice, the a11y checks, and the mutation-fallback sweep.
 8. **Save warning (D9).** After a successful save whose title the detector matches, show a warning flash with a Split link on three paths:
    - role create;

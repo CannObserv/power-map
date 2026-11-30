@@ -129,6 +129,15 @@ async def test_page_lists_a_queued_role_with_its_org_answers_and_actions(client,
     assert "merge the two on the role's page before you accept" in r.text
 
 
+async def test_a_double_role_row_says_so(client, db):
+    """#876 D6: labelled, with its type controls kept (typing it says "not a double")."""
+    rid, _ = await _role(db, "Founder & CEO", "Role Review Double")
+    r = await client.get(URL, params={"field": "role_type", "page_size": 500}, headers=AUTH)
+    row = _row(r.text, rid)
+    assert "Double role" in row
+    assert 'aria-label="Set type for Founder &amp; CEO at Role Review Double"' in row
+
+
 async def test_the_role_page_is_accessible(client, db):
     """CR 5: the a11y render sweep keys one query per path, so it never renders this variant."""
     await _disputed(db)
