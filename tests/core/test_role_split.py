@@ -374,3 +374,24 @@ async def test_a_typed_role_can_be_split_and_its_types_replace_the_old(db):
     )
     row = await _role_row(db, role)
     assert (row["title"], row["slug"]) == ("CEO", "org_officer")
+
+
+async def test_an_untyped_kept_part_clears_the_original_type(db):
+    """CR 2: the renamed role never keeps a type its new title contradicts."""
+    org = await _org(db)
+    role = await _role(db, org, "Founder & CEO")
+    await rc.record_role_decision(db, role_id=role, action="set", role_type="org_founder")
+    await _assign(db, role)
+    await rs.apply_split(
+        db, role, [P("CEO", None), P("Founder", "org_founder")], user_id=await _user(db)
+    )
+    row = await _role_row(db, role)
+    assert (row["title"], row["slug"]) == ("CEO", None)
+    assert (
+        await db.fetchval(
+            "SELECT manual_action FROM classification_suggestions WHERE entity_id=$1"
+            " AND source='manual' ORDER BY created_at DESC LIMIT 1",
+            role,
+        )
+        == "clear"
+    )

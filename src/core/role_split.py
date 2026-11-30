@@ -414,6 +414,11 @@ async def _apply(db: asyncpg.Connection, plan: SplitPlan, *, user_id: str | None
     for part, target in targets:
         if part.role_type is not None and not await _record_type(db, part, target, user_id):
             kept_types.append((target, part.current_type))
+        elif part.action == "keep" and part.role_type is None and role["slug"] is not None:
+            # CR 2: the renamed role's old type would contradict its new title.
+            await record_role_decision(
+                db, role_id=target, action="clear", user_id=user_id, note=NOTE
+            )
 
     return SplitResult(
         plan=plan,
