@@ -43,7 +43,13 @@ from src.core.org_lifecycle import (
     check_assignment_lifespan,
     lifespan_error_message,
 )
-from src.core.role_classification import _ELIGIBLE, normalize_title, record_role_decision
+from src.core.role_classification import (
+    _ELIGIBLE,
+    _latest_sql,
+    double_role_parts,
+    normalize_title,
+    record_role_decision,
+)
 
 logger = get_logger(__name__)
 
@@ -153,6 +159,25 @@ INSERT INTO citations (id, entity_type, entity_id, field_name, url, title, excer
 VALUES ($1, 'role', $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (entity_type, entity_id, field_name, url) WHERE archived_at IS NULL DO NOTHING
 """
+
+
+# Eligible, untyped roles no person has decided (latest manual row none or a
+# clear): the worksheet's and Type review's population for double roles (D6, D7).
+_CANDIDATES_SQL = f"""
+SELECT r.id AS role_id, r.organization_id AS org_id, dn.display_name AS org_name, r.title
+FROM roles r
+JOIN organizations o ON o.id = r.organization_id
+LEFT JOIN LATERAL {_latest_sql("manual", "s.manual_action")} m ON TRUE
+LEFT JOIN v_org_display_names dn ON dn.organization_id = o.id
+WHERE {_ELIGIBLE} AND r.role_type_id IS NULL
+  AND (m.manual_action IS NULL OR m.manual_action = 'clear')
+ORDER BY dn.display_name NULLS LAST, r.title, r.id
+"""
+
+
+async def candidates(db: asyncpg.Connection) -> list[asyncpg.Record]:
+    """Every eligible, untyped, undecided role whose title the detector calls double."""
+    return [r for r in await db.fetch(_CANDIDATES_SQL) if double_role_parts(r["title"])]
 
 
 async def _org_type_slugs(db: asyncpg.Connection) -> set[str]:
