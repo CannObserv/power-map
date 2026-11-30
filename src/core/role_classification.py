@@ -213,6 +213,18 @@ _ELIGIBLE = f"""
 """
 
 
+_ELIGIBLE_ONE_SQL = f"""
+SELECT EXISTS (
+    SELECT 1 FROM roles r JOIN organizations o ON o.id = r.organization_id
+    WHERE r.id = $1 AND {_ELIGIBLE})
+"""
+
+
+async def is_eligible(db: asyncpg.Connection, role_id: str) -> bool:
+    """Whether this module classifies the role (active, non-jurisdictional, no producer...)."""
+    return await db.fetchval(_ELIGIBLE_ONE_SQL, role_id)
+
+
 # --- answers and decisions ------------------------------------------------
 
 
@@ -643,6 +655,25 @@ def _latest_sql(source: str, cols: str) -> str:
     WHERE s.entity_type = 'role' AND s.entity_id = r.id AND s.field = 'role_type'
       AND s.source = '{source}' AND s.ignored_at IS NULL
     ORDER BY s.created_at DESC, s.id DESC LIMIT 1)"""
+
+
+# #876: eligible, untyped roles no person has decided (latest manual row none
+# or a clear) whose title is double: the split worksheet's population (D7).
+_DOUBLE_CANDIDATES_SQL = f"""
+SELECT r.id AS role_id, r.organization_id AS org_id, dn.display_name AS org_name, r.title
+FROM roles r
+JOIN organizations o ON o.id = r.organization_id
+LEFT JOIN LATERAL {_latest_sql("manual", "s.manual_action")} m ON TRUE
+LEFT JOIN v_org_display_names dn ON dn.organization_id = o.id
+WHERE {_ELIGIBLE} AND r.role_type_id IS NULL
+  AND (m.manual_action IS NULL OR m.manual_action = 'clear')
+ORDER BY dn.display_name NULLS LAST, r.title, r.id
+"""
+
+
+async def double_role_candidates(db: asyncpg.Connection) -> list[asyncpg.Record]:
+    """Every eligible, untyped, undecided role whose title :func:`double_role_parts` matches."""
+    return [r for r in await db.fetch(_DOUBLE_CANDIDATES_SQL) if double_role_parts(r["title"])]
 
 
 # Eligible untyped roles whose latest manual row, if any, is a clear; with their

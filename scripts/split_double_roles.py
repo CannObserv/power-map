@@ -41,7 +41,11 @@ import asyncpg
 from scripts._dsn import add_dsn_args, build_parser, resolve_dsn
 from src.core import role_split as rs
 from src.core.logging import configure_logging, get_logger
-from src.core.role_classification import double_role_parts, proposed_part_type
+from src.core.role_classification import (
+    double_role_candidates,
+    double_role_parts,
+    proposed_part_type,
+)
 
 logger = get_logger(__name__)
 
@@ -87,8 +91,8 @@ def worksheet_row(r: Mapping) -> dict[str, str]:
 
 
 async def worksheet(db: asyncpg.Connection) -> list[dict[str, str]]:
-    """The worksheet's rows, from :func:`role_split.candidates`."""
-    return [worksheet_row(r) for r in await rs.candidates(db)]
+    """The worksheet's rows, from :func:`role_classification.double_role_candidates`."""
+    return [worksheet_row(r) for r in await double_role_candidates(db)]
 
 
 def worksheet_path_problem(path: Path) -> str | None:

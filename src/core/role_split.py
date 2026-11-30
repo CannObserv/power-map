@@ -43,13 +43,7 @@ from src.core.org_lifecycle import (
     check_assignment_lifespan,
     lifespan_error_message,
 )
-from src.core.role_classification import (
-    _ELIGIBLE,
-    _latest_sql,
-    double_role_parts,
-    normalize_title,
-    record_role_decision,
-)
+from src.core.role_classification import is_eligible, normalize_title, record_role_decision
 
 logger = get_logger(__name__)
 
@@ -120,11 +114,6 @@ SELECT r.id, r.title, r.organization_id, r.archived_at, r.jurisdiction_id, r.not
 FROM roles r LEFT JOIN role_types t ON t.id = r.role_type_id
 WHERE r.id = $1
 """
-_ELIGIBLE_SQL = f"""
-SELECT EXISTS (
-    SELECT 1 FROM roles r JOIN organizations o ON o.id = r.organization_id
-    WHERE r.id = $1 AND {_ELIGIBLE})
-"""
 _EDGE_SQL = """
 SELECT EXISTS (
     SELECT 1 FROM role_assignment_relationships x
@@ -163,25 +152,6 @@ ON CONFLICT (entity_type, entity_id, field_name, url) WHERE archived_at IS NULL 
 """
 
 
-# Eligible, untyped roles no person has decided (latest manual row none or a
-# clear): the worksheet's and Type review's population for double roles (D6, D7).
-_CANDIDATES_SQL = f"""
-SELECT r.id AS role_id, r.organization_id AS org_id, dn.display_name AS org_name, r.title
-FROM roles r
-JOIN organizations o ON o.id = r.organization_id
-LEFT JOIN LATERAL {_latest_sql("manual", "s.manual_action")} m ON TRUE
-LEFT JOIN v_org_display_names dn ON dn.organization_id = o.id
-WHERE {_ELIGIBLE} AND r.role_type_id IS NULL
-  AND (m.manual_action IS NULL OR m.manual_action = 'clear')
-ORDER BY dn.display_name NULLS LAST, r.title, r.id
-"""
-
-
-async def candidates(db: asyncpg.Connection) -> list[asyncpg.Record]:
-    """Every eligible, untyped, undecided role whose title the detector calls double."""
-    return [r for r in await db.fetch(_CANDIDATES_SQL) if double_role_parts(r["title"])]
-
-
 async def _org_type_slugs(db: asyncpg.Connection) -> set[str]:
     rows = await db.fetch("SELECT slug FROM role_types WHERE slug LIKE 'org\\_%'")
     return {r["slug"] for r in rows}
@@ -209,7 +179,7 @@ async def _role_refusals(db: asyncpg.Connection, role: asyncpg.Record) -> list[s
         return ["the role is a jurisdictional seat"]
     if role["produced"]:
         return ["a producer owns the role"]
-    if not await db.fetchval(_ELIGIBLE_SQL, role["id"]):
+    if not await is_eligible(db, role["id"]):
         return ["the role is on a legislature or party org, or an archived one"]
     refusals = []
     if role["slug"] is not None and not role["slug"].startswith("org_"):
