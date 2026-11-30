@@ -65,6 +65,7 @@ from src.api.admin import roles_contacts as roles_contacts_module
 from src.api.admin import roles_detail as roles_detail_module
 from src.api.admin import roles_identifiers as roles_identifiers_module
 from src.api.admin import roles_links as roles_links_module
+from src.api.admin import roles_split as roles_split_module
 from src.api.admin import roles_type as roles_type_module
 from src.api.admin import settings as settings_module
 from src.api.admin import settings_api_keys as settings_api_keys_module
@@ -140,6 +141,7 @@ admin_router.include_router(jurisdictions_relationships_module.router)
 admin_router.include_router(jurisdictions_affiliations_module.jurisdiction_router)
 admin_router.include_router(jurisdictions_affiliations_module.org_router)
 admin_router.include_router(roles_type_module.router)
+admin_router.include_router(roles_split_module.router)
 admin_router.include_router(roles_module.router)
 admin_router.include_router(roles_detail_module.router)
 admin_router.include_router(roles_contacts_module.router)

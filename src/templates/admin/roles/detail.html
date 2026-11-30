@@ -13,6 +13,10 @@
     <span class="page-header__type">Role</span>
     <h1>{{ role.title or '(untitled)' }}</h1>
   </div>
+  {# #876 D8: one role per office for a double title; a seat is never split #}
+  {% if not role.archived_at and not role.jurisdiction_id %}
+  <div><a class="btn btn--sm btn--secondary" href="/admin/roles/{{ role.id }}/split/">Split</a></div>
+  {% endif %}
 </div>
 
 <section class="entity-section">

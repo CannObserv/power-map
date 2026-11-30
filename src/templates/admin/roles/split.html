@@ -1,0 +1,49 @@
+{% extends "admin/base.html" %}
+{% from "admin/macros/flash.html" import message %}
+{# admin/roles/split.html — #876 D8: split a double role into one role per office #}
+{% block title %}Split {{ role.title }} — Role{% endblock %}
+{% block flash %}{% if flash_msg %}{{ message(flash_msg.level, flash_msg.body) }}{% endif %}{% endblock %}
+{% block breadcrumb %}
+  <a href="/admin/">Dashboard</a><span class="breadcrumb__sep">›</span>
+  <a href="/admin/roles/">Roles</a><span class="breadcrumb__sep">›</span>
+  <a href="/admin/roles/{{ role.id }}/">{{ role.title }}</a><span class="breadcrumb__sep">›</span>
+  <span>Split</span>
+{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <span class="page-header__type">Role</span>
+    <h1>Split {{ role.title }}</h1>
+  </div>
+</div>
+
+<section class="entity-section">
+  <div class="entity-card">
+    <p style="margin-top:0">At <a href="/admin/orgs/{{ role.org_id }}/">{{ role.org_name or "(unnamed)" }}</a>.
+      Each part becomes its own role on this organization. This role is renamed to the first part whose title is free there and keeps its assignments, contacts and links; every other part is a new role, or the role already there with that title, and gets a copy of the assignments below.</p>
+    <h2 style="font-size:var(--font-size-md)">Assignments</h2>
+    {% if assignments %}
+    <ul>
+      {% for a in assignments %}
+      <li><a href="/admin/people/{{ a.person_id }}/">{{ a.display_name or "(unnamed)" }}</a>{% if a.start_date %} · from {{ a.start_date }}{% endif %}{% if a.end_date %} to {{ a.end_date }}{% elif a.is_current %} · current{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p style="color:var(--color-text-muted)">No active assignments.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="entity-section">
+  <h2>Parts</h2>
+  {% if blockers %}
+  <div class="alert alert--warning" role="alert">
+    This role can't be split: {{ blockers | join("; ") }}.
+  </div>
+  {% else %}
+  <div id="split-region">
+    {% include "admin/roles/partials/_split_form.html" %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

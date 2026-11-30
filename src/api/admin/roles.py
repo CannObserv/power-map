@@ -33,6 +33,7 @@ from src.core.ancillary_migrate import delete_entity_ancillary
 from src.core.citations import CITABLE_FIELDS
 from src.core.classification_drainer import wake
 from src.core.db import generate_id
+from src.core.role_classification import double_role_parts
 
 templates = Jinja2Templates(directory="src/templates")
 router = APIRouter(prefix="/roles", tags=["admin-roles"])
@@ -40,6 +41,7 @@ router = APIRouter(prefix="/roles", tags=["admin-roles"])
 _FLASH_MESSAGES: dict[str, tuple[str, str]] = {
     "archived": ("success", "Role archived."),
     "unarchived": ("success", "Role unarchived."),
+    "split": ("success", "Role split: each office is now its own role on the organization."),
 }
 
 # Both role identity indexes (uq_role_org_title, uq_role_structural) are partial
@@ -258,7 +260,9 @@ async def role_create(
         return await _reload(
             "The selected organization, role type, or jurisdiction no longer exists."
         )
-    return RedirectResponse(with_flash(f"/admin/roles/{role_id}/", "saved"), status_code=303)
+    # #876 D9: a double title still saves; the flash points at Split.
+    saved = "saved_double" if jurisdiction_id_c is None and double_role_parts(title_c) else "saved"
+    return RedirectResponse(with_flash(f"/admin/roles/{role_id}/", saved), status_code=303)
 
 
 @router.get("/search/")

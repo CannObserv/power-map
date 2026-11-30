@@ -1,0 +1,19 @@
+{# admin/roles/partials/_split_preview.html — role_split.plan_split's plan (#876 D8) #}
+{% if plan.refusals %}
+<div class="alert alert--warning" role="alert">Can't split: {{ plan.refusals | join("; ") }}.</div>
+{% else %}
+<div class="entity-card">
+  {% if plan.fold %}<p style="margin-top:0">Every part already has a role here: this role's assignments move to the first and are copied to the rest, and this role is archived.</p>{% endif %}
+  <ul style="margin:0">
+    {% for p in plan.parts %}
+    <li>
+      {% if p.action == "keep" %}Renamed to <strong>{{ p.title }}</strong>
+      {% elif p.action == "attach" %}Joins the existing role <strong>{{ p.title }}</strong>{% if p.current_type and p.current_type != p.role_type %} (typed {{ type_names.get(p.current_type, p.current_type) }}; a decided type stays){% endif %}
+      {% else %}New role <strong>{{ p.title }}</strong>{% endif %}
+      · {{ type_names.get(p.role_type) if p.role_type else "left for the AI" }}
+    </li>
+    {% endfor %}
+  </ul>
+  <p style="margin-bottom:0;color:var(--color-text-muted)">{{ plan.assignments }} assignment{{ "" if plan.assignments == 1 else "s" }} copied to each other part.</p>
+</div>
+{% endif %}

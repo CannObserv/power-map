@@ -18,6 +18,11 @@
   </td>
   <td>
     <div class="btn-group" style="justify-content:flex-end;align-items:center;flex-wrap:wrap">
+      {% if i.reason == "double" %}
+      {# #876 D6/D8: split it, or type it below to rule the title one office #}
+      <a class="btn btn--sm btn--primary" href="/admin/roles/{{ i.role_id }}/split/"
+         aria-label="Split {{ name }}">Split</a>
+      {% endif %}
       {% if i.rules in kind_names %}
       <button type="button" class="btn btn--sm btn--primary"
               aria-label="Accept rules type {{ kind_names[i.rules] }} for {{ name }}"

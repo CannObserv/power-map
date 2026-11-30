@@ -185,6 +185,11 @@ SHARED_FLASH_MESSAGES: dict[str, tuple[str, str]] = {
     "pin_stale": ("warning", "That pin was already replaced or unpinned; nothing changed."),
     "already_pinned": ("warning", "That field was pinned since the page loaded; nothing changed."),
     "slot_changed": ("warning", "That field changed since the page loaded; nothing was pinned."),
+    # #876 D9: the save stands; the flash points at Split.
+    "saved_double": (
+        "success",
+        "Saved. The title may name two roles: split it from the role's page (Split).",
+    ),
 }
 
 
