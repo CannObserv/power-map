@@ -395,3 +395,21 @@ async def test_an_untyped_kept_part_clears_the_original_type(db):
         )
         == "clear"
     )
+
+
+async def test_a_title_taken_meanwhile_refuses_instead_of_raising(db, monkeypatch):
+    """CR 3: a role made on the org between the plan and the write is a refusal."""
+    org = await _org(db)
+    role = await _role(db, org, "Founder & CEO")
+    await _assign(db, role)
+    parts = [P("Founder", "org_founder"), P("CEO", "org_officer")]
+    stale = await rs.plan_split(db, role, parts)
+    await _role(db, org, "CEO")  # arrives after the plan
+
+    async def _stale_plan(*_args, **_kwargs):
+        return stale
+
+    monkeypatch.setattr(rs, "plan_split", _stale_plan)
+    with pytest.raises(rs.SplitRefused, match="taken meanwhile"):
+        await rs.apply_split(db, role, parts, user_id=await _user(db))
+    assert (await _role_row(db, role))["title"] == "Founder & CEO"

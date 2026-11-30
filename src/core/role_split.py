@@ -345,6 +345,11 @@ async def apply_split(
             result = await _apply(db, plan, user_id=user_id)
         except AssignmentOutsideOrgLifespan as e:
             raise SplitRefused(replace(plan, refusals=[lifespan_error_message(e)])) from e
+        except asyncpg.UniqueViolationError as e:
+            # CR 3: a part's title arrived on the org between the plan and the write.
+            raise SplitRefused(
+                replace(plan, refusals=["a part's title was taken meanwhile; plan again"])
+            ) from e
     if any(p.role_type is None for p in plan.parts):
         wake()  # #303: Jev asks about a part left untyped
     logger.info(
