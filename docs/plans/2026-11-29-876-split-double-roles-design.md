@@ -121,7 +121,7 @@ Outside the fold, nothing is archived and nothing is deleted.
   - Copies pass the same lifespan check (`check_assignment_lifespan`) as any assignment.
     The org and dates are the original's, so a failure means the original is already in
     violation, and the split refuses.
-- **Role-level citations** are **copied** to each new role. They are the evidence for the
+- **Role-level citations** are **copied** to each part role other than the original: new or attached (revised in build, 2026-11-30; an attached role gains the evidence for its office too). They are the evidence for the
   compound title, which covers each office. This affects 1 role today.
 - **Role-level identifiers** stay on the original only. They identify that record.
 - **Assignment-level ancillary data** (contact methods, links, citations) **stays on the
