@@ -189,6 +189,12 @@ async def _role_refusals(db: asyncpg.Connection, role: asyncpg.Record) -> list[s
     return refusals
 
 
+async def blockers(db: asyncpg.Connection, role_id: str) -> list[str] | None:
+    """Why the role can't be split whatever its parts (D3), or None for an unknown role."""
+    role = await db.fetchrow(_ROLE_SQL, role_id)
+    return None if role is None else await _role_refusals(db, role)
+
+
 async def plan_split(db: asyncpg.Connection, role_id: str, parts: Sequence[Part]) -> SplitPlan:
     """What splitting *role_id* into *parts* would do, or why it can't (D1–D3). Reads only."""
     role = await db.fetchrow(_ROLE_SQL, role_id)

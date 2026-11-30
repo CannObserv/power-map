@@ -222,7 +222,8 @@ def test_shared_flash_messages_levels_match_taxonomy():
     pin keys (#498) are mutations that changed state → success, save `pin_stale`,
     `already_pinned` and `slot_changed` (#838), rejected no-ops → warning.
     `saved_unstandardized` (#589) is a save that happened with the address stored
-    as typed → success, caveat in the body."""
+    as typed → success, caveat in the body; so is `saved_double` (#876), a double
+    title saved with a pointer to Split."""
     assert _registry_levels("deps.py", "SHARED_FLASH_MESSAGES") == {
         "saved": "success",
         "saved_unstandardized": "success",
@@ -239,6 +240,7 @@ def test_shared_flash_messages_levels_match_taxonomy():
         "pin_stale": "warning",
         "already_pinned": "warning",
         "slot_changed": "warning",  # #838
+        "saved_double": "success",  # #876 D9: saved; the body points at Split
     }
 
 

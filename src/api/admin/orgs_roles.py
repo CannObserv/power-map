@@ -12,6 +12,7 @@ from src.api.admin._citations_shared import citation_count_lateral
 from src.api.admin.deps import AdminUser, flash_trigger, get_admin_user, get_db, is_htmx, with_flash
 from src.api.admin.list_filters import parse_list_filters
 from src.api.admin.roles_queries import VALID_STATUSES, query_roles_rows
+from src.api.admin.roles_shared import double_role_nudge
 from src.core.ancillary_migrate import (
     rehome_assignment_relationships,
     rehome_conflicting_assignment_ancillary,
@@ -157,14 +158,16 @@ async def role_create(
                 "HX-Reswap": "outerHTML",
             },
         )
+    nudge = double_role_nudge(role_id, title)  # #876 D9: it saves; the flash points at Split
     if not is_htmx(request):
-        return RedirectResponse(with_flash(f"/admin/orgs/{org_id}/", "saved"), status_code=303)
+        key = "saved_double" if nudge else "saved"
+        return RedirectResponse(with_flash(f"/admin/orgs/{org_id}/", key), status_code=303)
     roles = await fetch_org_roles(org_id, db)
     return templates.TemplateResponse(
         request,
         "admin/orgs/partials/_role_rows.html",
         {"roles": roles},
-        headers=flash_trigger("success", f"Role <strong>{escape(title)}</strong> added."),
+        headers=flash_trigger("success", f"Role <strong>{escape(title)}</strong> added.{nudge}"),
     )
 
 

@@ -37,7 +37,7 @@ SWEPT_DIRS = ("src", "tests", "scripts", "clients")
 # ``/_test/`` are left out because test modules register them on ``app`` at
 # import (``public/test_require_scope.py``), so counting them would make the
 # total depend on which modules ran first.
-API_ROUTE_COUNT = 423  # +2: role Type suggestions panel GET/POST (#303 step 3)
+API_ROUTE_COUNT = 426  # +3: role Split page GET, preview GET, POST (#876)
 
 # The POST routes marked ``x-rate-limit-bucket: read`` (#310).
 READ_POST_PATHS = frozenset(

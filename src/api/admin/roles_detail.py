@@ -21,6 +21,7 @@ from src.api.admin.roles_shared import (
     _check_assignment_within_bounds,
     _get_role,
     _parse_date,
+    double_role_nudge,
     fetch_role_types,
     positioned_at_large_error,
     positionless_seat_error,
@@ -212,18 +213,19 @@ async def role_inline_title_post(
             ),
         )
     role = await _get_role(role_id, db)
+    # #876 D9: a double title still saves; the flash points at Split. A seat's
+    # title is the producer's, and a seat is never split.
+    nudge = "" if role["jurisdiction_id"] else double_role_nudge(role_id, cleaned)
     if not is_htmx(request):
-        return RedirectResponse(
-            with_flash(f"/admin/roles/{role_id}/", flash_key("saved", edit.pinned)),
-            status_code=303,
-        )
+        key = "saved_double" if nudge and not edit.pinned else flash_key("saved", edit.pinned)
+        return RedirectResponse(with_flash(f"/admin/roles/{role_id}/", key), status_code=303)
     return templates.TemplateResponse(
         request,
         "admin/roles/partials/_title_read.html",
         {"role": role},
         headers=flash_trigger(
             "success",
-            "Title saved." + pinned_note(edit.pinned),
+            "Title saved." + pinned_note(edit.pinned) + nudge,
             extra=overlay_refresh(edit.pinned),
         ),
     )

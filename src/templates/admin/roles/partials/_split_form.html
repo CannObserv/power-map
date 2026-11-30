@@ -1,0 +1,36 @@
+{# admin/roles/partials/_split_form.html — the Split parts form (#876 D8). Swapped
+   into #split-region on a refused POST, with the refusals. A row with no title
+   is ignored; "Leave for the AI" leaves that part untyped for Jev. #}
+{% if refusals %}
+<div class="alert alert--warning" role="alert" style="margin-bottom:var(--space-4)">
+  Not split: {{ refusals | join("; ") }}.
+</div>
+{% endif %}
+<form id="split-form" hx-post="/admin/roles/{{ role.id }}/split/" hx-target="#split-region" hx-disabled-elt="find button[type=submit]">
+  <table class="data-table">
+    <thead><tr><th scope="col">Title</th><th scope="col">Type</th></tr></thead>
+    <tbody>
+      {% for s in slots %}
+      <tr>
+        <td><input type="text" id="part-title-{{ loop.index }}" name="part_title" value="{{ s.title }}" aria-label="Part {{ loop.index }} title" style="width:100%"></td>
+        <td>
+          <select id="part-type-{{ loop.index }}" name="part_type" aria-label="Part {{ loop.index }} type">
+            <option value=""{% if not s.role_type %} selected{% endif %}>Leave for the AI</option>
+            {% for t in types %}
+            <option value="{{ t.slug }}"{% if t.slug == s.role_type %} selected{% endif %}>{{ t.display_name }}</option>
+            {% endfor %}
+          </select>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="btn-group" style="margin-top:var(--space-4)">
+    <button type="button" class="btn btn--secondary"
+            hx-get="/admin/roles/{{ role.id }}/split/preview/" hx-include="#split-form"
+            hx-target="#split-preview" hx-swap="innerHTML">Preview</button>
+    <button type="submit" class="btn btn--primary">Split</button>
+    <a class="btn btn--ghost" href="/admin/roles/{{ role.id }}/">Cancel</a>
+  </div>
+</form>
+<div id="split-preview" aria-live="polite" style="margin-top:var(--space-4)"></div>

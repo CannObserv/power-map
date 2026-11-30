@@ -9,6 +9,9 @@ the requires_qualifier mirror. Consumers import from this module instead.
 import datetime
 
 from fastapi import HTTPException
+from markupsafe import escape
+
+from src.core.role_classification import double_role_parts
 
 
 def _parse_date(value: str) -> datetime.date | None:
@@ -110,3 +113,19 @@ async def _get_role(role_id: str, db):
     if not row:
         raise HTTPException(status_code=404, detail="Role not found")
     return row
+
+
+def double_role_nudge(role_id: str, title: str) -> str:
+    """#876 D9: a saved double title's flash suffix pointing at Split; empty otherwise.
+
+    The save stands either way: the detector can be wrong ("Research and
+    Development Manager" is one office), so this only nudges.
+    """
+    parts = double_role_parts(title)
+    if not parts:
+        return ""
+    names = ", ".join(str(escape(p)) for p in parts)
+    return (
+        f" This title may name more than one role ({names}):"
+        f' <a href="/admin/roles/{escape(role_id)}/split/">split it</a>.'
+    )

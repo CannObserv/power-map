@@ -90,7 +90,7 @@ Design (approved 2026-11-29): [2026-11-29-876-split-double-roles-design.md](2026
      - `GET /admin/roles/{id}/split/`;
      - `POST …/split/preview/` (HTMX);
      - `POST …/split/` (HTMX partial plus `with_flash` fallback).
-   - Part rows with add/remove controls.
+   - Four fixed part rows, a row with no title ignored (revised in build: no add/remove JS needed).
    - Entry points: the **Split** button on the role page header, and a **Split** link on Type review's `double` rows.
    - Tests: the routes, a refusal notice, the a11y checks, and the mutation-fallback sweep.
 8. **Save warning (D9).** After a successful save whose title the detector matches, show a warning flash with a Split link on three paths:
