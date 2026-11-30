@@ -8,10 +8,11 @@ deny, each answers 429, its endpoint is never entered, and the only database
 call made is the key lookup.
 
 Pure unit — ``get_db`` yields a recording mock, so it runs without a test DB.
-It fails if the limiter moves into a handler, or behind a write: a write in the
-auth dep ahead of the limiter, or a side-effecting dependency declared ahead of
-the auth dep. The end-to-end case on a real observation POST lives in
-``test_ratelimit_deps.py``.
+It fails if the limiter moves into a handler, or behind a write through the
+request's ``get_db`` connection: in the auth dep ahead of the limiter, or in a
+dependency declared ahead of the auth dep. It does not see a side effect through
+another channel (the global pool, an outbound HTTP call). The end-to-end case on
+a real observation POST lives in ``test_ratelimit_deps.py``.
 """
 
 import re
