@@ -90,6 +90,16 @@ def test_the_csv_round_trips(tmp_path):
     assert sdr.read_csv(path) == rows
 
 
+def test_the_worksheet_never_overwrites_and_makes_its_folder(tmp_path):
+    """CR 5: a reviewed worksheet is the operator's work; the first run has no folder."""
+    fresh = tmp_path / "split-876" / "worksheet.csv"
+    assert sdr.worksheet_path_problem(fresh) is None
+    assert fresh.parent.is_dir()
+    fresh.write_text("reviewed")
+    assert "already exists" in sdr.worksheet_path_problem(fresh)
+    assert fresh.read_text() == "reviewed"
+
+
 # --- DB-backed -----------------------------------------------------------
 
 

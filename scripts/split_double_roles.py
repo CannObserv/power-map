@@ -5,9 +5,10 @@ script splits the backlog through ``role_split.apply_split`` (the admin Split
 screen's path too): one role per office on the same org, each typed as a
 person's ``set`` decision.
 
-1. ``--worksheet PATH`` writes a CSV of every eligible, untyped, undecided role
-   whose title the detector calls double: ``role_id, org_id, org, title,
-   parts, types, decision``, parts and types ``|``-separated, decision blank.
+1. ``--worksheet PATH`` writes, never over an existing file, a CSV of every
+   eligible, untyped, undecided role whose title the detector calls double:
+   ``role_id, org_id, org, title, parts, types, decision``, parts and types
+   ``|``-separated, decision blank.
 2. The operator edits it: fixes parts and types (a blank type leaves the part
    for Jev), sets ``decision`` to ``split`` or ``skip``, and adds rows (a
    ``role_id`` plus parts, types and decision) for roles the detector missed.
@@ -88,6 +89,17 @@ def worksheet_row(r: Mapping) -> dict[str, str]:
 async def worksheet(db: asyncpg.Connection) -> list[dict[str, str]]:
     """The worksheet's rows, from :func:`role_split.candidates`."""
     return [worksheet_row(r) for r in await rs.candidates(db)]
+
+
+def worksheet_path_problem(path: Path) -> str | None:
+    """Why *path* can't take a new worksheet, or None after making its folder (CR 5).
+
+    Never overwrite: a worksheet on disk may hold the operator's review.
+    """
+    if path.exists():
+        return f"{path} already exists; move it or name another file"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return None
 
 
 def write_csv(path: Path, rows: Iterable[Mapping[str, str]]) -> None:
@@ -215,6 +227,9 @@ async def run(
     conn = await asyncpg.connect(dsn)
     try:
         if worksheet_path is not None:
+            if problem := worksheet_path_problem(worksheet_path):
+                print(f"refused: {problem}", file=sys.stderr)
+                return 2
             rows = await worksheet(conn)
             write_csv(worksheet_path, rows)
             print(f"worksheet: {len(rows)} candidates -> {worksheet_path}")
