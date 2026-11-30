@@ -760,5 +760,5 @@ async def test_embedded_citation_pm_native_attaches_to_addressed_role(
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["disposition"] == "auto-attached"
-    assert body["citations"][0]["disposition"] in ("new", "auto-attached")
+    assert body["citations"][0]["disposition"] == "new"
     assert "https://s/pm-role" in await _role_citations(db, pm_target_role)
