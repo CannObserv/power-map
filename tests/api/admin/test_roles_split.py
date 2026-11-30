@@ -170,6 +170,19 @@ async def test_htmx_split_lands_on_the_role_page(client, db):
     assert "Role split" in page.text
 
 
+async def test_a_fold_lands_on_the_first_part_not_the_archived_original(client, db):
+    """Every part taken: the original is archived, so the split lands on part 1."""
+    org = await _org(db)
+    founder = await _role(db, org, "Founder")
+    await _role(db, org, "CEO")
+    rid = await _role(db, org)
+    parts = _form(("Founder", "org_founder"), ("CEO", "org_officer"))
+    r = await client.post(f"/admin/roles/{rid}/split/", data=parts, headers=HTMX)
+    assert r.status_code == 204
+    assert r.headers["HX-Location"] == f"/admin/roles/{founder}/?flash=split"
+    assert await db.fetchval("SELECT archived_at IS NOT NULL FROM roles WHERE id=$1", rid)
+
+
 async def test_non_htmx_split_303s_to_the_role_page(client, db):
     rid = await _role(db, await _org(db))
     r = await client.post(

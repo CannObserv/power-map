@@ -9,7 +9,8 @@ plan; Split POSTs ``role_split.apply_split``: the original keeps its id as the
 first part whose title is free on the org, every other part is minted or joins
 the role already there, each with a copy of the assignments, and when every
 part is taken the original folds. HTMX gets an ``HX-Location`` to the role page
-on success, the form back with the refusals otherwise; other clients a 303.
+on success (part 1's role after a fold), the form back with the refusals
+otherwise; other clients a 303.
 """
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
@@ -154,7 +155,7 @@ async def role_split_post(
     role = await _role_or_404(db, role_id)
     parts = _parts(part_title, part_type)
     try:
-        await rs.apply_split(db, role_id, parts, user_id=user.id)
+        result = await rs.apply_split(db, role_id, parts, user_id=user.id)
     except rs.SplitRefused as e:
         if not is_htmx(request):
             return RedirectResponse(
@@ -167,7 +168,9 @@ async def role_split_post(
             await _form_context(db, role, _slots(parts), e.plan.refusals),
             headers=flash_trigger("warning", f"Not split: {reasons}."),
         )
-    target = with_flash(f"/admin/roles/{role_id}/", "split")
+    # A fold archives the original and moves its assignments to part 1: land there.
+    landing = result.plan.parts[0].role_id if result.plan.fold else role_id
+    target = with_flash(f"/admin/roles/{landing}/", "split")
     if is_htmx(request):
         return Response(status_code=204, headers={"HX-Location": target})
     return RedirectResponse(target, status_code=303)
