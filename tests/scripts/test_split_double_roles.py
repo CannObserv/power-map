@@ -35,7 +35,9 @@ def _row(**kw):
 def test_a_split_row_becomes_a_decision():
     decisions, skipped, errors = sdr.parse_decisions([_row()])
     assert decisions == [
-        sdr.Decision(2, "R1", [rs.Part("Founder", "org_founder"), rs.Part("CEO", "org_officer")])
+        sdr.Decision(
+            2, "R1", [rs.Part("Founder", "org_founder"), rs.Part("CEO", "org_officer")], ""
+        )
     ]
     assert (skipped, errors) == (0, [])
 
@@ -56,6 +58,7 @@ def test_skip_or_blank_is_not_now(decision):
         (_row(types="org_founder"), "2 parts but 1 types"),
         (_row(decision="maybe"), "decision must be split or skip"),
         (_row(role_id=" "), "no role_id"),
+        (_row(), "R1 is on line 2 too"),  # CR 4: one decision per role
     ],
 )
 def test_a_bad_row_is_an_error_naming_its_line(row, needle):
@@ -163,3 +166,20 @@ async def test_a_dry_run_writes_nothing_and_execute_splits_past_a_refusal(db):
     assert await db.fetchval("SELECT title FROM roles WHERE id=$1", missed) == "Deputy Director"
     lines = "\n".join(sdr.report_lines(done, execute=True))
     assert "split: 2" in lines and "refused: 1" in lines and "new roles: 2" in lines
+
+
+@pytest.mark.integration
+async def test_a_second_run_refuses_a_role_already_split(db):
+    """CR 4: the worksheet's title guards the role; a retried run changes nothing."""
+    org = await _org(db)
+    role = await _role(db, org, "Founder & CEO")
+    decisions, _, _ = sdr.parse_decisions([_row(role_id=role, title="Founder & CEO")])
+    user = await _user(db)
+    first = await sdr.run_decisions(db, decisions, execute=True, user_id=user)
+    assert len(first.results) == 1
+    notes = await db.fetchval("SELECT notes FROM roles WHERE id=$1", role)
+    again = await sdr.run_decisions(db, decisions, execute=True, user_id=user)
+    assert again.results == []
+    [(rid, why)] = again.refused
+    assert rid == role and "title changed since the worksheet" in why[0]
+    assert await db.fetchval("SELECT notes FROM roles WHERE id=$1", role) == notes

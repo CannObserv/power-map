@@ -50,11 +50,16 @@ QUIET_LOGGERS = ("src.core.role_classification", "src.core.role_split")
 
 @dataclass(frozen=True)
 class Decision:
-    """One ``split`` row: its line in the file, the role and the confirmed parts."""
+    """One ``split`` row: its line, the role, the confirmed parts, the title it was read under.
+
+    ``title`` is the worksheet's (empty on a row the operator added): a role whose
+    title has changed since, as when a run already split it, is refused (CR 4).
+    """
 
     line: int
     role_id: str
     parts: list[rs.Part]
+    title: str = ""
 
 
 @dataclass
@@ -107,6 +112,7 @@ def parse_decisions(
     Line numbers count the header as line 1, as a spreadsheet shows them.
     """
     decisions, skipped, errors = [], 0, []
+    seen: dict[str, int] = {}
     for line, row in enumerate(rows, start=2):
         decision = row["decision"].strip().lower()
         if decision in ("", "skip"):
@@ -127,7 +133,11 @@ def parse_decisions(
         parts = [
             rs.Part(t.strip(), ty.strip() or None) for t, ty in zip(titles, types, strict=True)
         ]
-        decisions.append(Decision(line, role_id, parts))
+        if role_id in seen:
+            errors.append((line, f"{role_id} is on line {seen[role_id]} too"))
+            continue
+        seen[role_id] = line
+        decisions.append(Decision(line, role_id, parts, " ".join(row["title"].split())))
     return decisions, skipped, errors
 
 
@@ -138,6 +148,11 @@ async def run_decisions(
     report = Report()
     for d in decisions:
         plan = await rs.plan_split(db, d.role_id, d.parts)
+        if d.title and plan.title is not None and " ".join(plan.title.split()) != d.title:
+            report.refused.append(
+                (d.role_id, [f"title changed since the worksheet (now “{plan.title}”)"])
+            )
+            continue
         if plan.refusals:
             report.refused.append((d.role_id, plan.refusals))
             continue
