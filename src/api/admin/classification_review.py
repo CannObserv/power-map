@@ -77,6 +77,7 @@ REASON_LABELS: dict[classification.ReviewReason, str] = {
 
 #: The role queue's reasons, as the page says them.
 ROLE_REASON_LABELS: dict[rc.ReviewReason, str] = {
+    "double": "Double role",
     "disagree": "Rules and AI disagree",
     "title_collision": "Title fix would collide",
     "low": "Low AI confidence",

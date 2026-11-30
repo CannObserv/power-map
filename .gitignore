@@ -71,6 +71,8 @@ data/gold-877/
 # #303 role gold-set worksheets: role titles and org names, never committed
 # (only docs/research/role-type/gold.csv, role_id + role_type, is)
 data/gold-303/
+# #876 split worksheets and decisions: role titles and org names, never committed
+data/split-876/
 src/core/ingestion/mapping/target
 src/core/ingestion/mapping/logs
 src/core/ingestion/mapping/dbt_packages

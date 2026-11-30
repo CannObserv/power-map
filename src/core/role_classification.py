@@ -146,6 +146,56 @@ def rules_type(title: str) -> str | None:
     return None
 
 
+# --- double roles (#876) ----------------------------------------------------
+
+# #876 D4: the type proposed for a split part the rules leave open, per the
+# operator's #303 rulings (a President or Managing Director takes
+# org_board_member, the more powerful role; a principal or partner owns; an
+# association's Secretary and Treasurer are officers). A person confirms each.
+SPLIT_PART_TYPES: dict[str, str] = {
+    "president": "org_board_member",
+    "managing director": "org_board_member",
+    "chair": "org_board_member",
+    "chairman": "org_board_member",
+    "co-chair": "org_board_member",
+    "vice chair": "org_board_member",
+    "chairman of the board": "org_board_member",
+    "chair of the board": "org_board_member",
+    "principal": "org_owner",
+    "partner": "org_owner",
+    "managing partner": "org_owner",
+    "secretary": "org_officer",
+    "treasurer": "org_officer",
+    "vp": "org_officer",
+}
+# D5: ` and `, `&` or `/` joins the offices; a comma never does ("Manager, Operations").
+_DOUBLE_SEPARATOR = re.compile(r"\s+and\s+|\s*&\s*|\s*/\s*", re.IGNORECASE)
+
+
+def _known_office(part: str) -> bool:
+    t = normalize_title(part)
+    return rules_type(t) is not None or t in AMBIGUOUS_TITLES or t in SPLIT_PART_TYPES
+
+
+def double_role_parts(title: str) -> list[str] | None:
+    """The offices a double title names, in title order, or None (#876 D5).
+
+    Two or more parts, every one an office the vocabulary knows, no office
+    twice. Each part keeps its casing, its whitespace collapsed.
+    """
+    parts = [" ".join(p.split()) for p in _DOUBLE_SEPARATOR.split(title)]
+    if len(parts) < 2 or not all(parts):
+        return None
+    if len({normalize_title(p) for p in parts}) < len(parts):
+        return None
+    return parts if all(_known_office(p) for p in parts) else None
+
+
+def proposed_part_type(part: str) -> str | None:
+    """The ``org_*`` type proposed for one split part, or None: a person picks (#876 D4)."""
+    return rules_type(part) or SPLIT_PART_TYPES.get(normalize_title(part))
+
+
 # SQL over roles r JOIN organizations o: the roles this module classifies.
 _ELIGIBLE = f"""
     r.archived_at IS NULL AND r.jurisdiction_id IS NULL AND o.archived_at IS NULL
@@ -161,6 +211,18 @@ _ELIGIBLE = f"""
     AND NOT EXISTS (
         SELECT 1 FROM producer_crosswalk gx WHERE gx.kind = 'role' AND gx.pm_id = r.id)
 """
+
+
+_ELIGIBLE_ONE_SQL = f"""
+SELECT EXISTS (
+    SELECT 1 FROM roles r JOIN organizations o ON o.id = r.organization_id
+    WHERE r.id = $1 AND {_ELIGIBLE})
+"""
+
+
+async def is_eligible(db: asyncpg.Connection, role_id: str) -> bool:
+    """Whether this module classifies the role (active, non-jurisdictional, no producer...)."""
+    return await db.fetchval(_ELIGIBLE_ONE_SQL, role_id)
 
 
 # --- answers and decisions ------------------------------------------------
@@ -369,14 +431,16 @@ async def apply_rules_locked(db: asyncpg.Connection) -> list[RulesChange] | None
 # review queue waits until the org is decided.
 # SQL over roles r JOIN organizations o: the roles Jev is asked about (before
 # the once-per-model test). The role gold set samples exactly this population.
-ASKABLE = f"""
-    {_ELIGIBLE}
-    AND r.role_type_id IS NULL
-    AND (o.org_kind_id IS NOT NULL OR (
+# The org's kind is settled: set, or dismissed by a person.
+_KIND_SETTLED = """(o.org_kind_id IS NOT NULL OR (
         SELECT m.manual_action FROM classification_suggestions m
         WHERE m.entity_type = 'organization' AND m.entity_id = o.id
           AND m.field = 'org_kind' AND m.source = 'manual' AND m.ignored_at IS NULL
-        ORDER BY m.created_at DESC, m.id DESC LIMIT 1) = 'dismiss')
+        ORDER BY m.created_at DESC, m.id DESC LIMIT 1) = 'dismiss')"""
+ASKABLE = f"""
+    {_ELIGIBLE}
+    AND r.role_type_id IS NULL
+    AND {_KIND_SETTLED}
 """
 _BACKLOG_WHERE = f"""
 FROM roles r
@@ -492,11 +556,13 @@ TRUSTED_JEV_ROLE_TYPES: dict[str, frozenset[str]] = {
     ),
 }
 
-QueueReason = Literal["disagree", "title_collision", "low", "untrusted", "none", "unanswered"]
+QueueReason = Literal[
+    "double", "disagree", "title_collision", "low", "untrusted", "none", "unanswered"
+]
 # In the order the bulk-accept report lists them.
 QUEUE_REASONS: tuple[QueueReason, ...] = get_args(QueueReason)
 ReviewReason = Literal[
-    "disagree", "title_collision", "low", "untrusted", "none", "unanswered", "cleared"
+    "double", "disagree", "title_collision", "low", "untrusted", "none", "unanswered", "cleared"
 ]
 # The queue's reasons: bulk accept's, then a cleared role whose answers it would take.
 REVIEW_REASONS: tuple[ReviewReason, ...] = get_args(ReviewReason)
@@ -527,7 +593,7 @@ def title_fix(title: str) -> str | None:
 
 
 def bulk_outcome(
-    rules: str | None, jev: JevView | None, *, threshold: float
+    rules: str | None, jev: JevView | None, *, threshold: float, title: str
 ) -> tuple[str, str | None]:
     """What bulk accept does with a role's live answers (design D4, per slug).
 
@@ -535,12 +601,15 @@ def bulk_outcome(
     the live Jev answer. Returns ``("rules" | "jev", type)`` to accept, or
     ``(reason, None)`` to leave the role for the review queue:
 
+    - a *title* naming two roles: ``double``, whatever the answers (#876 D6);
     - any rules type with a Jev answer naming anything else: ``disagree``;
     - a rules type trusted for :data:`RULES_VERSION`: accepted;
     - otherwise Jev's type at or above *threshold* on a type trusted for its
       model (an untrusted rules type waits for Jev to agree): else ``low``,
       ``untrusted``, ``none`` or ``unanswered``.
     """
+    if double_role_parts(title):
+        return "double", None
     rules = None if rules in (None, rq.NONE_TYPE) else rules
     if rules and jev is not None and jev.value != rules:
         return "disagree", None
@@ -588,10 +657,33 @@ def _latest_sql(source: str, cols: str) -> str:
     ORDER BY s.created_at DESC, s.id DESC LIMIT 1)"""
 
 
-# Askable roles (the gold set's population) whose latest manual row, if any, is
-# a clear; with their live rules and Jev answers.
+# #876: eligible, untyped roles no person has decided (latest manual row none
+# or a clear) whose title is double: the split worksheet's population (D7).
+_DOUBLE_CANDIDATES_SQL = f"""
+SELECT r.id AS role_id, r.organization_id AS org_id, dn.display_name AS org_name, r.title
+FROM roles r
+JOIN organizations o ON o.id = r.organization_id
+LEFT JOIN LATERAL {_latest_sql("manual", "s.manual_action")} m ON TRUE
+LEFT JOIN v_org_display_names dn ON dn.organization_id = o.id
+WHERE {_ELIGIBLE} AND r.role_type_id IS NULL
+  AND (m.manual_action IS NULL OR m.manual_action = 'clear')
+ORDER BY dn.display_name NULLS LAST, r.title, r.id
+"""
+
+
+async def double_role_candidates(db: asyncpg.Connection) -> list[asyncpg.Record]:
+    """Every eligible, untyped, undecided role whose title :func:`double_role_parts` matches."""
+    return [r for r in await db.fetch(_DOUBLE_CANDIDATES_SQL) if double_role_parts(r["title"])]
+
+
+# Eligible untyped roles whose latest manual row, if any, is a clear; with their
+# live rules and Jev answers. ``askable`` (the org's kind is settled) is the gold
+# set's population, which bulk accept plans and the queue lists; the rest are
+# listed only when double (#876 D6), so a double role on an org under Kind
+# review still reaches a person.
 _QUEUE_INPUT_SQL = f"""
 SELECT r.id AS role_id, r.title, r.organization_id AS org_id, dn.display_name AS org_name,
+       {_KIND_SETTLED} AS askable,
        m.manual_action, {cs.touched(ROLE_TYPE, "r.id")} AS touched,
        lr.value AS rules_value, j.value AS jev_value, j.confidence AS jev_confidence,
        j.model AS jev_model
@@ -601,7 +693,7 @@ LEFT JOIN LATERAL {_latest_sql("rules", "s.value")} lr ON TRUE
 LEFT JOIN LATERAL {_latest_sql("jev", "s.value, s.confidence, s.model")} j ON TRUE
 LEFT JOIN LATERAL {_latest_sql("manual", "s.manual_action")} m ON TRUE
 LEFT JOIN v_org_display_names dn ON dn.organization_id = o.id
-WHERE {ASKABLE}
+WHERE {_ELIGIBLE} AND r.role_type_id IS NULL
   AND (m.manual_action IS NULL OR m.manual_action = 'clear')
 ORDER BY r.id
 """
@@ -625,7 +717,7 @@ async def _row_outcome(
     row waits, so one seat isn't counted twice under two spellings).
     """
     jev = JevView(r["jev_value"], r["jev_confidence"], r["jev_model"]) if r["jev_value"] else None
-    outcome, role_type = bulk_outcome(r["rules_value"], jev, threshold=threshold)
+    outcome, role_type = bulk_outcome(r["rules_value"], jev, threshold=threshold, title=r["title"])
     if outcome not in ("rules", "jev"):
         return outcome, None, None
     new_title = title_fix(r["title"])
@@ -639,7 +731,7 @@ async def plan_bulk_accept(db: asyncpg.Connection, *, threshold: float) -> list[
     """Every askable role no operator has touched, and what bulk accept would do with it."""
     items = []
     for r in await db.fetch(_QUEUE_INPUT_SQL):
-        if r["touched"]:
+        if r["touched"] or not r["askable"]:
             continue
         outcome, role_type, new_title = await _row_outcome(db, r, threshold=threshold)
         accepted = outcome in ("rules", "jev")
@@ -749,10 +841,11 @@ class ReviewQueue:
 
 
 def order_review(items: Iterable[ReviewItem]) -> list[ReviewItem]:
-    """Disputes first, then Jev confidence ascending, no answer last, then the role id."""
+    """Double roles, then disputes, then Jev confidence ascending, no answer last, then id."""
     return sorted(
         items,
         key=lambda i: (
+            i.reason != "double",
             i.reason not in _DISPUTES,
             i.confidence is None,
             i.confidence or 0.0,
@@ -770,6 +863,10 @@ async def review_queue(db: asyncpg.Connection, *, threshold: float) -> ReviewQue
     """
     items, ready = [], 0
     for r in await db.fetch(_QUEUE_INPUT_SQL):
+        # A role on an org whose kind isn't settled is listed only when double:
+        # drop the rest before their outcome's queries (CR 7).
+        if not r["askable"] and not double_role_parts(r["title"]):
+            continue
         outcome, _, _ = await _row_outcome(db, r, threshold=threshold)
         if outcome in ("rules", "jev"):
             if not r["touched"]:
