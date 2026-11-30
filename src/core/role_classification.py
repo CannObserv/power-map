@@ -146,6 +146,56 @@ def rules_type(title: str) -> str | None:
     return None
 
 
+# --- double roles (#876) ----------------------------------------------------
+
+# #876 D4: the type proposed for a split part the rules leave open, per the
+# operator's #303 rulings (a President or Managing Director takes
+# org_board_member, the more powerful role; a principal or partner owns; an
+# association's Secretary and Treasurer are officers). A person confirms each.
+SPLIT_PART_TYPES: dict[str, str] = {
+    "president": "org_board_member",
+    "managing director": "org_board_member",
+    "chair": "org_board_member",
+    "chairman": "org_board_member",
+    "co-chair": "org_board_member",
+    "vice chair": "org_board_member",
+    "chairman of the board": "org_board_member",
+    "chair of the board": "org_board_member",
+    "principal": "org_owner",
+    "partner": "org_owner",
+    "managing partner": "org_owner",
+    "secretary": "org_officer",
+    "treasurer": "org_officer",
+    "vp": "org_officer",
+}
+# D5: ` and `, `&` or `/` joins the offices; a comma never does ("Manager, Operations").
+_DOUBLE_SEPARATOR = re.compile(r"\s+and\s+|\s*&\s*|\s*/\s*", re.IGNORECASE)
+
+
+def _known_office(part: str) -> bool:
+    t = normalize_title(part)
+    return rules_type(t) is not None or t in AMBIGUOUS_TITLES or t in SPLIT_PART_TYPES
+
+
+def double_role_parts(title: str) -> list[str] | None:
+    """The offices a double title names, in title order, or None (#876 D5).
+
+    Two or more parts, every one an office the vocabulary knows, no office
+    twice. Each part keeps its casing, its whitespace collapsed.
+    """
+    parts = [" ".join(p.split()) for p in _DOUBLE_SEPARATOR.split(title)]
+    if len(parts) < 2 or not all(parts):
+        return None
+    if len({normalize_title(p) for p in parts}) < len(parts):
+        return None
+    return parts if all(_known_office(p) for p in parts) else None
+
+
+def proposed_part_type(part: str) -> str | None:
+    """The ``org_*`` type proposed for one split part, or None: a person picks (#876 D4)."""
+    return rules_type(part) or SPLIT_PART_TYPES.get(normalize_title(part))
+
+
 # SQL over roles r JOIN organizations o: the roles this module classifies.
 _ELIGIBLE = f"""
     r.archived_at IS NULL AND r.jurisdiction_id IS NULL AND o.archived_at IS NULL
