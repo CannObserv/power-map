@@ -1655,6 +1655,9 @@ class RoleObservationRequest(BaseModel):
     # identifier_conflict, a value another role holds is identifier_taken (#812)
     # — and a rejection writes nothing, the role included.
     additional_identifiers: list[ObservationAdditionalIdentifier] = Field(default_factory=list)
+    # #898: source citations on the resolved role (whole-entity, `title` or `notes`).
+    # Embedded = all-or-nothing with the observation, as on people/orgs (#319).
+    citations: list[CitationObservationItem] = Field(default_factory=list)
 
     @field_validator("qualifier", mode="before")
     @classmethod
@@ -1885,6 +1888,10 @@ class AssignmentObservationRequest(BaseModel):
     # role_wa_pdc). Ancillary like links: withheld (and named in `unapplied`) on a
     # #391 retracted-twin attach, ignored on op="retract".
     additional_identifiers: list[ObservationAdditionalIdentifier] = Field(default_factory=list)
+    # #898: source citations on the resolved assignment (whole-entity or a tenure
+    # field). All-or-nothing with the observation (#319); withheld like the
+    # ancillary above on a retracted-twin attach, ignored on op="retract".
+    citations: list[CitationObservationItem] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _check_resolution_mode(self) -> "AssignmentObservationRequest":

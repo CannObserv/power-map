@@ -6,6 +6,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, Query, Request, Response
 
 from src.api.deps import get_db
+from src.api.public.citations import to_citation_claims, to_citation_results
 from src.api.public.deps import (
     AuthedKey,
     identifier_filter,
@@ -21,6 +22,7 @@ from src.api.public.schemas import (
     RoleListResponse,
     RoleObservationRequest,
 )
+from src.core.citations import write_citations
 from src.core.identifier_taken import unique_violation_reason
 from src.core.observation import (
     Disposition,
@@ -258,6 +260,10 @@ async def submit_role_observation(
             replaced = await write_additional_identifiers(
                 db, role_id, "role", req.additional_identifiers
             )
+            # #898: last, so a rejected citation rolls back everything above it.
+            citation_results = await write_citations(
+                db, "role", role_id, auth.key_id, to_citation_claims(req.citations)
+            )
     except ObservationRejected as exc:
         return ObservationResponse.rejected(exc.code, exc.detail)
     except IdentifierConflict as exc:
@@ -277,4 +283,5 @@ async def submit_role_observation(
         disposition=disposition.value,
         entity_id=role_id,
         entity_type="role",
+        citations=to_citation_results(citation_results),
     )

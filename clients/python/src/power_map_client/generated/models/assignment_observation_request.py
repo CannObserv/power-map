@@ -11,6 +11,7 @@ from ..models.assignment_observation_request_op import AssignmentObservationRequ
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.citation_observation_item import CitationObservationItem
     from ..models.observation_additional_identifier import ObservationAdditionalIdentifier
     from ..models.observation_address import ObservationAddress
     from ..models.observation_contact_method import ObservationContactMethod
@@ -46,6 +47,7 @@ class AssignmentObservationRequest:
             contact_methods (list[ObservationContactMethod] | Unset):
             addresses (list[ObservationAddress] | Unset):
             additional_identifiers (list[ObservationAdditionalIdentifier] | Unset):
+            citations (list[CitationObservationItem] | Unset):
     """
 
     identifier_type: None | str | Unset = UNSET
@@ -61,6 +63,7 @@ class AssignmentObservationRequest:
     contact_methods: list[ObservationContactMethod] | Unset = UNSET
     addresses: list[ObservationAddress] | Unset = UNSET
     additional_identifiers: list[ObservationAdditionalIdentifier] | Unset = UNSET
+    citations: list[CitationObservationItem] | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -148,6 +151,13 @@ class AssignmentObservationRequest:
                 additional_identifiers_item = additional_identifiers_item_data.to_dict()
                 additional_identifiers.append(additional_identifiers_item)
 
+        citations: list[dict[str, Any]] | Unset = UNSET
+        if not isinstance(self.citations, Unset):
+            citations = []
+            for citations_item_data in self.citations:
+                citations_item = citations_item_data.to_dict()
+                citations.append(citations_item)
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({})
@@ -177,11 +187,14 @@ class AssignmentObservationRequest:
             field_dict["addresses"] = addresses
         if additional_identifiers is not UNSET:
             field_dict["additional_identifiers"] = additional_identifiers
+        if citations is not UNSET:
+            field_dict["citations"] = citations
 
         return field_dict
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.citation_observation_item import CitationObservationItem  # noqa: PLC0415
         from ..models.observation_additional_identifier import (
             ObservationAdditionalIdentifier,  # noqa: PLC0415
         )
@@ -324,6 +337,15 @@ class AssignmentObservationRequest:
 
                 additional_identifiers.append(additional_identifiers_item)
 
+        _citations = d.pop("citations", UNSET)
+        citations: list[CitationObservationItem] | Unset = UNSET
+        if _citations is not UNSET:
+            citations = []
+            for citations_item_data in _citations:
+                citations_item = CitationObservationItem.from_dict(citations_item_data)
+
+                citations.append(citations_item)
+
         assignment_observation_request = cls(
             identifier_type=identifier_type,
             identifier_value=identifier_value,
@@ -338,6 +360,7 @@ class AssignmentObservationRequest:
             contact_methods=contact_methods,
             addresses=addresses,
             additional_identifiers=additional_identifiers,
+            citations=citations,
         )
 
         assignment_observation_request.additional_properties = d

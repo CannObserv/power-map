@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "power-map",
-    "version": "0.88.0"
+    "version": "0.89.0"
   },
   "paths": {
     "/health": {
@@ -322,7 +322,7 @@
           "public-api"
         ],
         "summary": "Submit Assignment Observation",
-        "description": "Submit an assignment observation.\n\nResolves by (person_id, role_id, start_date) or by pm_assignment_id.\nIn pm_assignment_id mode supplied fields **update the tenure in place**\n(#311, supersedes the #289 NULL→dated-only backfill): start_date moves,\nan explicit ``end_date: null`` clears (reopen), is_current sets/clears —\ngated on source_key_id provenance. In standard mode an auto-attach applies\nonly the open-tenure close; other deltas are echoed back in ``unapplied``.\n\n``op=\"retract\"`` (#391) archives the id-addressed tenure instead — the\ncorrection for a produced **artifact** (a tenure that never happened), which\nclosing cannot express and un-producing would only orphan. Always id-addressed\n(natural-key → ``invalid``), refine payload and ancillary ignored, re-emit is a\nquiet ``auto-attached`` no-op.\n\nThe retract is **authoritative**: a later natural-key re-observation attaches\nto the archived row rather than resurrecting it, and that attach **writes\nnothing at all** — bound deltas are withheld and ancillary (``links`` /\n``contact_methods`` / ``addresses``) is skipped rather than pinned to a\nretracted row. Every withheld field name comes back in ``unapplied`` so a\nproducer still emitting the tenure is told rather than silently no-op'd.\n\nBoth archived outcomes — that attach and a re-emitted ``op=\"retract\"`` — also\nset ``attached_archived: true`` (#477). ``auto-attached`` alone cannot\nseparate them from a healthy attach to a live tenure, and ``unapplied`` never\nmeant \"archived\"; inferring it from a field name there cost the downstream\nproducer a month anchored to a retracted row (#474).\n\n``provenance_claimed: true`` (#478) says this observation stamped\n``source_key_id`` onto a row that had none. Asserting a span **identical** to\nwhat an unowned row already stores now claims it — before, provenance was\nonly ever claimed as a side effect of a value change, so a correct row was\nunclaimable without falsifying a date. An *owned* row (same-source or\nforeign) is untouched by an identical assertion, as #311 CR round 1 requires.",
+        "description": "Submit an assignment observation.\n\nResolves by (person_id, role_id, start_date) or by pm_assignment_id.\nIn pm_assignment_id mode supplied fields **update the tenure in place**\n(#311, supersedes the #289 NULL→dated-only backfill): start_date moves,\nan explicit ``end_date: null`` clears (reopen), is_current sets/clears —\ngated on source_key_id provenance. In standard mode an auto-attach applies\nonly the open-tenure close; other deltas are echoed back in ``unapplied``.\n\n``op=\"retract\"`` (#391) archives the id-addressed tenure instead — the\ncorrection for a produced **artifact** (a tenure that never happened), which\nclosing cannot express and un-producing would only orphan. Always id-addressed\n(natural-key → ``invalid``), refine payload and ancillary ignored, re-emit is a\nquiet ``auto-attached`` no-op.\n\nThe retract is **authoritative**: a later natural-key re-observation attaches\nto the archived row rather than resurrecting it, and that attach **writes\nnothing at all** — bound deltas are withheld and ancillary (``links`` /\n``contact_methods`` / ``addresses`` / ``citations``, #898) is skipped rather\nthan pinned to a retracted row. Every withheld field name comes back in\n``unapplied`` so a producer still emitting the tenure is told rather than\nsilently no-op'd.\n\nBoth archived outcomes — that attach and a re-emitted ``op=\"retract\"`` — also\nset ``attached_archived: true`` (#477). ``auto-attached`` alone cannot\nseparate them from a healthy attach to a live tenure, and ``unapplied`` never\nmeant \"archived\"; inferring it from a field name there cost the downstream\nproducer a month anchored to a retracted row (#474).\n\n``provenance_claimed: true`` (#478) says this observation stamped\n``source_key_id`` onto a row that had none. Asserting a span **identical** to\nwhat an unowned row already stores now claims it — before, provenance was\nonly ever claimed as a side effect of a value change, so a correct row was\nunclaimable without falsifying a date. An *owned* row (same-source or\nforeign) is untouched by an identical assertion, as #311 CR round 1 requires.",
         "operationId": "submitAssignmentObservation",
         "requestBody": {
           "content": {
@@ -5345,6 +5345,13 @@
             },
             "type": "array",
             "title": "Additional Identifiers"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitationObservationItem"
+            },
+            "type": "array",
+            "title": "Citations"
           }
         },
         "type": "object",
@@ -10431,6 +10438,13 @@
             },
             "type": "array",
             "title": "Additional Identifiers"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitationObservationItem"
+            },
+            "type": "array",
+            "title": "Citations"
           }
         },
         "type": "object",

@@ -101,9 +101,10 @@ def sync_detailed(
     The retract is **authoritative**: a later natural-key re-observation attaches
     to the archived row rather than resurrecting it, and that attach **writes
     nothing at all** — bound deltas are withheld and ancillary (``links`` /
-    ``contact_methods`` / ``addresses``) is skipped rather than pinned to a
-    retracted row. Every withheld field name comes back in ``unapplied`` so a
-    producer still emitting the tenure is told rather than silently no-op'd.
+    ``contact_methods`` / ``addresses`` / ``citations``, #898) is skipped rather
+    than pinned to a retracted row. Every withheld field name comes back in
+    ``unapplied`` so a producer still emitting the tenure is told rather than
+    silently no-op'd.
 
     Both archived outcomes — that attach and a re-emitted ``op="retract"`` — also
     set ``attached_archived: true`` (#477). ``auto-attached`` alone cannot
@@ -173,9 +174,10 @@ def sync(
     The retract is **authoritative**: a later natural-key re-observation attaches
     to the archived row rather than resurrecting it, and that attach **writes
     nothing at all** — bound deltas are withheld and ancillary (``links`` /
-    ``contact_methods`` / ``addresses``) is skipped rather than pinned to a
-    retracted row. Every withheld field name comes back in ``unapplied`` so a
-    producer still emitting the tenure is told rather than silently no-op'd.
+    ``contact_methods`` / ``addresses`` / ``citations``, #898) is skipped rather
+    than pinned to a retracted row. Every withheld field name comes back in
+    ``unapplied`` so a producer still emitting the tenure is told rather than
+    silently no-op'd.
 
     Both archived outcomes — that attach and a re-emitted ``op="retract"`` — also
     set ``attached_archived: true`` (#477). ``auto-attached`` alone cannot
@@ -240,9 +242,10 @@ async def asyncio_detailed(
     The retract is **authoritative**: a later natural-key re-observation attaches
     to the archived row rather than resurrecting it, and that attach **writes
     nothing at all** — bound deltas are withheld and ancillary (``links`` /
-    ``contact_methods`` / ``addresses``) is skipped rather than pinned to a
-    retracted row. Every withheld field name comes back in ``unapplied`` so a
-    producer still emitting the tenure is told rather than silently no-op'd.
+    ``contact_methods`` / ``addresses`` / ``citations``, #898) is skipped rather
+    than pinned to a retracted row. Every withheld field name comes back in
+    ``unapplied`` so a producer still emitting the tenure is told rather than
+    silently no-op'd.
 
     Both archived outcomes — that attach and a re-emitted ``op="retract"`` — also
     set ``attached_archived: true`` (#477). ``auto-attached`` alone cannot
@@ -310,9 +313,10 @@ async def asyncio(
     The retract is **authoritative**: a later natural-key re-observation attaches
     to the archived row rather than resurrecting it, and that attach **writes
     nothing at all** — bound deltas are withheld and ancillary (``links`` /
-    ``contact_methods`` / ``addresses``) is skipped rather than pinned to a
-    retracted row. Every withheld field name comes back in ``unapplied`` so a
-    producer still emitting the tenure is told rather than silently no-op'd.
+    ``contact_methods`` / ``addresses`` / ``citations``, #898) is skipped rather
+    than pinned to a retracted row. Every withheld field name comes back in
+    ``unapplied`` so a producer still emitting the tenure is told rather than
+    silently no-op'd.
 
     Both archived outcomes — that attach and a re-emitted ``op="retract"`` — also
     set ``attached_archived: true`` (#477). ``auto-attached`` alone cannot
