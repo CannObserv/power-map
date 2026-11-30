@@ -137,7 +137,9 @@ FROM role_assignments WHERE role_id = $1 AND archived_at IS NULL ORDER BY id
 """
 # uq_role_org_title's scope: active, non-jurisdictional roles on the org.
 _TAKEN_SQL = """
-SELECT x.id, lower(x.title) AS key, t.slug
+SELECT x.id, lower(x.title) AS key, t.slug,
+       EXISTS (SELECT 1 FROM producer_crosswalk c WHERE c.kind = 'role' AND c.pm_id = x.id)
+           AS produced
 FROM roles x LEFT JOIN role_types t ON t.id = x.role_type_id
 WHERE x.organization_id = $1 AND x.id <> $2 AND x.archived_at IS NULL
   AND x.jurisdiction_id IS NULL AND lower(x.title) = ANY($3::text[])
@@ -243,6 +245,17 @@ async def plan_split(db: asyncpg.Connection, role_id: str, parts: Sequence[Part]
             planned.append(PartPlan(title, part.role_type, "attach", hit["id"], hit["slug"]))
         else:
             planned.append(PartPlan(title, part.role_type, "new", None))
+
+    owned = [
+        p.title for p in planned if p.action == "attach" and taken[p.title.lower()]["produced"]
+    ]
+    if owned:
+        # CR 1: the producer owns that role's rows; a copy under it is its to retract.
+        return replace(
+            base,
+            parts=planned,
+            refusals=[f"“{t}” on this org belongs to a producer; split it by hand" for t in owned],
+        )
 
     assignments = await db.fetch(_ASSIGNMENTS_SQL, role_id)
     plan = replace(base, parts=planned, fold=keep is None, assignments=len(assignments))

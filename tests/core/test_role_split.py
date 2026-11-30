@@ -195,6 +195,23 @@ async def test_a_taken_part_attaches_to_the_existing_role(db):
     assert (await _role_row(db, existing))["slug"] == "org_founder"
 
 
+async def test_a_part_whose_role_a_producer_owns_is_refused(db):
+    """CR 1: never copy an assignment under a role a producer owns."""
+    org = await _org(db)
+    owned = await _role(db, org, "CEO")
+    await db.execute(
+        "INSERT INTO producer_crosswalk"
+        " (id, source, kind, producer_id, exported_pm_id, pm_id, resolution)"
+        " VALUES ($1, 'usa_wa', 'role', $2, $3, $3, 'live')",
+        generate_id(),
+        generate_id(),
+        owned,
+    )
+    role = await _role(db, org, "Founder & CEO")
+    plan = await rs.plan_split(db, role, [P("Founder", "org_founder"), P("CEO", "org_officer")])
+    assert any("“CEO” on this org belongs to a producer" in r for r in plan.refusals)
+
+
 async def test_an_attached_role_a_person_decided_keeps_its_type(db):
     org = await _org(db)
     existing = await _role(db, org, "CEO")
