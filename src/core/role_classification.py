@@ -832,9 +832,11 @@ async def review_queue(db: asyncpg.Connection, *, threshold: float) -> ReviewQue
     """
     items, ready = [], 0
     for r in await db.fetch(_QUEUE_INPUT_SQL):
-        outcome, _, _ = await _row_outcome(db, r, threshold=threshold)
-        if not r["askable"] and outcome != "double":
+        # A role on an org whose kind isn't settled is listed only when double:
+        # drop the rest before their outcome's queries (CR 7).
+        if not r["askable"] and not double_role_parts(r["title"]):
             continue
+        outcome, _, _ = await _row_outcome(db, r, threshold=threshold)
         if outcome in ("rules", "jev"):
             if not r["touched"]:
                 ready += 1

@@ -313,6 +313,23 @@ async def test_a_double_role_is_planned_as_double_and_queued_first(db):
 
 
 @pytest.mark.integration
+async def test_the_queue_reads_no_answers_for_a_role_it_will_not_list(db, monkeypatch):
+    """CR 7: a single-office role on an unsettled org is dropped before any outcome query."""
+    single = await _role(db, await _org(db, kind=None), "Owner")
+    await _suggest(db, single, "rules", "org_owner")
+    seen = []
+    real = rc._row_outcome
+
+    async def _spy(conn, r, *, threshold):
+        seen.append(r["role_id"])
+        return await real(conn, r, threshold=threshold)
+
+    monkeypatch.setattr(rc, "_row_outcome", _spy)
+    await rc.review_queue(db, threshold=T)
+    assert single not in seen
+
+
+@pytest.mark.integration
 async def test_run_bulk_accept_yields_to_a_running_drain(db, db_pool):
     async with db_pool.acquire() as other:
         await other.execute("SELECT pg_advisory_lock($1)", rc.DRAIN_LOCK_KEY)
