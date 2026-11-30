@@ -367,13 +367,7 @@ uv run "${env_args[@]}" python -m scripts.accept_classification_suggestions --fi
 
 **Role types:** `--field role_type` (#303), per slug, with D3's title fixes; the rules and refusals are in the script's docstring. The rest wait on Entities › Type review.
 
-**Double roles** (`scripts/split_double_roles.py`, #876): a role titled "Founder & CEO" is split into one role per office through `role_split.apply_split`. The original keeps its id as the first part whose title is free on the org; the rest are minted or attached, each with a copy of the assignments; when every part is taken it folds (re-pointed, copied, the emptied role archived). Write the worksheet, review it (parts, types, `split` / `skip`, rows for missed roles), dry run, then `--execute`, one role per transaction past each refusal. Worksheets name roles: keep them under `data/split-876/` (ignored) and post counts.
-
-```bash
-uv run "${env_args[@]}" python -m scripts.split_double_roles --worksheet data/split-876/worksheet.csv
-uv run "${env_args[@]}" python -m scripts.split_double_roles --decisions data/split-876/worksheet.csv --operator EMAIL            # dry run
-uv run "${env_args[@]}" python -m scripts.split_double_roles --decisions data/split-876/worksheet.csv --operator EMAIL --execute  # supervised
-```
+**Double roles** (#876): `scripts/split_double_roles.py` splits "Founder & CEO"-style roles into one role per office: worksheet → review → dry run → `--execute`; the procedure and rules are in its docstring. Worksheets under `data/split-876/` (ignored); post counts.
 
 **Configuration** (`/etc/power-map/.env`, read at call time; the service needs a restart to see a change): `JEV_SUGGESTIONS_ENABLED` (1/true/yes to call Jev; off by default), `TYPESAFE_API_KEY`, `JEV_MODEL` (default `jev-1.14.0`), `JEV_CONFIDENCE_THRESHOLD` (0.7), `JEV_MAX_PER_RUN` (2000). One org per request, so production asks exactly the question the gold set scores (`src/core/org_kind_question.py`; changing its text or a kind's `description` means re-scoring).
 
