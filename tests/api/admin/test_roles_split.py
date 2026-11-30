@@ -202,6 +202,8 @@ async def test_a_refused_split_changes_nothing(client, db):
     assert r.status_code == 200
     assert _flash(r)["level"] == "warning"
     assert "a split needs at least two parts" in r.text
+    # The reasons sit in the form's alert once; the toast only points at them.
+    assert "at least two parts" not in _flash(r)["body"]
     assert await db.fetchval("SELECT title FROM roles WHERE id=$1", rid) == "Founder & CEO"
     fallback = await client.post(
         f"/admin/roles/{rid}/split/", data=_form(("Founder", "org_founder")), headers=AUTH

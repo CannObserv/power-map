@@ -16,7 +16,6 @@ otherwise; other clients a 303.
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
-from markupsafe import escape
 
 from src.api.admin.deps import (
     AdminUser,
@@ -161,12 +160,13 @@ async def role_split_post(
             return RedirectResponse(
                 with_flash(f"/admin/roles/{role_id}/split/", "split_refused"), status_code=303
             )
-        reasons = "; ".join(escape(r) for r in e.plan.refusals)
+        # The reasons go in the form's alert; the toast only points at them, so a
+        # screen reader hears them once.
         return templates.TemplateResponse(
             request,
             _REGION,
             await _form_context(db, role, _slots(parts), e.plan.refusals),
-            headers=flash_trigger("warning", f"Not split: {reasons}."),
+            headers=flash_trigger("warning", "Not split: the reasons are on the form."),
         )
     # A fold archives the original and moves its assignments to part 1: land there.
     landing = result.plan.parts[0].role_id if result.plan.fold else role_id
