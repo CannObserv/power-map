@@ -151,3 +151,58 @@ async def test_throttled_request_skips_last_used_at_update(tiny_read_limit):
         await _resolve_api_key("pm_whatever", mock_db, request=None, method="GET")
     assert exc_info.value.status_code == 429
     mock_db.execute.assert_not_called()
+
+
+@pytest.fixture
+def tiny_write_limit(monkeypatch):
+    """Write bucket: burst 1, negligible refill — the second write must 429."""
+    monkeypatch.setattr(rl, "_WRITE_REFILL_PER_S", 0.001)
+    monkeypatch.setattr(rl, "_WRITE_BURST", 1)
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def observation_write_key(db, api_key):
+    """``api_key`` with ``observations:write`` granted."""
+    await db.execute(
+        "INSERT INTO api_key_scope_types (id, display_name, description) "
+        "VALUES ('observations:write', 'Observations Write', 'Create observations') "
+        "ON CONFLICT (id) DO NOTHING"
+    )
+    key_hash = hashlib.sha256(api_key.encode()).hexdigest()
+    await db.execute(
+        "INSERT INTO api_key_scopes (api_key_id, scope_id) "
+        "SELECT id, 'observations:write' FROM api_keys WHERE key_hash = $1",
+        key_hash,
+    )
+    return api_key
+
+
+async def test_throttled_observation_writes_nothing_and_resends_cleanly(
+    client, db, observation_write_key, tiny_write_limit
+):
+    """#901 end to end: a valid observation that 429s leaves no row; the same
+    request re-sent once the bucket refills is processed exactly once."""
+    headers = {"X-API-Key": observation_write_key}
+    value = "rl901_" + os.urandom(6).hex()
+    payload = {"identifier_type": "person_wa_pdc", "identifier_value": value}
+
+    async def _rows() -> int:
+        return await db.fetchval("SELECT count(*) FROM identifiers WHERE value = $1", value)
+
+    # Spend the bucket's one token on another observation.
+    spent = await client.post(
+        "/api/v1/people/observations",
+        headers=headers,
+        json={"identifier_type": "person_wa_pdc", "identifier_value": value + "_spent"},
+    )
+    assert spent.status_code == 200
+
+    r = await client.post("/api/v1/people/observations", headers=headers, json=payload)
+    assert r.status_code == 429
+    assert await _rows() == 0
+
+    rl.reset()  # stands in for waiting out Retry-After
+    r = await client.post("/api/v1/people/observations", headers=headers, json=payload)
+    assert r.status_code == 200
+    assert r.json()["disposition"] == "new"
+    assert await _rows() == 1
