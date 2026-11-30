@@ -210,7 +210,8 @@ all 55 today are untyped.
 the form):
 - **It shows** the title, the org and the assignments.
 - **It offers one row per part**: title input plus type select, pre-filled from the
-  detector, with add-part and remove-part controls.
+  detector. Built (2026-11-30) as four fixed rows, a row with no title ignored: the
+  data's double titles name two or three offices, and fixed rows need no JS.
 - **Preview.** `POST …/split/preview/` (HTMX) renders D1's plan: which part is kept, what is
   new and what is attached.
 - **Submit.** `POST …/split/` applies the split. It follows the mutation-route rules: an
@@ -225,7 +226,7 @@ the form):
 
 - **Where:** `POST /admin/roles/new/`, the org page's new-role row, and the inline title
   edit.
-- **What:** after a successful save whose title the detector matches, a **warning** flash:
+- **What:** after a successful save whose title the detector matches, a flash (built at `success` level, the #353 taxonomy's level for a save that happened; the body carries the caveat):
   "This title may name two roles (Founder, CEO). Split it from the role page." It includes
   a link to the role's Split screen.
 - **No blocking.** The save is never refused or delayed.
