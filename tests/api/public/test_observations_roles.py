@@ -659,3 +659,106 @@ async def test_titleless_non_structural_observation_is_422(client, role_write_ke
     raw, _ = role_write_key
     r = await _post(client, raw, {"organization_id": obs_org, "role_type": "state_senator"})
     assert r.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# Embedded citations (#898) — the people/orgs contract (#319)
+# ---------------------------------------------------------------------------
+
+
+async def _role_citations(db, role_id: str) -> list[str]:
+    rows = await db.fetch(
+        "SELECT url FROM citations WHERE entity_type='role' AND entity_id=$1"
+        " AND archived_at IS NULL ORDER BY url",
+        role_id,
+    )
+    return [r["url"] for r in rows]
+
+
+async def test_embedded_citation_attaches_to_new_role(client, role_write_key, obs_org, db):
+    """One write carries the role and its evidence; per-citation results echo."""
+    raw, kid = role_write_key
+    r = await _post(
+        client,
+        raw,
+        {
+            "organization_id": obs_org,
+            "title": _title(),
+            "citations": [
+                {"field_name": "title", "url": "https://s/role-title", "title": "Minutes"},
+                {"url": "https://s/role-whole", "title": "Roster"},
+            ],
+        },
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["disposition"] == "new"
+    assert [c["disposition"] for c in body["citations"]] == ["new", "new"]
+    assert all(c["citation_id"] for c in body["citations"])
+    assert await _role_citations(db, body["entity_id"]) == [
+        "https://s/role-title",
+        "https://s/role-whole",
+    ]
+    owner = await db.fetchval(
+        "SELECT source_key_id FROM citations WHERE id=$1", body["citations"][0]["citation_id"]
+    )
+    assert owner == kid
+
+
+async def test_no_citations_leaves_response_citations_null(client, role_write_key, obs_org):
+    raw, _ = role_write_key
+    r = await _post(client, raw, {"organization_id": obs_org, "title": _title()})
+    assert r.status_code == 200, r.text
+    assert r.json()["citations"] is None
+
+
+async def test_bad_citation_rejects_whole_role_observation(client, role_write_key, obs_org, db):
+    """#898 decision 4: all-or-nothing — a rejected citation leaves no role row."""
+    raw, _ = role_write_key
+    title = _title()
+    r = await _post(
+        client,
+        raw,
+        {
+            "organization_id": obs_org,
+            "title": title,
+            "links": [{"url": "https://example.org/never", "link_type_slug": "website"}],
+            "citations": [
+                {"url": "https://s/fine", "title": "ok"},
+                {"field_name": "bogus_field", "url": "https://s/bad"},
+            ],
+        },
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["disposition"] == "rejected"
+    assert body["reason_code"] == "citable_field_unknown"
+    assert body["citations"] is None
+    assert (
+        await db.fetchval(
+            "SELECT COUNT(*) FROM roles WHERE organization_id=$1 AND title=$2", obs_org, title
+        )
+        == 0
+    )
+    assert await db.fetchval("SELECT COUNT(*) FROM citations WHERE url='https://s/fine'") == 0
+
+
+async def test_embedded_citation_pm_native_attaches_to_addressed_role(
+    client, role_write_key, pm_target_role, db
+):
+    """#898 decision 3: PM-native mode cites the id-addressed role."""
+    raw, _ = role_write_key
+    r = await _post(
+        client,
+        raw,
+        {
+            "identifier_type": "pm_role_id",
+            "identifier_value": pm_target_role,
+            "citations": [{"field_name": "notes", "url": "https://s/pm-role"}],
+        },
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["disposition"] == "auto-attached"
+    assert body["citations"][0]["disposition"] in ("new", "auto-attached")
+    assert "https://s/pm-role" in await _role_citations(db, pm_target_role)

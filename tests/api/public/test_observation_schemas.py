@@ -6,6 +6,8 @@ import pytest
 from pydantic import ValidationError
 
 from src.api.public.schemas import (
+    AssignmentObservationRequest,
+    CitationObservationItem,
     ObservationAcronym,
     ObservationAddress,
     ObservationContactMethod,
@@ -545,3 +547,23 @@ def test_role_request_non_structural_still_requires_title():
 def test_role_request_structural_mode_still_requires_org():
     with pytest.raises(ValidationError):
         RoleObservationRequest(role_type="state_senator", jurisdiction_id="jur1")
+
+
+# ---------------------------------------------------------------------------
+# Embedded citations on role + assignment observations (#898)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "model, base",
+    [
+        (RoleObservationRequest, {"organization_id": "01ORG", "title": "Clerk"}),
+        (AssignmentObservationRequest, {"person_id": "01P", "role_id": "01R"}),
+    ],
+)
+def test_role_and_assignment_observations_carry_citations(model, base):
+    """#898: both request models take the people/orgs `citations[]` (#319)."""
+    assert model(**base).citations == []
+    req = model(**base, citations=[{"field_name": "notes", "url": "https://s/1"}])
+    assert isinstance(req.citations[0], CitationObservationItem)
+    assert req.citations[0].url == "https://s/1"

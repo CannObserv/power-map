@@ -1644,3 +1644,175 @@ async def test_natural_key_identical_attach_claims_nothing(client, write_key, ob
     owner = await db.fetchval("SELECT source_key_id FROM role_assignments WHERE id=$1", asgn_id)
     assert owner is None
     assert await row_version(db, "role_assignments", asgn_id) == version_before
+
+
+# ---------------------------------------------------------------------------
+# Embedded citations (#898) — the people/orgs contract (#319)
+# ---------------------------------------------------------------------------
+
+
+async def _assignment_citation_count(db, assignment_id: str) -> int:
+    return await db.fetchval(
+        "SELECT COUNT(*) FROM citations WHERE entity_type='role_assignment' AND entity_id=$1",
+        assignment_id,
+    )
+
+
+async def _fresh_role(db, obs_entities) -> str:
+    role_id = generate_id()
+    await db.execute(
+        "INSERT INTO roles (id, organization_id, title) VALUES ($1,$2,$3)",
+        role_id,
+        obs_entities["org_id"],
+        f"Cite Role {role_id[:8]}",
+    )
+    return role_id
+
+
+async def test_embedded_citation_attaches_to_new_assignment(client, write_key, obs_entities, db):
+    """One write carries the tenure and its evidence; per-citation results echo."""
+    raw, kid = write_key
+    role_id = await _fresh_role(db, obs_entities)
+    r = await _post(
+        client,
+        raw,
+        {
+            "person_id": obs_entities["person_id"],
+            "role_id": role_id,
+            "start_date": "2020-01-13",
+            "citations": [
+                {"field_name": "start_date", "url": "https://s/oath", "title": "Oath"},
+            ],
+        },
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["disposition"] == "new"
+    (cite,) = body["citations"]
+    assert cite["disposition"] == "new" and cite["citation_id"]
+    row = await db.fetchrow(
+        "SELECT entity_type, entity_id, field_name, source_key_id FROM citations WHERE id=$1",
+        cite["citation_id"],
+    )
+    assert dict(row) == {
+        "entity_type": "role_assignment",
+        "entity_id": body["entity_id"],
+        "field_name": "start_date",
+        "source_key_id": kid,
+    }
+
+
+async def test_bad_citation_rejects_whole_assignment_observation(
+    client, write_key, obs_entities, db
+):
+    """#898 decision 4: all-or-nothing — a rejected citation leaves no assignment row."""
+    raw, _ = write_key
+    role_id = await _fresh_role(db, obs_entities)
+    r = await _post(
+        client,
+        raw,
+        {
+            "person_id": obs_entities["person_id"],
+            "role_id": role_id,
+            "start_date": "2020-02-10",
+            "links": [{"url": "https://example.org/never-ra", "link_type_slug": "website"}],
+            "citations": [
+                {"url": "https://s/ra-fine", "title": "ok"},
+                {"field_name": "title", "url": "https://s/ra-bad"},  # a role field, not RA
+            ],
+        },
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["disposition"] == "rejected"
+    assert body["reason_code"] == "citable_field_unknown"
+    assert body["citations"] is None
+    assert await db.fetchval("SELECT COUNT(*) FROM role_assignments WHERE role_id=$1", role_id) == 0
+    assert await db.fetchval("SELECT COUNT(*) FROM citations WHERE url='https://s/ra-fine'") == 0
+
+
+async def test_embedded_citation_pm_native_attaches_to_addressed_assignment(
+    client, write_key, obs_entities, db
+):
+    """#898 decision 3: PM-native mode cites the id-addressed assignment."""
+    raw, _ = write_key
+    aid, _ = await _seed_assignment(client, raw, db, obs_entities, "2020-03-09")
+    r = await _post(
+        client,
+        raw,
+        {
+            "identifier_type": "pm_assignment_id",
+            "identifier_value": aid,
+            "citations": [{"field_name": "end_date", "url": "https://s/resign"}],
+        },
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["disposition"] == "auto-attached"
+    assert body["citations"][0]["disposition"] == "new"
+    assert await _assignment_citation_count(db, aid) == 1
+
+
+async def test_bad_citation_rolls_back_pm_native_update(client, write_key, obs_entities, db):
+    """#898 decision 4, PM-native: the in-place bound update rolls back too."""
+    raw, _ = write_key
+    aid, _ = await _seed_assignment(client, raw, db, obs_entities, "2020-04-13")
+    r = await _post(
+        client,
+        raw,
+        {
+            "identifier_type": "pm_assignment_id",
+            "identifier_value": aid,
+            "start_date": "2020-04-01",
+            "citations": [{"field_name": "bogus_field", "url": "https://s/x"}],
+        },
+    )
+    assert r.json()["disposition"] == "rejected", r.text
+    start = await db.fetchval("SELECT start_date FROM role_assignments WHERE id=$1", aid)
+    assert str(start) == "2020-04-13"
+
+
+async def test_reobserve_after_retract_withholds_citations(client, write_key, obs_entities, db):
+    """#898 decision 1: the #391 archived-twin attach withholds citations like the
+    other ancillary and names them in `unapplied` — the core's entity check does not
+    filter archived rows, so without the withhold they would land on the retracted row.
+    """
+    raw, _ = write_key
+    aid, role_id = await _seed_assignment(client, raw, db, obs_entities, "2020-05-11")
+    assert (await _post(client, raw, _retract(aid))).json()["disposition"] == "retracted"
+
+    r = await _post(
+        client,
+        raw,
+        {
+            "person_id": obs_entities["person_id"],
+            "role_id": role_id,
+            "start_date": "2020-05-11",
+            "citations": [{"url": "https://s/ghost-cite", "title": "ghost"}],
+        },
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["disposition"], body["entity_id"]) == ("auto-attached", aid)
+    assert body["attached_archived"] is True
+    assert body["unapplied"] == ["citations"]
+    assert body["citations"] is None
+    assert await _assignment_citation_count(db, aid) == 0
+
+
+async def test_retract_ignores_citations(client, write_key, obs_entities, db):
+    """#898 decision 2: op=retract ignores citations as it ignores the rest of the
+    payload — nothing written, and (as for every ignored field) no `unapplied`."""
+    raw, _ = write_key
+    aid, _ = await _seed_assignment(client, raw, db, obs_entities, "2020-06-08")
+    r = await _post(
+        client,
+        raw,
+        _retract(aid, citations=[{"url": "https://s/retract-cite", "title": "why"}]),
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["disposition"] == "retracted"
+    assert body["unapplied"] is None
+    assert body["citations"] is None
+    assert await _assignment_citation_count(db, aid) == 0

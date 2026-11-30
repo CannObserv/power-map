@@ -6,6 +6,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, Query, Request, Response
 
 from src.api.deps import get_db
+from src.api.public.citations import to_citation_claims, to_citation_results
 from src.api.public.deps import (
     AuthedKey,
     identifier_filter,
@@ -22,6 +23,7 @@ from src.api.public.schemas import (
     AssignmentObservationRequest,
     ObservationResponse,
 )
+from src.core.citations import CitationResult, write_citations
 from src.core.identifier_taken import unique_violation_reason
 from src.core.observation import (
     Disposition,
@@ -229,9 +231,10 @@ async def submit_assignment_observation(
     The retract is **authoritative**: a later natural-key re-observation attaches
     to the archived row rather than resurrecting it, and that attach **writes
     nothing at all** — bound deltas are withheld and ancillary (``links`` /
-    ``contact_methods`` / ``addresses``) is skipped rather than pinned to a
-    retracted row. Every withheld field name comes back in ``unapplied`` so a
-    producer still emitting the tenure is told rather than silently no-op'd.
+    ``contact_methods`` / ``addresses`` / ``citations``, #898) is skipped rather
+    than pinned to a retracted row. Every withheld field name comes back in
+    ``unapplied`` so a producer still emitting the tenure is told rather than
+    silently no-op'd.
 
     Both archived outcomes — that attach and a re-emitted ``op="retract"`` — also
     set ``attached_archived: true`` (#477). ``auto-attached`` alone cannot
@@ -251,6 +254,7 @@ async def submit_assignment_observation(
     attached_archived = False
     provenance_claimed = False
     replaced: list[ReplacedIdentifier] = []
+    citation_results: list[CitationResult] = []
     try:
         if req.op == "retract":
             if not is_pm_native:
@@ -324,6 +328,7 @@ async def submit_assignment_observation(
                         ("contact_methods", req.contact_methods),
                         ("addresses", req.addresses),
                         ("additional_identifiers", req.additional_identifiers),
+                        ("citations", req.citations),
                     )
                     if supplied
                 ]
@@ -335,6 +340,14 @@ async def submit_assignment_observation(
                 await write_addresses(db, assignment_id, "role_assignment", req.addresses)
                 replaced = await write_additional_identifiers(
                     db, assignment_id, "role_assignment", req.additional_identifiers
+                )
+                # #898: last, so a rejected citation rolls back everything above it.
+                citation_results = await write_citations(
+                    db,
+                    "role_assignment",
+                    assignment_id,
+                    auth.key_id,
+                    to_citation_claims(req.citations),
                 )
     except ObservationRejected as exc:
         return ObservationResponse.rejected(exc.code, exc.detail)
@@ -356,6 +369,7 @@ async def submit_assignment_observation(
         entity_id=assignment_id,
         entity_type="role_assignment",
         unapplied=unapplied or None,
+        citations=to_citation_results(citation_results),
         # #477: `unapplied` says *what* was withheld, never *why*. Only this says
         # the addressed row is retracted — the signal usa-wa lacked for a month.
         attached_archived=attached_archived or None,

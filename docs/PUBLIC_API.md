@@ -265,7 +265,7 @@ A **citation** attaches human-checkable evidence (`url` / `title` / `excerpt` / 
 
 ### Write — two transports
 
-- **Embedded** — a `citations: [...]` array on a `POST /orgs/observations` or `POST /people/observations` payload, attached to the resolved entity. All-or-nothing with the parent (a rejected citation → whole observation `rejected`); per-citation dispositions echo in `ObservationResponse.citations`.
+- **Embedded** — a `citations: [...]` array on a `POST /{people,orgs,roles,assignments}/observations` payload (roles, assignments: #898), attached to the resolved entity. All-or-nothing with the parent (a rejected citation → whole observation `rejected`); per-citation dispositions echo in `ObservationResponse.citations`.
 - **Citation-native** — `POST /api/v1/citations/{entity_type}/{entity_id}/observations` (`citations:write`; body `{ "citations": [...] }`), **partial-success**: each claim lands under its own savepoint and returns its own `{disposition, citation_id?, reason?}` in `results`. 422 if `entity_type` is not citable.
 
 Each citation item:
