@@ -35,11 +35,11 @@ Read endpoints are accessible with any valid key. Write endpoints require an add
 ## Rate Limits
 
 
-Per-key token-bucket rate limiting is enforced at the application layer (#292). Each API key has two independent buckets:
+Each API key has two independent token buckets, enforced in the application (#292):
 
 | Bucket | Applies to | Sustained rate | Burst capacity |
 |--------|-----------|----------------|----------------|
-| read | `GET` / `HEAD`, plus the read-semantic POST endpoints: `POST /people/identify`, `POST /people/identify-batch`, `POST /people/verify`, `POST /people/verify-batch`, `POST /people/embeddings/presence`, `POST /orgs/batch-get` (#310, #654 — they carry a body for size reasons but only read) | 2 req/s | 120 |
+| read | `GET` / `HEAD`, plus the read-semantic POST endpoints: `POST /people/identify`, `POST /people/identify-batch`, `POST /people/verify`, `POST /people/verify-batch`, `POST /people/embeddings/presence`, `POST /orgs/batch-get` (#310, #654: they carry a body, but only read) | 2 req/s | 120 |
 | write | everything else | 1 req/s | 60 |
 
 An exhausted bucket returns **`429 Too Many Requests`** with:
@@ -50,9 +50,9 @@ An exhausted bucket returns **`429 Too Many Requests`** with:
 | `X-RateLimit-Limit` | Bucket burst capacity |
 | `X-RateLimit-Remaining` | Tokens remaining (0 on a 429) |
 
-On 429, back off for at least `Retry-After` seconds — hammering a drained bucket earns only more 429s. The limits are a backstop against runaway clients, not a precise quota: enforcement is per server worker, so short bursts may admit slightly more than the configured rate. Design your client for the documented numbers.
+On 429, wait at least `Retry-After` seconds; a drained bucket answers only more 429s. A 429 is decided during authentication, before any route handler runs, so the request had no effect beyond its `api_request_log` row: re-send it unchanged, observations included (#901). The limits are a backstop, not a precise quota: enforcement is per server worker, so a short burst may slightly exceed the configured rate.
 
-To reduce request volume in the first place, use `If-None-Match` conditional requests (see the caching sections) so unchanged resources cost a 304 instead of a full transfer.
+To cut request volume, send `If-None-Match` (see the caching sections): an unchanged resource costs a 304, not a full transfer.
 
 ---
 
