@@ -1,4 +1,12 @@
-{# admin/people/partials/_assignment_rows.html — full tbody for person assignments table #}
+{# admin/people/partials/_assignment_rows.html — full tbody for person assignments table.
+   Server order = the default sort (#895); sortable-table.js re-applies the
+   active sort after every tbody swap. When every row is archived, the
+   placeholder row stands in for the hidden rows; CSS shows it only while the
+   table carries .table--hide-archived (#897). #}
+{% set archived_n = assignments | selectattr('archived_at') | list | length %}
+{% if archived_n and archived_n == assignments | length %}
+<tr data-archived-placeholder><td colspan="6" style="text-align:center;color:var(--color-text-muted)">No active role assignments — {{ archived_n }} archived hidden.</td></tr>
+{% endif %}
 {% for ra in assignments %}
 {% include "admin/people/partials/_assignment_row.html" %}
 {% else %}

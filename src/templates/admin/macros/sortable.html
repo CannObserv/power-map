@@ -1,0 +1,25 @@
+{# admin/macros/sortable.html — server render of a sortable table's header state (#895).
+   sortable-table.js re-renders the same markup on every sort change; the two
+   must agree (Vitest + test_people_assignments_templates.py pin both).
+   Contract: docs/UI.md § Sortable Table Headings.
+
+   `state` is the active sort: a list of (key, dir) pairs, dir "asc" | "desc".
+   aria-sort goes on the primary key's <th> only; every key's state is spoken
+   through its button's name (visible label + .sr-only state). #}
+
+{% macro sort_th(key, label, type, state) -%}
+{%- set ns = namespace(idx=-1, dir="") -%}
+{%- for k, d in state -%}{%- if k == key -%}{%- set ns.idx = loop.index0 -%}{%- set ns.dir = d -%}{%- endif -%}{%- endfor -%}
+{%- set word = "ascending" if ns.dir == "asc" else "descending" -%}
+<th scope="col" data-sort-key="{{ key }}" data-sort-type="{{ type }}"{% if ns.idx == 0 %} aria-sort="{{ word }}"{% endif %}><button type="button" class="th-sort"><span class="th-sort__label">{{ label }}</span><span class="th-sort__state sr-only">{% if ns.idx >= 0 %}, sorted {{ word }}{% if state | length > 1 %}, priority {{ ns.idx + 1 }}{% endif %}{% endif %}</span><span class="th-sort__icon" aria-hidden="true">{% if ns.idx < 0 %}⇅{% elif ns.dir == "asc" %}▲{% else %}▼{% endif %}</span><span class="th-sort__priority" aria-hidden="true">{% if ns.idx >= 0 and state | length > 1 %}{{ ns.idx + 1 }}{% endif %}</span></button></th>
+{%- endmacro %}
+
+{# The status line's text: "Sorted by A (ascending), then B (descending). Shift-click …" #}
+{% macro sort_status_text(state, labels) -%}
+Sorted by {% for k, d in state %}{% if not loop.first %}, then {% endif %}{{ labels[k] }} ({{ "ascending" if d == "asc" else "descending" }}){% endfor %}. Shift-click a heading to add it to the sort.
+{%- endmacro %}
+
+{# "start:asc,end:asc,org:asc" — the data-sort-default / data-sort-state form. #}
+{% macro sort_state_attr(state) -%}
+{% for k, d in state %}{% if not loop.first %},{% endif %}{{ k }}:{{ d }}{% endfor %}
+{%- endmacro %}

@@ -416,6 +416,24 @@ Even the create route uses `_rows.html` (not the new single row) when the new ro
 
 ---
 
+## Sortable Table Headings (#895) and Archived Rows (#897)
+
+`sortable-table.js` sorts a fully rendered table client-side; first use is the person Role Assignments table. The gestures, NULL rules and decisions are in `docs/plans/2026-12-01-person-assignments-sort-filter-design.md`; ARIA is in [ACCESSIBILITY.md § Sortable headings](ACCESSIBILITY.md#sortable-headings-895).
+
+- **Markup.**
+  - The table: `table[data-sortable][data-sort-default][data-sort-status]`.
+  - Each sortable heading: `th[data-sort-key][data-sort-type] > button.th-sort`, rendered by `admin/macros/sortable.html`.
+  - Each row: `tr[data-sort-id][data-sort-<key>]`; the edit row carries the same keys.
+  - Rows without `data-sort-id` stay pinned at the top.
+- **State lives on the `<table>`.** `data-sort-state` is re-applied after each tbody `htmx:afterSwap`. The server's `ORDER BY` equals the default.
+- **Archived rows** (`archived-toggle.js`):
+  - `.table--hide-archived` hides `tr[data-archived]` through CSS.
+  - `button[data-archived-toggle="<table id>"]` flips the class and keeps its N current.
+  - `tr[data-archived-placeholder]` stands in when every row is archived.
+  - The script adds `archived_hidden` to the table's write requests. It never uses `hx-vals`, because an inherited `hx-vals` gets pushed into a boosted link's URL.
+
+---
+
 ## Multi-instance form-row partials: row-key contract
 
 

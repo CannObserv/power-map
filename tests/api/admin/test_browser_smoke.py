@@ -35,6 +35,15 @@ is ``test_empty_state_sweep.py``; per-section round trips are
 (#687) is the settings tables' seam: a bad save retargets onto the new row, and
 Generate's key modal carries the tbody out of band inside a ``<template>``.
 
+``test_assignment_sort_and_archived_toggle_survive_swaps`` (#895/#897) sorts a
+person's Role Assignments by Organization descending, then creates, edits and
+archives through real tbody swaps: each answer arrives in the server's default
+order and ``sortable-table.js`` must re-apply the curator's sort, while the
+hidden archived rows and the toggle's count follow. It also checks
+keyboard multi-sort, axe, and that a boosted link out of the table pushes a
+clean URL. The fast tier is ``tests/js/sortable-table.test.js`` and
+``archived-toggle.test.js``.
+
 Every navigation goes through ``goto_with_retry`` (#436) — a bounded retry on
 Chromium renderer crashes, which this VM produces on ~1% of navigations.
 
@@ -58,6 +67,7 @@ import pytest
 import pytest_asyncio
 
 from src.core.db import generate_id
+from tests.api.admin.axe import axe_check
 from tests.api.admin.browser import goto_with_retry
 
 # Skip cleanly when the browser extra isn't installed (default `uv run` syncs
@@ -506,3 +516,190 @@ async def test_api_key_tbody_follows_create_and_delete(live_server, seeded_ids, 
     await page.click('[data-confirm-action="ok"]')  # admin-modal.js hx-confirm modal
     await new_row.wait_for(state="detached", timeout=10_000)
     assert await page.locator(rows).count() == before
+
+
+# Person Role Assignments sort + archived toggle (#895/#897). Org names sort
+# apart from start dates, so "still sorted by org descending" and "back to the
+# server's default" never agree on the same order.
+_SORT_ORGS = ("Sortsmoke Alpha", "Sortsmoke Bravo", "Sortsmoke Charlie")
+_FLASH_SETTLE_MS = 5_000
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="session")
+async def sort_person(browser_db, seeded_ids):
+    """A person with three active assignments (starts 2001–2003, orgs A–C), one
+    archived (Delta, 2004), and a spare role in org "Sortsmoke Able" for the
+    create step. Module-owned: the flow creates, edits and archives rows."""
+    conn = await asyncpg.connect(browser_db)
+    ids = {"person_id": generate_id(), "ra": {}}
+    try:
+        await conn.execute("INSERT INTO people (id) VALUES ($1)", ids["person_id"])
+        await conn.execute(
+            "INSERT INTO person_names (id, person_id, name, is_canonical)"
+            " VALUES ($1, $2, 'Sortsmoke Person', TRUE)",
+            generate_id(),
+            ids["person_id"],
+        )
+
+        async def role(org_name: str, title: str) -> str:
+            oid, rid = generate_id(), generate_id()
+            await conn.execute("INSERT INTO organizations (id) VALUES ($1)", oid)
+            await conn.execute(
+                "INSERT INTO organization_names (id, organization_id, name, is_canonical)"
+                " VALUES ($1, $2, $3, TRUE)",
+                generate_id(),
+                oid,
+                org_name,
+            )
+            await conn.execute(
+                "INSERT INTO roles (id, organization_id, title) VALUES ($1, $2, $3)",
+                rid,
+                oid,
+                title,
+            )
+            return rid
+
+        rows = [(org, f"200{i + 1}-01-01", False) for i, org in enumerate(_SORT_ORGS)]
+        rows.append(("Sortsmoke Delta", "2004-01-01", True))
+        for org, start, archived in rows:
+            ra_id = generate_id()
+            await conn.execute(
+                "INSERT INTO role_assignments (id, person_id, role_id, start_date, archived_at)"
+                " VALUES ($1, $2, $3, $4::text::date,"
+                " CASE WHEN $5::bool THEN NOW() END)",
+                ra_id,
+                ids["person_id"],
+                await role(org, "Sortsmoke Member"),
+                start,
+                archived,
+            )
+            ids["ra"][org] = ra_id
+        await role("Sortsmoke Able", "Sortsmoke Spare Role")
+    finally:
+        await conn.close()
+    return ids
+
+
+async def _visible_orgs(page) -> list[str]:
+    """Org sort keys of the assignment rows a curator can see, top to bottom."""
+    return await page.evaluate(
+        """() => [...document.querySelectorAll('#person-assignments-table tbody tr[data-sort-id]')]
+              .filter((tr) => getComputedStyle(tr).display !== 'none')
+              .map((tr) => tr.dataset.sortOrg)"""
+    )
+
+
+async def test_assignment_sort_and_archived_toggle_survive_swaps(live_server, sort_person, page):
+    """A non-default sort and the hide-archived state survive real tbody swaps
+    from create, edit-save and archive (#895/#897); axe-clean at the end.
+
+    Each write's answer is the server's default order; sortable-table.js must
+    re-apply "Organization descending" after it. The archive flash says the row
+    is hidden, and the toggle's count follows.
+    """
+    table = "#person-assignments-table"
+    org_th = f'{table} th[data-sort-key="org"]'
+    toggle = 'button[data-archived-toggle="person-assignments-table"]'
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/people/{sort_person['person_id']}/")
+
+    # Default: start ascending; the archived row is hidden and counted.
+    assert await _visible_orgs(page) == list(_SORT_ORGS)
+    assert await page.inner_text(toggle) == "Show archived (1)"
+
+    # Organization, descending: click once (sole key, ascending), twice (descending).
+    await page.click(f"{org_th} button")
+    await page.click(f"{org_th} button")
+    assert await page.get_attribute(org_th, "aria-sort") == "descending"
+    desc = ["Sortsmoke Charlie", "Sortsmoke Bravo", "Sortsmoke Alpha"]
+    assert await _visible_orgs(page) == desc
+
+    # Create (tbody swap): the new row (start 2000 → first by default) lands last.
+    await page.click('button[data-new-row-id="person-assignment-row-new"]')
+    inp = page.locator("#role-search-display-new")
+    await inp.click()
+    await inp.press_sequentially("Sortsmoke Spare", delay=25)
+    await page.locator("#role-search-results-new li[data-id]").first.wait_for(
+        state="visible", timeout=15_000
+    )
+    await inp.press("ArrowDown")
+    await inp.press("Enter")
+    await page.fill("#start-date-input-new", "2000-01-01")
+    await page.click('#person-assignment-row-new button[type="submit"]')
+    await page.wait_for_selector("#person-assignment-row-new", state="detached", timeout=10_000)
+    assert await _visible_orgs(page) == [*desc, "Sortsmoke Able"]
+    assert await page.get_attribute(org_th, "aria-sort") == "descending"
+
+    # Edit-save (tbody swap): Alpha's start moves to 2099 (last by default) but stays put.
+    alpha = sort_person["ra"]["Sortsmoke Alpha"]
+    await page.click(f'#person-assignment-row-{alpha} button[aria-label^="Edit assignment"]')
+    await page.fill(f"#start-date-input-{alpha}", "2099-01-01")
+    await page.click(f'#person-assignment-row-{alpha} button:has-text("Save")')
+    await page.wait_for_selector(f"#start-date-input-{alpha}", state="detached", timeout=10_000)
+    assert await _visible_orgs(page) == [*desc, "Sortsmoke Able"]
+
+    # Archive (tbody swap) while archived rows are hidden: Bravo vanishes, the count follows.
+    bravo = sort_person["ra"]["Sortsmoke Bravo"]
+    await page.click(f'#person-assignment-row-{bravo} button[aria-label^="Archive assignment"]')
+    await page.click('[data-confirm-action="ok"]')  # admin-modal.js hx-confirm modal
+    await page.wait_for_function(
+        "(sel) => document.querySelector(sel).textContent === 'Show archived (2)'",
+        arg=toggle,
+        timeout=10_000,
+    )
+    assert await _visible_orgs(page) == ["Sortsmoke Charlie", "Sortsmoke Alpha", "Sortsmoke Able"]
+    assert "It's hidden: use Show archived to see it." in await page.inner_text("#flash-region")
+    assert await page.get_attribute(org_th, "aria-sort") == "descending"
+
+    # Show archived: every row, still by org descending.
+    await page.click(toggle)
+    assert await page.inner_text(toggle) == "Hide archived"
+    assert await _visible_orgs(page) == [
+        "Sortsmoke Delta",
+        "Sortsmoke Charlie",
+        "Sortsmoke Bravo",
+        "Sortsmoke Alpha",
+        "Sortsmoke Able",
+    ]
+    # CR 3: keyboard multi-sort. Shift+Enter and Shift+Space on a focused heading
+    # button must reach the click handler with shiftKey set.
+    role_btn = page.locator(f'{table} th[data-sort-key="role"] button')
+    await role_btn.focus()
+    await page.keyboard.press("Shift+Enter")
+    assert await page.get_attribute(table, "data-sort-state") == "org:desc,role:asc"
+    await page.keyboard.press("Shift+Space")
+    assert await page.get_attribute(table, "data-sort-state") == "org:desc,role:desc"
+    assert await page.get_attribute(org_th, "aria-sort") == "descending"
+
+    # The archive flash fades in (flash-in, 0.2 s opacity); the steps since can
+    # finish inside that window, and axe samples a half-transparent flash as a
+    # contrast failure. Let running animations settle first.
+    await page.wait_for_function(
+        "() => document.getAnimations().every((a) => a.playState !== 'running')",
+        timeout=_FLASH_SETTLE_MS,
+    )
+    await axe_check(page, "person detail — assignments sorted, archived shown")
+
+    # CR 1: the archived state rides only on the table's writes. A boosted link
+    # inside the table (htmx GET, pushed URL) must not carry it into the address bar.
+    await page.click('#person-assignments-table tbody a:has-text("Sortsmoke Charlie")')
+    await page.wait_for_url(re.compile(r"/admin/orgs/[0-9A-Z]{26}/"), timeout=10_000)
+    assert "archived_hidden" not in page.url
+
+    # CR 8 (kept by the operator): Back restores htmx's history snapshot, so the
+    # curator returns to the view they left — sort and archived visibility — not
+    # the default. A reload is a fresh server render: the default again.
+    person_url = re.compile(rf"/admin/people/{sort_person['person_id']}/$")
+    await page.go_back()
+    await page.wait_for_url(person_url, timeout=10_000)
+    await page.wait_for_selector(f"{table}[data-sort-state]", timeout=10_000)
+    assert await page.get_attribute(table, "data-sort-state") == "org:desc,role:desc"
+    assert await page.get_attribute(org_th, "aria-sort") == "descending"
+    assert await page.inner_text(toggle) == "Hide archived"
+    assert (await _visible_orgs(page))[0] == "Sortsmoke Delta"  # archived, shown
+
+    await page.reload()
+    await page.wait_for_selector(f"{table}[data-sort-state]", timeout=10_000)
+    assert await page.get_attribute(table, "data-sort-state") == "start:asc,end:asc,org:asc"
+    assert await page.get_attribute(org_th, "aria-sort") is None
+    assert await page.inner_text(toggle) == "Show archived (2)"
+    assert "Sortsmoke Delta" not in await _visible_orgs(page)

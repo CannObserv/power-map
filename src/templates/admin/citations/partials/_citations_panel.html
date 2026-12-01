@@ -17,12 +17,15 @@
       {# Guarded add (add-row-guard.js opts in via data-new-row-id); prepends the
          form into this panel's own tbody so multiple panels on one page don't
          collide and repeated adds work (matches the names/events pattern). #}
-      <button type="button" class="btn btn--sm btn--primary"
+      {# Section-level Add (#896): secondary like every other "+ Add". A drawer
+         names its subject so it and the entity's own panel never share a name. #}
+      <button type="button" class="btn btn--sm btn--secondary"
               data-new-row-id="citation-row-new-{{ entity_id }}"
+              {% if subject_label %}aria-label="Add citation for {{ subject_label }}"{% endif %}
               hx-get="/admin{{ cit_base }}/new-row/"
               hx-target="#citations-tbody-{{ entity_id }}"
               hx-swap="afterbegin"
-              hx-sync="this:drop">Add citation</button>
+              hx-sync="this:drop">+ Add citation</button>
       {% if dismissible %}
       {# Remove the whole sub-row when inline (else its empty tr lingers as a
          trailing footer strip); fall back to the section for a non-subrow panel. #}
