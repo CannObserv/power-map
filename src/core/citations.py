@@ -458,3 +458,85 @@ async def apply_citation_observations(
             )
         results.append(result)
     return results
+
+
+# ---------------------------------------------------------------------------
+# Lookup (#900)
+# ---------------------------------------------------------------------------
+
+
+class CitationState(StrEnum):
+    """What a natural-key re-send of one citation identity would meet (#900)."""
+
+    CITED = "cited"  # an active row: the re-send refines it (auto-attached / updated)
+    RETRACTED = "retracted"  # archived rows only: anti-resurrection auto-attaches
+    ABSENT = "absent"  # no row: the re-send creates one (or entity_unresolved)
+
+
+@dataclass(frozen=True)
+class CitationIdentity:
+    """A citation's natural key; ``field_name`` None = the whole-entity citation."""
+
+    entity_type: str
+    entity_id: str
+    field_name: str | None
+    url: str
+
+
+# One statement for the whole batch, so the query count does not grow with it.
+# The active match mirrors _create_or_refine_natural's first lookup; the archived
+# one its anti-resurrection pick (archived_at DESC, id DESC), consulted only when
+# no active row exists, exactly as the writer does. No entity-existence check:
+# an unknown id simply has no rows.
+_LOOKUP_SQL = """
+    SELECT i.ord, a.id AS active_id, r.id AS archived_id
+    FROM unnest($1::text[], $2::text[], $3::text[], $4::text[])
+         WITH ORDINALITY AS i(entity_type, entity_id, field_name, url, ord)
+    LEFT JOIN LATERAL (
+        SELECT c.id FROM citations c
+        WHERE c.entity_type = i.entity_type AND c.entity_id = i.entity_id
+          AND c.field_name IS NOT DISTINCT FROM i.field_name
+          AND c.url = i.url
+          AND c.archived_at IS NULL
+    ) a ON true
+    LEFT JOIN LATERAL (
+        SELECT c.id FROM citations c
+        WHERE a.id IS NULL
+          AND c.entity_type = i.entity_type AND c.entity_id = i.entity_id
+          AND c.field_name IS NOT DISTINCT FROM i.field_name
+          AND c.url = i.url
+          AND c.archived_at IS NOT NULL
+        ORDER BY c.archived_at DESC, c.id DESC
+        LIMIT 1
+    ) r ON true
+    ORDER BY i.ord
+"""
+
+
+async def lookup_citations(
+    conn: asyncpg.Connection, identities: list[CitationIdentity]
+) -> list[tuple[CitationState, str | None]]:
+    """Answer, per identity and in order, its :class:`CitationState` and matched id.
+
+    Read-only. The id is the active row (``cited``), the archived row a re-send
+    would attach to (``retracted``), or None (``absent``). Duplicates are answered
+    each time. ``uq_citation_identity`` guarantees at most one active row.
+    """
+    if not identities:
+        return []
+    rows = await conn.fetch(
+        _LOOKUP_SQL,
+        [i.entity_type for i in identities],
+        [i.entity_id for i in identities],
+        [i.field_name for i in identities],
+        [i.url for i in identities],
+    )
+    answers: list[tuple[CitationState, str | None]] = []
+    for row in rows:
+        if row["active_id"] is not None:
+            answers.append((CitationState.CITED, row["active_id"]))
+        elif row["archived_id"] is not None:
+            answers.append((CitationState.RETRACTED, row["archived_id"]))
+        else:
+            answers.append((CitationState.ABSENT, None))
+    return answers

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "power-map",
-    "version": "0.89.1"
+    "version": "0.90.0"
   },
   "paths": {
     "/health": {
@@ -593,6 +593,85 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/citations/lookup": {
+      "post": {
+        "tags": [
+          "public-api",
+          "public-api"
+        ],
+        "summary": "Lookup Citations Route",
+        "description": "Say, per item, whether that citation identity is held (#900).\n\nA producer checks a batch here before re-sending: ``cited`` and ``retracted``\nboth mean a natural-key re-send would change nothing (it refines the active\nrow, or anti-resurrection attaches to the archived one), so skip it.\n``absent`` means a re-send creates. Read-only, so it spends a **read** token.\nIdentity is exact: an omitted ``field_name`` is the whole-entity citation. No\nexistence check on the entity: an unknown id answers ``absent``, as the GET\nanswers an empty list. Results in request order, duplicates answered each time.",
+        "operationId": "lookupCitations",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CitationLookupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CitationLookupResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No X-API-Key header, or the key lacks the route's scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — back off for Retry-After seconds. See PUBLIC_API.md § Rate Limits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "x-rate-limit-bucket": "read"
       }
     },
     "/api/v1/citations/{entity_type}/{entity_id}/observations": {
@@ -5377,6 +5456,140 @@
         ],
         "title": "CitationListResponse",
         "description": "Paginated citation list: {data, meta} (#319)."
+      },
+      "CitationLookupItem": {
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type",
+            "description": "A citable entity type."
+          },
+          "entity_id": {
+            "type": "string",
+            "title": "Entity Id"
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Url",
+            "description": "Matched exactly, as stored."
+          },
+          "field_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Name",
+            "description": "Omit for the whole-entity citation. Otherwise a field citable on `entity_type`; any other value fails the whole call with 422."
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_type",
+          "entity_id",
+          "url"
+        ],
+        "title": "CitationLookupItem",
+        "description": "One citation identity to look up (#900): ``(entity_type, entity_id, field_name, url)``.\n\nAn omitted ``field_name`` means the whole-entity citation (NULL), not \"any\nfield\": the item names exactly the row a re-send would hit."
+      },
+      "CitationLookupRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CitationLookupItem"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Items",
+            "description": "Identities to look up, 1–500."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "CitationLookupRequest",
+        "description": "Request body for POST /api/v1/citations/lookup (#900).\n\nDuplicates are answered each time, so results line up with ``items`` by\nposition (unlike ``verify`` / ``orgs/batch-get``, which dedupe)."
+      },
+      "CitationLookupResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/CitationLookupResult"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "title": "CitationLookupResponse",
+        "description": "Response for POST /api/v1/citations/lookup: one result per item, in request order."
+      },
+      "CitationLookupResult": {
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type"
+          },
+          "entity_id": {
+            "type": "string",
+            "title": "Entity Id"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "field_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Name"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "cited",
+              "retracted",
+              "absent"
+            ],
+            "title": "Outcome"
+          },
+          "citation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citation Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_type",
+          "entity_id",
+          "url",
+          "field_name",
+          "outcome",
+          "citation_id"
+        ],
+        "title": "CitationLookupResult",
+        "description": "Whether one identity is cited (#900); the item's identity is echoed back.\n\n``cited``: an active row holds it. ``retracted``: only archived rows do, and a\nre-send would quietly attach to the newest (``auto-attached`` with\n``attached_archived``, #477). ``absent``: no row, or an entity id Power Map\ndoes not hold. ``citation_id`` is the matched row, null iff ``absent``."
       },
       "CitationObservationItem": {
         "properties": {

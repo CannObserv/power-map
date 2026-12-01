@@ -176,6 +176,12 @@ _OBSERVATION_BODIES = [
         None,  # a key: the loc ends in the escaped key itself
         id="batch-get etags key",
     ),
+    pytest.param(
+        "/api/v1/citations/lookup",
+        {"items": [{"entity_type": "person", "entity_id": "a", "url": "{text}"}]},
+        ["body", "items", 0, "url"],
+        id="citation lookup url",
+    ),
 ]
 
 

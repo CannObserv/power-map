@@ -9,6 +9,8 @@ in every router — citations are uniform across all seven citable types.
   disposition + reason slug), ``citations:write`` scope.
 - ``GET /api/v1/citations/{entity_type}/{entity_id}`` — paginated read,
   ``citations:read`` scope.
+- ``POST /api/v1/citations/lookup`` — batch existence check by identity (#900),
+  ``citations:read`` scope, drains the **read** bucket.
 """
 
 from typing import Any
@@ -18,8 +20,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from src.api.deps import get_db
 from src.api.public.deps import AuthedKey, require_scope
 from src.api.public.etag import NOT_MODIFIED, collection_etag, conditional_response
+from src.api.public.ratelimit import BUCKET_EXTRA_KEY
 from src.api.public.schemas import (
     CitationListResponse,
+    CitationLookupRequest,
+    CitationLookupResponse,
+    CitationLookupResult,
     CitationObservationResult,
     CitationObservationsRequest,
     CitationObservationsResponse,
@@ -27,8 +33,10 @@ from src.api.public.schemas import (
 from src.core.citations import (
     CITABLE_ENTITY_TYPES,
     CitationClaim,
+    CitationIdentity,
     apply_citation_observations,
     claims_from,
+    lookup_citations,
 )
 
 router = APIRouter(prefix="/citations", tags=["public-api"])
@@ -66,6 +74,46 @@ def _validate_entity_type(entity_type: str) -> None:
             status_code=422,
             detail=f"entity_type must be one of {sorted(CITABLE_ENTITY_TYPES)}",
         )
+
+
+@router.post(
+    "/lookup",
+    response_model=CitationLookupResponse,
+    operation_id="lookupCitations",
+    openapi_extra={BUCKET_EXTRA_KEY: "read"},
+)
+async def lookup_citations_route(
+    body: CitationLookupRequest,
+    _: str = Depends(require_scope("citations:read")),
+    db=Depends(get_db),
+) -> CitationLookupResponse:
+    """Say, per item, whether that citation identity is held (#900).
+
+    A producer checks a batch here before re-sending: ``cited`` and ``retracted``
+    both mean a natural-key re-send would change nothing (it refines the active
+    row, or anti-resurrection attaches to the archived one), so skip it.
+    ``absent`` means a re-send creates. Read-only, so it spends a **read** token.
+    Identity is exact: an omitted ``field_name`` is the whole-entity citation. No
+    existence check on the entity: an unknown id answers ``absent``, as the GET
+    answers an empty list. Results in request order, duplicates answered each time.
+    """
+    identities = [
+        CitationIdentity(i.entity_type, i.entity_id, i.field_name, i.url) for i in body.items
+    ]
+    answers = await lookup_citations(db, identities)
+    return CitationLookupResponse(
+        results=[
+            CitationLookupResult(
+                entity_type=i.entity_type,
+                entity_id=i.entity_id,
+                url=i.url,
+                field_name=i.field_name,
+                outcome=state.value,
+                citation_id=citation_id,
+            )
+            for i, (state, citation_id) in zip(identities, answers, strict=True)
+        ]
+    )
 
 
 @router.post(
