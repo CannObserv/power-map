@@ -964,7 +964,9 @@ class CitationLookupItem(BaseModel):
     field": the item names exactly the row a re-send would hit.
     """
 
-    entity_type: str = Field(description="A citable entity type.")
+    entity_type: str = Field(
+        description="One of: " + ", ".join(f"`{t}`" for t in sorted(CITABLE_ENTITY_TYPES)) + "."
+    )
     entity_id: str
     url: str = Field(min_length=1, description="Matched exactly, as stored.")
     field_name: str | None = Field(

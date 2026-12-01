@@ -5462,7 +5462,7 @@
           "entity_type": {
             "type": "string",
             "title": "Entity Type",
-            "description": "A citable entity type."
+            "description": "One of: `entity_event`, `jurisdiction`, `organization`, `person`, `person_name`, `role`, `role_assignment`."
           },
           "entity_id": {
             "type": "string",

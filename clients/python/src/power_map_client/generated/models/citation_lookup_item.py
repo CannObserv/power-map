@@ -19,7 +19,8 @@ class CitationLookupItem:
     field": the item names exactly the row a re-send would hit.
 
         Attributes:
-            entity_type (str): A citable entity type.
+            entity_type (str): One of: `entity_event`, `jurisdiction`, `organization`, `person`, `person_name`, `role`,
+                `role_assignment`.
             entity_id (str):
             url (str): Matched exactly, as stored.
             field_name (None | str | Unset): Omit for the whole-entity citation. Otherwise a field citable on `entity_type`;
