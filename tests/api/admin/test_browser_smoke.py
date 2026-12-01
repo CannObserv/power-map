@@ -684,3 +684,22 @@ async def test_assignment_sort_and_archived_toggle_survive_swaps(live_server, so
     await page.click('#person-assignments-table tbody a:has-text("Sortsmoke Charlie")')
     await page.wait_for_url(re.compile(r"/admin/orgs/[0-9A-Z]{26}/"), timeout=10_000)
     assert "archived_hidden" not in page.url
+
+    # CR 8 (kept by the operator): Back restores htmx's history snapshot, so the
+    # curator returns to the view they left — sort and archived visibility — not
+    # the default. A reload is a fresh server render: the default again.
+    person_url = re.compile(rf"/admin/people/{sort_person['person_id']}/$")
+    await page.go_back()
+    await page.wait_for_url(person_url, timeout=10_000)
+    await page.wait_for_selector(f"{table}[data-sort-state]", timeout=10_000)
+    assert await page.get_attribute(table, "data-sort-state") == "org:desc,role:desc"
+    assert await page.get_attribute(org_th, "aria-sort") == "descending"
+    assert await page.inner_text(toggle) == "Hide archived"
+    assert (await _visible_orgs(page))[0] == "Sortsmoke Delta"  # archived, shown
+
+    await page.reload()
+    await page.wait_for_selector(f"{table}[data-sort-state]", timeout=10_000)
+    assert await page.get_attribute(table, "data-sort-state") == "start:asc,end:asc,org:asc"
+    assert await page.get_attribute(org_th, "aria-sort") is None
+    assert await page.inner_text(toggle) == "Show archived (2)"
+    assert "Sortsmoke Delta" not in await _visible_orgs(page)

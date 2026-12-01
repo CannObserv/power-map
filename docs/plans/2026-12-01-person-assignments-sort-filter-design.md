@@ -67,10 +67,11 @@ Each sortable `<th>` wraps its label in a `<button type="button">`, following th
 - **"Present" is a value, not a gap.** A current row's End sorts after every real date when ascending and first when descending. A *former* row with no end date is unknown, so it goes last in both directions.
 - So End ascending runs: dated rows, then current rows, then unknown. End descending runs: current rows, then dated rows, then unknown.
 
-### 4. State lives on the `<table>` and isn't persisted
+### 4. State lives on the `<table>`, isn't stored, and Back restores it
 
 - The sort keys live in a `data-sort-state` attribute on the `<table>`. The archived visibility lives in a class on the `<table>` (§ 6). Neither element is ever swapped.
-- Nothing goes in `sessionStorage` or `localStorage`. A reload or navigation returns to the default. `sessionStorage` would survive a reload, which is against the brief's intent. `localStorage` would carry one person's sort onto another person's page. With at most 34 rows, re-sorting costs one click.
+- Nothing goes in `sessionStorage` or `localStorage`. A reload, or opening the page from a link, returns to the default. `sessionStorage` would survive a reload, which is against the brief's intent. `localStorage` would carry one person's sort onto another person's page. With at most 34 rows, re-sorting costs one click.
+- **Back and forward restore the last view.** The page is reached by boosted navigation, so htmx snapshots it before leaving, and Back restores that snapshot. The snapshot includes `data-sort-state`, the row order and the hide-archived class, so the curator comes back to the sort and archived visibility they left. *(Kept by the operator on 2026-12-01, after code review finding 8 showed that this note first said navigation always returned to the default. `test_browser_smoke.py` asserts both Back and reload.)*
 
 ### 5. Re-applying the state after swaps
 
