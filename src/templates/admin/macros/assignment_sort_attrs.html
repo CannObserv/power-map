@@ -1,0 +1,12 @@
+{# admin/macros/assignment_sort_attrs.html — the data-sort-* keys
+   sortable-table.js sorts an assignment row by (#895, #935). Shared by the
+   person and role tables' read and edit rows, so a heading click mid-edit moves
+   the edit row with its data.
+
+   `names` maps each table's own text keys to their values, in column order:
+   {"org": …, "role": …} on the person page, {"person": …} on the role page.
+   Empty = missing (sorts last both ways); a current row's end is "present".
+   Status rank: 0 Current, 1 Former, 2 Archived. #}
+{% macro assignment_sort_attrs(ra, names) -%}
+data-sort-id="{{ ra.id }}"{% for key, value in names.items() %} data-sort-{{ key }}="{{ value or '' }}"{% endfor %} data-sort-start="{{ ra.start_date.isoformat() if ra.start_date else '' }}" data-sort-end="{{ 'present' if ra.is_current else (ra.end_date.isoformat() if ra.end_date else '') }}" data-sort-status="{{ 2 if ra.archived_at else (0 if ra.is_current else 1) }}"{% if ra.archived_at %} data-archived{% endif %}
+{%- endmacro %}

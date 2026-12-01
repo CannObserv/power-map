@@ -56,7 +56,7 @@ async def fetch_person_assignments(person_id: str, db) -> list:
     """Fetch all assignments for a person in the table's default sort (#895).
 
     Start ascending, then status (Current, Former, Archived — the rank
-    _assignment_sort_attrs.html emits), then end ascending, then id. Unknown
+    admin/macros/assignment_sort_attrs.html emits), then end ascending, then id. Unknown
     values go last; a current row's end is "present", after every date. The
     page's sortable-table.js applies the same order client-side (docs/UI.md
     § Sortable Table Headings), so a swap never visibly reorders.

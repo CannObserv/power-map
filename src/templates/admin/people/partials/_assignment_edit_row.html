@@ -1,6 +1,6 @@
 {# admin/people/partials/_assignment_edit_row.html — inline edit for one assignment #}
-{% from "admin/people/partials/_assignment_sort_attrs.html" import assignment_sort_attrs %}
-<tr id="person-assignment-row-{{ ra.id }}" {{ assignment_sort_attrs(ra) }}>
+{% from "admin/macros/assignment_sort_attrs.html" import assignment_sort_attrs %}
+<tr id="person-assignment-row-{{ ra.id }}" {{ assignment_sort_attrs(ra, {"org": ra.org_name, "role": ra.role_title}) }}>
   <td style="font-size:var(--font-size-sm);vertical-align:middle">
     <a href="/admin/orgs/{{ ra.org_id }}/">{{ ra.org_name or '(unnamed)' }}</a>
   </td>

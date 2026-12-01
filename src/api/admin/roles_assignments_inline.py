@@ -32,10 +32,22 @@ templates = Jinja2Templates(directory="src/templates")
 router = APIRouter(prefix="/roles/{role_id}", tags=["admin-roles-assignments"])
 # The assignment slots (#527) an edit row can move — all three at once.
 _DATE_SLOTS = ("start_date", "end_date", "is_current")
+# Archive flash, keyed by "are archived rows hidden on the curator's page?" (#897, #935).
+_ARCHIVED_FLASH = {
+    False: "Assignment archived.",
+    True: "Assignment archived. It's hidden: use Show archived to see it.",
+}
 
 
 async def fetch_role_assignments(role_id: str, db) -> list:
-    """Fetch all assignments for a role, sorted for display."""
+    """Fetch all assignments for a role in the table's default sort (#935).
+
+    Status first (Current, Former, Archived — the rank
+    admin/macros/assignment_sort_attrs.html emits), then person name ascending
+    with unnamed rows last, then id. The page's sortable-table.js applies the
+    same order client-side (docs/UI.md § Sortable Table Headings), so a swap
+    never visibly reorders.
+    """
     return await db.fetch(
         f"""SELECT ra.id, ra.is_current, ra.start_date, ra.end_date, ra.archived_at, ra.notes,
                   ra.membership_type,
@@ -47,7 +59,11 @@ async def fetch_role_assignments(role_id: str, db) -> list:
            LEFT JOIN v_person_display_names pn ON pn.person_id = p.id
            {citation_count_lateral("role_assignment", "ra.id")}
            WHERE ra.role_id = $1
-           ORDER BY ra.is_current DESC, ra.start_date DESC NULLS LAST""",
+           ORDER BY CASE WHEN ra.archived_at IS NOT NULL THEN 2
+                         WHEN ra.is_current THEN 0
+                         ELSE 1 END,
+                    pn.display_name ASC NULLS LAST,
+                    ra.id""",
         role_id,
     )
 
@@ -475,10 +491,15 @@ async def assignment_archive(
     role_id: str,
     assignment_id: str,
     request: Request,
+    archived_hidden: str = Form(""),
     user: AdminUser = Depends(get_admin_user),
     db=Depends(get_db),
 ):
-    """Archive a role assignment from role detail. Returns 409 if already archived."""
+    """Archive a role assignment from role detail. Returns 409 if already archived.
+
+    ``archived_hidden`` is added to the request by archived-toggle.js (#897):
+    when the curator has archived rows hidden, the flash says where the row went.
+    """
     ra = await _get_assignment(assignment_id, role_id, db)
     if ra["archived_at"]:
         raise HTTPException(status_code=409, detail="Role assignment is already archived")
@@ -490,5 +511,5 @@ async def assignment_archive(
         request,
         "admin/roles/partials/_assignment_rows.html",
         {"assignments": assignments, "role_id": role_id},
-        headers=flash_trigger("success", "Assignment archived."),
+        headers=flash_trigger("success", _ARCHIVED_FLASH[archived_hidden == "1"]),
     )

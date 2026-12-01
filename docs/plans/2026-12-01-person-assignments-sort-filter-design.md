@@ -116,7 +116,7 @@ Each sortable `<th>` wraps its label in a `<button type="button">`, following th
 
 ## Out of scope
 
-- The roles detail page's `#assignments-table` (Person, Start, End, Current) has the same shape. It is a follow-up issue that reuses `sortable-table.js`; this set doesn't widen to it.
+- The roles detail page's `#assignments-table` (Person, Start, End, Current) has the same shape. It is a follow-up issue that reuses `sortable-table.js`; this set doesn't widen to it. Shipped as #935, with the operator's default Status ↑, Person ↑ and the archived toggle.
 - Server-side sort parameters, shareable sort URLs, and persisting a sort across reloads.
 - Unarchiving from the person page. Archived rows keep **Open** only; restoring one happens on the assignment's own page, as it does today.
 - No version bump, no public API change, and the OpenAPI hash is unchanged.

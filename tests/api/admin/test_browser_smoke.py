@@ -42,7 +42,10 @@ order and ``sortable-table.js`` must re-apply the curator's sort, while the
 hidden archived rows and the toggle's count follow. It also checks
 keyboard multi-sort, axe, and that a boosted link out of the table pushes a
 clean URL. The fast tier is ``tests/js/sortable-table.test.js`` and
-``archived-toggle.test.js``.
+``archived-toggle.test.js``. ``test_role_assignment_sort_and_archived_toggle_survive_swaps``
+(#935) runs the same flow on a role's Assignments table, sorted by Person, and
+``test_role_assignment_sort_at_full_size`` times a re-sort at the largest
+production role's size (2,133 rows).
 
 Every navigation goes through ``goto_with_retry`` (#436) — a bounded retry on
 Chromium renderer crashes, which this VM produces on ~1% of navigations.
@@ -703,3 +706,220 @@ async def test_assignment_sort_and_archived_toggle_survive_swaps(live_server, so
     assert await page.get_attribute(org_th, "aria-sort") is None
     assert await page.inner_text(toggle) == "Show archived (2)"
     assert "Sortsmoke Delta" not in await _visible_orgs(page)
+
+
+# Role detail Assignments sort + archived toggle (#935): the person flow above,
+# on the role page's table, sorted by Person. Every row is Former, so the
+# default (Status, then Person) orders by name and "Person descending" is its
+# exact reverse.
+_ROLE_SORT_PEOPLE = ("Rolesort Alpha", "Rolesort Bravo", "Rolesort Charlie")
+
+
+async def _seed_person(conn, name: str) -> str:
+    pid = generate_id()
+    await conn.execute("INSERT INTO people (id) VALUES ($1)", pid)
+    await conn.execute(
+        "INSERT INTO person_names (id, person_id, name, is_canonical) VALUES ($1, $2, $3, TRUE)",
+        generate_id(),
+        pid,
+        name,
+    )
+    return pid
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="session")
+async def sort_role(browser_db, seeded_ids):
+    """A role with three Former assignments (Alpha–Charlie, starts 2001–2003),
+    one archived (Delta), and a spare person "Rolesort Able" for the create
+    step. Module-owned: the flow creates, edits and archives rows."""
+    conn = await asyncpg.connect(browser_db)
+    ids = {"role_id": generate_id(), "ra": {}}
+    try:
+        await conn.execute(
+            "INSERT INTO roles (id, organization_id, title) VALUES ($1, $2, 'Rolesort Member')",
+            ids["role_id"],
+            seeded_ids["org_id"],
+        )
+        rows = [(name, f"200{i + 1}-01-01", False) for i, name in enumerate(_ROLE_SORT_PEOPLE)]
+        rows.append(("Rolesort Delta", "2004-01-01", True))
+        for name, start, archived in rows:
+            ra_id = generate_id()
+            await conn.execute(
+                "INSERT INTO role_assignments (id, person_id, role_id, start_date, archived_at)"
+                " VALUES ($1, $2, $3, $4::text::date, CASE WHEN $5::bool THEN NOW() END)",
+                ra_id,
+                await _seed_person(conn, name),
+                ids["role_id"],
+                start,
+                archived,
+            )
+            ids["ra"][name] = ra_id
+        await _seed_person(conn, "Rolesort Able")
+    finally:
+        await conn.close()
+    return ids
+
+
+async def _visible_people(page) -> list[str]:
+    """Person sort keys of the assignment rows a curator can see, top to bottom."""
+    return await page.evaluate(
+        """() => [...document.querySelectorAll('#assignments-table tbody tr[data-sort-id]')]
+              .filter((tr) => getComputedStyle(tr).display !== 'none')
+              .map((tr) => tr.dataset.sortPerson)"""
+    )
+
+
+async def test_role_assignment_sort_and_archived_toggle_survive_swaps(live_server, sort_role, page):
+    """#935: a Person-descending sort and the hide-archived state survive real
+    tbody swaps from create, edit-save and archive on the role page; axe-clean."""
+    table = "#assignments-table"
+    person_th = f'{table} th[data-sort-key="person"]'
+    toggle = 'button[data-archived-toggle="assignments-table"]'
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/roles/{sort_role['role_id']}/")
+
+    # Default: Status, then Person; the archived row is hidden and counted.
+    assert await _visible_people(page) == list(_ROLE_SORT_PEOPLE)
+    assert await page.get_attribute(f'{table} th[data-sort-key="status"]', "aria-sort") == (
+        "ascending"
+    )
+    assert await page.inner_text(toggle) == "Show archived (1)"
+
+    # Person, descending: click once (ascending), twice (descending).
+    await page.click(f"{person_th} button")
+    await page.click(f"{person_th} button")
+    assert await page.get_attribute(person_th, "aria-sort") == "descending"
+    desc = list(reversed(_ROLE_SORT_PEOPLE))
+    assert await _visible_people(page) == desc
+
+    # Create (tbody swap): "Able" comes first by default, but lands last here.
+    await page.click('button[data-new-row-id="assignment-row-new"]')
+    inp = page.locator("#person-search-display-new")
+    await inp.click()
+    await inp.press_sequentially("Rolesort Able", delay=25)
+    await page.locator("#person-search-results-new li[data-id]").first.wait_for(
+        state="visible", timeout=15_000
+    )
+    await inp.press("ArrowDown")
+    await inp.press("Enter")
+    await page.fill("#start-date-input-new", "2000-01-01")
+    await page.click('#assignment-row-new button[type="submit"]')
+    await page.wait_for_selector("#assignment-row-new", state="detached", timeout=10_000)
+    assert await _visible_people(page) == [*desc, "Rolesort Able"]
+    assert await page.get_attribute(person_th, "aria-sort") == "descending"
+
+    # Edit-save (tbody swap): Alpha becomes Current (first by default) but stays put.
+    alpha = sort_role["ra"]["Rolesort Alpha"]
+    await page.click(f'#assignment-row-{alpha} button[aria-label^="Edit assignment"]')
+    await page.click(f"#assignment-row-{alpha} .toggle__track")  # the styled switch
+    assert await page.is_checked(f"#is-current-cb-{alpha}")
+    await page.click(f'#assignment-row-{alpha} button:has-text("Save")')
+    await page.wait_for_selector(f"#is-current-cb-{alpha}", state="detached", timeout=10_000)
+    assert await _visible_people(page) == [*desc, "Rolesort Able"]
+
+    # Archive (tbody swap) while archived rows are hidden: Bravo vanishes, the count follows.
+    bravo = sort_role["ra"]["Rolesort Bravo"]
+    await page.click(f'#assignment-row-{bravo} button[aria-label^="Archive assignment"]')
+    await page.click('[data-confirm-action="ok"]')  # admin-modal.js hx-confirm modal
+    await page.wait_for_function(
+        "(sel) => document.querySelector(sel).textContent === 'Show archived (2)'",
+        arg=toggle,
+        timeout=10_000,
+    )
+    assert await _visible_people(page) == ["Rolesort Charlie", "Rolesort Alpha", "Rolesort Able"]
+    assert "It's hidden: use Show archived to see it." in await page.inner_text("#flash-region")
+
+    # Show archived: every row, still by Person descending.
+    await page.click(toggle)
+    assert await page.inner_text(toggle) == "Hide archived"
+    assert await _visible_people(page) == [
+        "Rolesort Delta",
+        "Rolesort Charlie",
+        "Rolesort Bravo",
+        "Rolesort Alpha",
+        "Rolesort Able",
+    ]
+
+    await page.wait_for_function(
+        "() => document.getAnimations().every((a) => a.playState !== 'running')",
+        timeout=_FLASH_SETTLE_MS,
+    )
+    await axe_check(page, "role detail — assignments sorted, archived shown")
+
+    # The archived state rides only on the table's writes, never a boosted link's URL.
+    await page.click(f'{table} tbody a:has-text("Rolesort Charlie")')
+    await page.wait_for_url(re.compile(r"/admin/people/[0-9A-Z]{26}/"), timeout=10_000)
+    assert "archived_hidden" not in page.url
+
+
+# The largest production role (WAGOP Member, 2026-12-01): 2,133 assignments,
+# 109 current and 303 archived. #935 asks for the re-sort's cost at that size.
+_BIG_ROLE_ROWS, _BIG_ROLE_CURRENT, _BIG_ROLE_ARCHIVED = 2_133, 109, 303
+# A regression guard, not a target: 209–597 ms measured 2026-12-01 (on #935).
+_BIG_ROLE_SORT_BUDGET_MS = 2_000
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="session")
+async def big_role(browser_db, seeded_ids):
+    """A role with WAGOP Member's row count and status mix, one person each."""
+    conn = await asyncpg.connect(browser_db)
+    role_id = generate_id()
+    try:
+        await conn.execute(
+            "INSERT INTO roles (id, organization_id, title) VALUES ($1, $2, 'Bigrole Member')",
+            role_id,
+            seeded_ids["org_id"],
+        )
+        people, names, assignments = [], [], []
+        for i in range(_BIG_ROLE_ROWS):
+            pid = generate_id()
+            people.append((pid,))
+            names.append((generate_id(), pid, f"Bigrole Person {(i * 7919) % _BIG_ROLE_ROWS:04d}"))
+            current = i < _BIG_ROLE_CURRENT
+            archived = _BIG_ROLE_CURRENT <= i < _BIG_ROLE_CURRENT + _BIG_ROLE_ARCHIVED
+            start = f"{1990 + i % 35}-{1 + i % 12:02d}-01"
+            assignments.append((generate_id(), pid, role_id, current, start, archived))
+        await conn.executemany("INSERT INTO people (id) VALUES ($1)", people)
+        await conn.executemany(
+            "INSERT INTO person_names (id, person_id, name, is_canonical)"
+            " VALUES ($1, $2, $3, TRUE)",
+            names,
+        )
+        await conn.executemany(
+            "INSERT INTO role_assignments"
+            " (id, person_id, role_id, is_current, start_date, archived_at)"
+            " VALUES ($1, $2, $3, $4, $5::text::date, CASE WHEN $6::bool THEN NOW() END)",
+            assignments,
+        )
+    finally:
+        await conn.close()
+    return role_id
+
+
+async def test_role_assignment_sort_at_full_size(live_server, big_role, page):
+    """#935: time each heading's re-sort at 2,133 rows, layout included.
+
+    The click handler sorts synchronously, so the span from click() to a forced
+    layout covers the sort, the DOM moves and the reflow. Prints the figures
+    (run with -s); asserts only a generous budget.
+    """
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/roles/{big_role}/")
+    assert await page.locator("#assignments-table tbody tr[data-sort-id]").count() == (
+        _BIG_ROLE_ROWS
+    )
+    timings = await page.evaluate(
+        """() => {
+            const out = [];
+            for (const key of ['person', 'person', 'start', 'end', 'status']) {
+              const btn = document.querySelector(
+                `#assignments-table th[data-sort-key="${key}"] button`);
+              const t0 = performance.now();
+              btn.click();
+              void document.body.offsetHeight;
+              const ms = Math.round(performance.now() - t0);
+              out.push([document.querySelector('#assignments-table').dataset.sortState, ms]);
+            }
+            return out;
+        }"""
+    )
+    print(f"\n#935 re-sort at {_BIG_ROLE_ROWS} rows (ms): {timings}")
+    assert max(ms for _, ms in timings) < _BIG_ROLE_SORT_BUDGET_MS, timings

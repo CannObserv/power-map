@@ -9,6 +9,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
 from src.api.admin.deps import get_db
+from src.api.admin.roles_assignments_inline import fetch_role_assignments
 from src.api.main import app
 from src.core.db import generate_id
 
@@ -1093,3 +1094,98 @@ async def test_read_row_shows_citations_indicator(client, db, role_id, person_id
     assert 'class="citation-indicator"' in body
     assert 'aria-label="1 citation"' in body
     assert f'href="/admin/role-assignments/{raid}/"' in body
+
+
+# ---------------------------------------------------------------------------
+# Default order + archived toggle (#935)
+# ---------------------------------------------------------------------------
+
+
+async def _assign_named(db, role_id, name, current=False, archived=False) -> str:
+    """An assignment on role_id for a fresh person named name (None: no name)."""
+    pid = await _make_person(db, name) if name else generate_id()
+    if not name:
+        await db.execute("INSERT INTO people (id) VALUES ($1)", pid)
+    ra_id = generate_id()
+    await db.execute(
+        """INSERT INTO role_assignments
+               (id, person_id, role_id, is_current, start_date, archived_at)
+           VALUES ($1, $2, $3, $4, '2020-01-01', CASE WHEN $5::bool THEN NOW() END)""",
+        ra_id,
+        pid,
+        role_id,
+        current,
+        archived,
+    )
+    return ra_id
+
+
+async def test_fetch_orders_by_default_sort(db, role_id):
+    """Status ↑ (Current, Former, Archived), then person ↑ (unnamed last),
+    then id — the default the page shows as active (#935)."""
+    former_zed = await _assign_named(db, role_id, "Zed Former")
+    current_bea = await _assign_named(db, role_id, "Bea Current", current=True)
+    archived_amy = await _assign_named(db, role_id, "Amy Archived", archived=True)
+    current_al = await _assign_named(db, role_id, "Al Current", current=True)
+    former_unnamed = await _assign_named(db, role_id, None)
+    twin_a = await _assign_named(db, role_id, "Kim Twin")
+    twin_b = await _assign_named(db, role_id, "Kim Twin")
+
+    rows = await fetch_role_assignments(role_id, db)
+
+    assert [r["id"] for r in rows] == [
+        current_al,
+        current_bea,
+        *sorted([twin_a, twin_b]),  # Former, same name: id
+        former_zed,
+        former_unnamed,  # no display name sorts last within its status
+        archived_amy,  # Archived after every Former, despite "Amy"
+    ]
+
+
+async def test_archive_flash_says_row_is_hidden_when_archived_hidden(
+    client, role_id, assignment_id
+):
+    r = await client.post(
+        f"/admin/roles/{role_id}/assignments/{assignment_id}/archive/",
+        headers=HTMX_HEADERS,
+        data={"archived_hidden": "1"},
+    )
+    assert r.status_code == 200
+    trigger = json.loads(r.headers["hx-trigger"])
+    assert trigger["showFlash"]["level"] == "success"
+    assert trigger["showFlash"]["body"] == (
+        "Assignment archived. It's hidden: use Show archived to see it."
+    )
+
+
+async def test_archive_flash_plain_when_archived_shown(client, role_id, assignment_id):
+    r = await client.post(
+        f"/admin/roles/{role_id}/assignments/{assignment_id}/archive/",
+        headers=HTMX_HEADERS,
+        data={"archived_hidden": "0"},
+    )
+    trigger = json.loads(r.headers["hx-trigger"])
+    assert trigger["showFlash"]["body"] == "Assignment archived."
+
+
+async def test_archive_response_marks_the_archived_row(client, role_id, assignment_id):
+    r = await client.post(
+        f"/admin/roles/{role_id}/assignments/{assignment_id}/archive/",
+        headers=HTMX_HEADERS,
+        data={"archived_hidden": "1"},
+    )
+    row = re.search(rf'<tr id="assignment-row-{assignment_id}"[^>]*>', r.text)
+    assert row and "data-archived" in row.group(0)
+    assert "data-archived-placeholder" in r.text  # its only row is now archived
+
+
+async def test_role_detail_renders_sort_and_archived_toggle(
+    client, role_id, assignment_id, archived_assignment_id
+):
+    r = await client.get(f"/admin/roles/{role_id}/", headers=HTMX_HEADERS)
+    assert r.status_code == 200
+    assert 'data-sort-default="status:asc,person:asc"' in r.text
+    assert 'aria-sort="ascending"' in r.text
+    assert ">Show archived (1)</button>" in r.text
+    assert "table--hide-archived" in r.text
