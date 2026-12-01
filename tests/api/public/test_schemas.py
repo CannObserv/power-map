@@ -1,6 +1,7 @@
 """Unit tests for public API response schemas and fmt_ts serializer."""
 
 from datetime import UTC, datetime
+from typing import get_args
 
 import pytest
 from pydantic import ValidationError
@@ -8,6 +9,7 @@ from pydantic import ValidationError
 from src.api.public.schemas import (
     AssignmentDetail,
     AssignmentListItem,
+    CitationLookupResult,
     OrgAcronym,
     OrgAffiliationType,
     OrgDetail,
@@ -20,6 +22,7 @@ from src.api.public.schemas import (
     SearchMeta,
     fmt_ts,
 )
+from src.core.citations import CitationState
 
 # #877 D9: required on every org read (no default), so a handler can't forget them.
 _NO_KIND = {"org_kind_slug": None, "org_kind_source": None}
@@ -325,3 +328,10 @@ def test_org_search_result_requires_the_kind_fields():
     """#877 D9: no default, as `lifespan`: a query that forgot them fails loudly."""
     with pytest.raises(ValidationError):
         OrgSearchResult(id="x", lifespan=OrgLifespan())
+
+
+def test_citation_lookup_outcome_is_the_core_state_vocabulary():
+    """#900 CR 2: the wire Literal restates CitationState; a state added in core
+    without the wire would 500 on response validation."""
+    wire = set(get_args(CitationLookupResult.model_fields["outcome"].annotation))
+    assert wire == {s.value for s in CitationState}
