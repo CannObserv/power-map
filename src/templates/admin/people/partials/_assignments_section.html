@@ -1,0 +1,58 @@
+{# admin/people/partials/_assignments_section.html — person detail "Role Assignments".
+   Expects: person, role_assignments. Design (#895/#897):
+   docs/plans/2026-12-01-person-assignments-sort-filter-design.md.
+
+   Only the tbody is ever swapped, so sort state (data-sort-state, written by
+   sortable-table.js) and archived visibility (.table--hide-archived +
+   hx-vals archived_hidden, written by archived-toggle.js) live on the <table>.
+   The server renders the default for both. hx-vals is inherited into every
+   request from inside the table; the archive route reads archived_hidden to
+   say in its flash that the row it archived is now hidden. #}
+{% from "admin/macros/sortable.html" import sort_th, sort_status_text, sort_state_attr %}
+{% set sort_default = [("start", "asc"), ("end", "asc"), ("org", "asc")] %}
+{% set sort_labels = {"org": "Organization", "role": "Role", "start": "Start", "end": "End", "status": "Status"} %}
+{% set archived_n = role_assignments | selectattr('archived_at') | list | length %}
+<section class="entity-section">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-3)">
+    <h2>Role Assignments</h2>
+    <div style="display:flex;gap:var(--space-2);white-space:nowrap">
+      <button type="button" class="btn btn--sm btn--secondary"
+              data-archived-toggle="person-assignments-table"
+              data-archived-noun="assignment"
+              aria-controls="person-assignments-table"
+              aria-label="Show {{ archived_n }} archived assignment(s)"
+              {% if not archived_n %}hidden{% endif %}>Show archived ({{ archived_n }})</button>
+      {% if not person.archived_at %}
+      <button class="btn btn--sm btn--secondary"
+              data-new-row-id="person-assignment-row-new"
+              hx-get="/admin/people/{{ person.id }}/assignments/new-row/"
+              hx-sync="this:drop"
+              hx-target="#person-assignments-table tbody"
+              hx-swap="afterbegin"
+              type="button">+ Add assignment</button>
+      {% endif %}
+    </div>
+  </div>
+  <p id="person-assignments-sort-status" class="sort-status" role="status">{{ sort_status_text(sort_default, sort_labels) }}</p>
+  <div class="table-wrapper">
+    <table id="person-assignments-table" class="data-table table--hide-archived"
+           data-sortable
+           data-sort-default="{{ sort_state_attr(sort_default) }}"
+           data-sort-status="person-assignments-sort-status"
+           hx-vals='{"archived_hidden": "1"}'>
+      <thead>
+        <tr>
+          {{ sort_th("org", sort_labels.org, "text", sort_default) }}
+          {{ sort_th("role", sort_labels.role, "text", sort_default) }}
+          {{ sort_th("start", sort_labels.start, "date", sort_default) }}
+          {{ sort_th("end", sort_labels.end, "date", sort_default) }}
+          {{ sort_th("status", sort_labels.status, "rank", sort_default) }}
+          <th scope="col"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% with person_id=person.id, assignments=role_assignments %}{% include "admin/people/partials/_assignment_rows.html" %}{% endwith %}
+      </tbody>
+    </table>
+  </div>
+</section>

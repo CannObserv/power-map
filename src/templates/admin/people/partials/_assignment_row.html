@@ -1,7 +1,8 @@
 {# admin/people/partials/_assignment_row.html — single assignment read row #}
 {% from "admin/macros/citation_indicator.html" import citation_indicator %}
 {% from "admin/macros/membership_badge.html" import membership_badge %}
-<tr id="person-assignment-row-{{ ra.id }}">
+{% from "admin/people/partials/_assignment_sort_attrs.html" import assignment_sort_attrs %}
+<tr id="person-assignment-row-{{ ra.id }}" {{ assignment_sort_attrs(ra) }}>
   <td><a href="/admin/orgs/{{ ra.org_id }}/">{{ ra.org_name or '(unnamed)' }}</a></td>
   <td><a href="/admin/roles/{{ ra.role_id }}/">{{ ra.role_title or '(untitled)' }}</a></td>
   <td>{{ ra.start_date or '—' }}</td>

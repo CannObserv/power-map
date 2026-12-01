@@ -64,6 +64,11 @@
      per-feature event-add-guard.js / person-detail-add-name-guard.js. #}
   <script src="/static/admin/add-row-guard.js?v={{ asset_version }}" defer></script>
   <script src="/static/admin/citations.js?v={{ asset_version }}" defer></script>
+  {# Sortable table headings (#895) + archived-row toggle (#897) — document-
+     delegated, boost-safe; no-op on pages without table[data-sortable] /
+     button[data-archived-toggle]. #}
+  <script src="/static/admin/sortable-table.js?v={{ asset_version }}" defer></script>
+  <script src="/static/admin/archived-toggle.js?v={{ asset_version }}" defer></script>
   {# Person detail name-editor scripts — same site-wide rationale (#237). All
      are document-delegated or boost-safe; defensive on pages without a person
      name editor. #}

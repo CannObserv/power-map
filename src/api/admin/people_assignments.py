@@ -29,6 +29,11 @@ templates = Jinja2Templates(directory="src/templates")
 router = APIRouter(prefix="/people/{person_id}/assignments", tags=["admin-people-assignments"])
 # The assignment slots (#527) an edit row can move — all three at once.
 _DATE_SLOTS = ("start_date", "end_date", "is_current")
+# Archive flash, keyed by "are archived rows hidden on the curator's page?" (#897).
+_ARCHIVED_FLASH = {
+    False: "Assignment archived.",
+    True: "Assignment archived. It's hidden: use Show archived to see it.",
+}
 
 
 def _parse_date(value: str) -> datetime.date | None:
@@ -48,7 +53,13 @@ async def _get_person_or_404(person_id: str, db):
 
 
 async def fetch_person_assignments(person_id: str, db) -> list:
-    """Fetch all assignments for a person, sorted for display."""
+    """Fetch all assignments for a person in the table's default sort (#895).
+
+    Start ascending, then end ascending, then organization, then id. Unknown
+    values go last; a current row's end is "present", after every date. The
+    page's sortable-table.js applies the same order client-side (docs/UI.md
+    § Sortable Table Headings), so a swap never visibly reorders.
+    """
     return await db.fetch(
         f"""SELECT ra.id, ra.is_current, ra.start_date, ra.end_date, ra.archived_at, ra.notes,
                   ra.membership_type,
@@ -62,7 +73,11 @@ async def fetch_person_assignments(person_id: str, db) -> list:
            LEFT JOIN v_org_display_names dn ON dn.organization_id = o.id
            {citation_count_lateral("role_assignment", "ra.id")}
            WHERE ra.person_id = $1
-           ORDER BY ra.is_current DESC, ra.start_date DESC NULLS LAST""",
+           ORDER BY ra.start_date ASC NULLS LAST,
+                    CASE WHEN ra.is_current THEN 'infinity'::date ELSE ra.end_date END
+                        ASC NULLS LAST,
+                    dn.display_name ASC NULLS LAST,
+                    ra.id""",
         person_id,
     )
 
@@ -390,10 +405,15 @@ async def assignment_archive(
     person_id: str,
     assignment_id: str,
     request: Request,
+    archived_hidden: str = Form(""),
     user: AdminUser = Depends(get_admin_user),
     db=Depends(get_db),
 ):
-    """Archive a role assignment from person detail. Returns 409 if already archived."""
+    """Archive a role assignment from person detail. Returns 409 if already archived.
+
+    ``archived_hidden`` arrives from the table's inherited hx-vals (#897): when
+    the curator has archived rows hidden, the flash says where the row went.
+    """
     ra = await _get_assignment(assignment_id, person_id, db)
     if ra["archived_at"]:
         raise HTTPException(status_code=409, detail="Role assignment is already archived")
@@ -407,5 +427,5 @@ async def assignment_archive(
         request,
         "admin/people/partials/_assignment_rows.html",
         {"assignments": assignments, "person_id": person_id},
-        headers=flash_trigger("success", "Assignment archived."),
+        headers=flash_trigger("success", _ARCHIVED_FLASH[archived_hidden == "1"]),
     )

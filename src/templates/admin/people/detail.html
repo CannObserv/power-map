@@ -228,37 +228,7 @@
   </div>
 </section>
 
-<section class="entity-section">
-  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-3)">
-    <h2>Role Assignments</h2>
-    {% if not person.archived_at %}
-    <button class="btn btn--sm btn--secondary"
-            data-new-row-id="person-assignment-row-new"
-            hx-get="/admin/people/{{ person.id }}/assignments/new-row/"
-            hx-sync="this:drop"
-            hx-target="#person-assignments-table tbody"
-            hx-swap="afterbegin"
-            type="button">+ Add assignment</button>
-    {% endif %}
-  </div>
-  <div class="table-wrapper">
-    <table id="person-assignments-table" class="data-table">
-      <thead>
-        <tr>
-          <th scope="col">Organization</th>
-          <th scope="col">Role</th>
-          <th scope="col">Start</th>
-          <th scope="col">End</th>
-          <th scope="col">Status</th>
-          <th scope="col"><span class="sr-only">Actions</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% with person_id=person.id, assignments=role_assignments %}{% include "admin/people/partials/_assignment_rows.html" %}{% endwith %}
-      </tbody>
-    </table>
-  </div>
-</section>
+{% include "admin/people/partials/_assignments_section.html" %}
 
 {% set person_id = person.id %}
 {% include "admin/people/partials/_embeddings_section.html" %}

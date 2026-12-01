@@ -1,5 +1,6 @@
 """Integration tests for inline assignment CRUD on person detail."""
 
+import datetime
 import json
 import re
 
@@ -8,6 +9,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
 from src.api.admin.deps import get_db
+from src.api.admin.people_assignments import fetch_person_assignments
 from src.api.main import app
 from src.core.db import generate_id
 
@@ -888,3 +890,115 @@ async def test_person_detail_assignments_table_shows_indicator(
     r = await client.get(f"/admin/people/{person_id}/", headers=AUTH_HEADERS)
     assert r.status_code == 200
     assert 'aria-label="1 citation"' in r.text
+
+
+# ---------------------------------------------------------------------------
+# Default order + archived toggle (#895 / #897)
+# ---------------------------------------------------------------------------
+
+
+async def _role_in_org(db, org_name: str) -> str:
+    """A fresh role in a fresh org named org_name (separate roles dodge the
+    (person, role, start) unique index)."""
+    oid = generate_id()
+    await db.execute("INSERT INTO organizations (id) VALUES ($1)", oid)
+    await db.execute(
+        "INSERT INTO organization_names (id, organization_id, name, is_canonical)"
+        " VALUES ($1, $2, $3, TRUE)",
+        generate_id(),
+        oid,
+        org_name,
+    )
+    rid = generate_id()
+    await db.execute(
+        "INSERT INTO roles (id, organization_id, title) VALUES ($1, $2, 'Member')", rid, oid
+    )
+    return rid
+
+
+async def _assign(db, person_id, role_id, start, end, current=False) -> str:
+    ra_id = generate_id()
+    await db.execute(
+        """INSERT INTO role_assignments (id, person_id, role_id, is_current, start_date, end_date)
+           VALUES ($1, $2, $3, $4, $5, $6)""",
+        ra_id,
+        person_id,
+        role_id,
+        current,
+        datetime.date.fromisoformat(start) if start else None,
+        datetime.date.fromisoformat(end) if end else None,
+    )
+    return ra_id
+
+
+async def test_fetch_orders_by_default_sort(db, person_id):
+    """Start ↑ (NULL last), end ↑ (current = present, after dates; NULL last),
+    org ↑, then id — the default sort the page shows as active (#895)."""
+    alpha = [await _role_in_org(db, "Alpha") for _ in range(6)]
+    bravo = await _role_in_org(db, "Bravo")
+    earliest = await _assign(db, person_id, alpha[0], "2019-01-01", "2030-01-01")
+    bravo_row = await _assign(db, person_id, bravo, "2020-01-01", "2021-01-01")
+    alpha_row = await _assign(db, person_id, alpha[1], "2020-01-01", "2021-01-01")
+    alpha_twin = await _assign(db, person_id, alpha[2], "2020-01-01", "2021-01-01")
+    unknown_end = await _assign(db, person_id, alpha[3], "2020-01-01", None)
+    current = await _assign(db, person_id, alpha[4], "2020-01-01", None, current=True)
+    no_start = await _assign(db, person_id, alpha[5], None, "2000-01-01")
+
+    rows = await fetch_person_assignments(person_id, db)
+
+    assert [r["id"] for r in rows] == [
+        earliest,
+        *sorted([alpha_row, alpha_twin]),
+        bravo_row,
+        current,
+        unknown_end,
+        no_start,
+    ]
+
+
+async def test_archive_flash_says_row_is_hidden_when_archived_hidden(
+    client, person_id, assignment_id
+):
+    r = await client.post(
+        f"/admin/people/{person_id}/assignments/{assignment_id}/archive/",
+        headers=HTMX_HEADERS,
+        data={"archived_hidden": "1"},
+    )
+    assert r.status_code == 200
+    trigger = json.loads(r.headers["hx-trigger"])
+    assert trigger["showFlash"]["level"] == "success"
+    assert trigger["showFlash"]["body"] == (
+        "Assignment archived. It's hidden: use Show archived to see it."
+    )
+
+
+async def test_archive_flash_plain_when_archived_shown(client, person_id, assignment_id):
+    r = await client.post(
+        f"/admin/people/{person_id}/assignments/{assignment_id}/archive/",
+        headers=HTMX_HEADERS,
+        data={"archived_hidden": "0"},
+    )
+    trigger = json.loads(r.headers["hx-trigger"])
+    assert trigger["showFlash"]["body"] == "Assignment archived."
+
+
+async def test_archive_response_marks_the_archived_row(client, person_id, assignment_id):
+    r = await client.post(
+        f"/admin/people/{person_id}/assignments/{assignment_id}/archive/",
+        headers=HTMX_HEADERS,
+        data={"archived_hidden": "1"},
+    )
+    row = re.search(rf'<tr id="person-assignment-row-{assignment_id}"[^>]*>', r.text)
+    assert row and "data-archived" in row.group(0)
+    assert "data-archived-placeholder" in r.text  # its only row is now archived
+
+
+async def test_person_detail_renders_sort_and_archived_toggle(
+    client, person_id, assignment_id, archived_assignment_id
+):
+    r = await client.get(f"/admin/people/{person_id}/", headers=HTMX_HEADERS)
+    assert r.status_code == 200
+    assert 'data-sort-default="start:asc,end:asc,org:asc"' in r.text
+    assert 'aria-sort="ascending"' in r.text
+    assert ">Show archived (1)</button>" in r.text
+    assert "table--hide-archived" in r.text
