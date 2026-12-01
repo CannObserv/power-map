@@ -267,7 +267,7 @@ a.citation-indicator:hover { text-decoration: underline; }
 .th-sort:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; border-radius: var(--radius-sm); }
 .th-sort__icon { font-size: 0.75em; }
 .th-sort__priority { font-size: 0.7em; vertical-align: super; min-width: 0.6em; }
-.data-table th:not([aria-sort]) .th-sort__icon { opacity: 0.6; }
+.th-sort__state:empty + .th-sort__icon { opacity: 0.6; }
 .sort-status { margin: 0 0 var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
 /* #897 archived rows: hidden while the table carries the class; the placeholder
    stands in only when every row is archived (server-rendered). */

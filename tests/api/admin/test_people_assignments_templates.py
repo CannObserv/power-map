@@ -277,3 +277,11 @@ def test_css_hides_archived_rows_and_hidden_buttons():
     assert "tr[data-archived-placeholder] { display: none; }" in css
     assert ".table--hide-archived tr[data-archived-placeholder] { display: table-row; }" in css
     assert ".btn[hidden] { display: none; }" in css
+
+
+def test_css_dims_only_unsorted_icons():
+    """CR 2: a secondary key (no aria-sort) is active, so its ▲/▼ stays full
+    strength; only an unsorted column's ⇅ (empty state span) is dimmed."""
+    css = Path("src/static/admin/admin.css").read_text()
+    assert ":not([aria-sort]) .th-sort__icon" not in css
+    assert ".th-sort__state:empty + .th-sort__icon { opacity: 0.6; }" in css
