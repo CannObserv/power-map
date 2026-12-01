@@ -107,7 +107,7 @@ Each sortable `<th>` wraps its label in a `<button type="button">`, following th
 
 ## Docs
 
-- `docs/UI.md` gets a new § **Sortable table headings**: the markup contract (`data-sortable`, `data-sort-key`, `data-sort-*`), the gestures, the ARIA, the pinned rows, the hide-archived class and the placeholder. That doc sits at about 6k tokens of its 10k budget.
+- `docs/UI.md` gets a new § **Sortable table headings**: the markup contract (`data-sortable`, `data-sort-key`, `data-sort-*`), the gestures, the ARIA, the pinned rows, the hide-archived class and the placeholder. *(Correction: this note first said UI.md was at about 6k tokens. It was at about 9.5k, so the section is kept to a pointer-style contract, and UI.md now sits at its 10k budget. Its next addition should split the file.)*
 - `docs/ACCESSIBILITY.md` gets a one-line pointer for the `aria-sort` rule.
 
 ## Out of scope
