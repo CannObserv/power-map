@@ -498,6 +498,7 @@ _LOOKUP_SQL = """
           AND c.field_name IS NOT DISTINCT FROM i.field_name
           AND c.url = i.url
           AND c.archived_at IS NULL
+        LIMIT 1  -- uq_citation_identity allows one; never let a row multiply
     ) a ON true
     LEFT JOIN LATERAL (
         SELECT c.id FROM citations c
