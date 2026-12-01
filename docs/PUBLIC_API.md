@@ -288,7 +288,7 @@ Identity uses `NULLS NOT DISTINCT`: at most one URL-less citation per `(entity, 
 
 ### Lookup — `POST /api/v1/citations/lookup` (#900)
 
-Read bucket. `{"items": [{entity_type, entity_id, url, field_name?}]}`, 1–500; `{"results": [...]}` in request order, identity echoed, duplicates answered each time. An omitted `field_name` is the whole-entity citation. `outcome`: `cited` (active row), `retracted` (archived only: a re-send attaches to `citation_id`, #477), `absent` (`citation_id` null). Skip a re-send unless `absent`. No entity check: an unknown id, or one merged away (#607: citations moved), is `absent`. A non-citable `entity_type`/`field_name` is a 422 for the call.
+Read bucket. `{"items": [{entity_type, entity_id, url, field_name?}]}`, 1–500; `{"results": [...]}` in request order (duplicates too), identity echoed. An omitted `field_name` is the whole-entity citation. Identity only, not payload. `outcome`: `cited` (active row: a same-payload re-send is a no-op), `retracted` (archived only: any re-send attaches to `citation_id`, #477), `absent` (`citation_id` null). No entity check: an unknown id, or one merged away (#607), is `absent`. A non-citable `entity_type`/`field_name` is a 422 for the call.
 
 ---
 

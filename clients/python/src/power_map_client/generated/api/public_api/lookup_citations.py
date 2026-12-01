@@ -85,10 +85,12 @@ def sync_detailed(
 
      Say, per item, whether that citation identity is held (#900).
 
-    A producer checks a batch here before re-sending: ``cited`` and ``retracted``
-    both mean a natural-key re-send would change nothing (it refines the active
-    row, or anti-resurrection attaches to the archived one), so skip it.
-    ``absent`` means a re-send creates. Read-only, so it spends a **read** token.
+    A producer checks a batch here before re-sending. It answers identity, not
+    payload: ``cited`` means a re-send refines the active row, a no-op
+    (``auto-attached``) only if ``title`` / ``excerpt`` / ``accessed_at`` are
+    unchanged; ``retracted`` means a re-send changes nothing whatever its payload
+    (anti-resurrection attaches to the archived row); ``absent`` means a re-send
+    creates. Read-only, so it spends a **read** token.
     Identity is exact: an omitted ``field_name`` is the whole-entity citation. No
     existence check on the entity: an unknown id answers ``absent``, as the GET
     answers an empty list. Results in request order, duplicates answered each time.
@@ -127,10 +129,12 @@ def sync(
 
      Say, per item, whether that citation identity is held (#900).
 
-    A producer checks a batch here before re-sending: ``cited`` and ``retracted``
-    both mean a natural-key re-send would change nothing (it refines the active
-    row, or anti-resurrection attaches to the archived one), so skip it.
-    ``absent`` means a re-send creates. Read-only, so it spends a **read** token.
+    A producer checks a batch here before re-sending. It answers identity, not
+    payload: ``cited`` means a re-send refines the active row, a no-op
+    (``auto-attached``) only if ``title`` / ``excerpt`` / ``accessed_at`` are
+    unchanged; ``retracted`` means a re-send changes nothing whatever its payload
+    (anti-resurrection attaches to the archived row); ``absent`` means a re-send
+    creates. Read-only, so it spends a **read** token.
     Identity is exact: an omitted ``field_name`` is the whole-entity citation. No
     existence check on the entity: an unknown id answers ``absent``, as the GET
     answers an empty list. Results in request order, duplicates answered each time.
@@ -164,10 +168,12 @@ async def asyncio_detailed(
 
      Say, per item, whether that citation identity is held (#900).
 
-    A producer checks a batch here before re-sending: ``cited`` and ``retracted``
-    both mean a natural-key re-send would change nothing (it refines the active
-    row, or anti-resurrection attaches to the archived one), so skip it.
-    ``absent`` means a re-send creates. Read-only, so it spends a **read** token.
+    A producer checks a batch here before re-sending. It answers identity, not
+    payload: ``cited`` means a re-send refines the active row, a no-op
+    (``auto-attached``) only if ``title`` / ``excerpt`` / ``accessed_at`` are
+    unchanged; ``retracted`` means a re-send changes nothing whatever its payload
+    (anti-resurrection attaches to the archived row); ``absent`` means a re-send
+    creates. Read-only, so it spends a **read** token.
     Identity is exact: an omitted ``field_name`` is the whole-entity citation. No
     existence check on the entity: an unknown id answers ``absent``, as the GET
     answers an empty list. Results in request order, duplicates answered each time.
@@ -204,10 +210,12 @@ async def asyncio(
 
      Say, per item, whether that citation identity is held (#900).
 
-    A producer checks a batch here before re-sending: ``cited`` and ``retracted``
-    both mean a natural-key re-send would change nothing (it refines the active
-    row, or anti-resurrection attaches to the archived one), so skip it.
-    ``absent`` means a re-send creates. Read-only, so it spends a **read** token.
+    A producer checks a batch here before re-sending. It answers identity, not
+    payload: ``cited`` means a re-send refines the active row, a no-op
+    (``auto-attached``) only if ``title`` / ``excerpt`` / ``accessed_at`` are
+    unchanged; ``retracted`` means a re-send changes nothing whatever its payload
+    (anti-resurrection attaches to the archived row); ``absent`` means a re-send
+    creates. Read-only, so it spends a **read** token.
     Identity is exact: an omitted ``field_name`` is the whole-entity citation. No
     existence check on the entity: an unknown id answers ``absent``, as the GET
     answers an empty list. Results in request order, duplicates answered each time.
