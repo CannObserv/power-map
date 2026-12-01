@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from ..models.assignment_contact_method import AssignmentContactMethod
     from ..models.assignment_identifier import AssignmentIdentifier
     from ..models.assignment_link import AssignmentLink
+    from ..models.assignment_role_summary import AssignmentRoleSummary
 
 
 T = TypeVar("T", bound="AssignmentDetail")
@@ -29,6 +30,9 @@ class AssignmentDetail:
         id (str):
         person_id (str):
         role_id (str):
+        role (AssignmentRoleSummary): The assignment's role, embedded so a reader needs no per-role GET (#899).
+
+            The live role: a merge repoints ``role_id``, so this is always the survivor.
         is_current (bool):
         membership_type (AssignmentDetailMembershipType): Whether the holder holds the role in their own right
             (`principal`) or serves under a principal (`substitute`, `ex_officio`, `acting`). Read-only: maintained by the
@@ -49,6 +53,7 @@ class AssignmentDetail:
     id: str
     person_id: str
     role_id: str
+    role: AssignmentRoleSummary
     is_current: bool
     membership_type: AssignmentDetailMembershipType
     created_at: datetime.datetime
@@ -70,6 +75,8 @@ class AssignmentDetail:
         person_id = self.person_id
 
         role_id = self.role_id
+
+        role = self.role.to_dict()
 
         is_current = self.is_current
 
@@ -146,6 +153,7 @@ class AssignmentDetail:
                 "id": id,
                 "person_id": person_id,
                 "role_id": role_id,
+                "role": role,
                 "is_current": is_current,
                 "membership_type": membership_type,
                 "created_at": created_at,
@@ -178,6 +186,7 @@ class AssignmentDetail:
         from ..models.assignment_contact_method import AssignmentContactMethod  # noqa: PLC0415
         from ..models.assignment_identifier import AssignmentIdentifier  # noqa: PLC0415
         from ..models.assignment_link import AssignmentLink  # noqa: PLC0415
+        from ..models.assignment_role_summary import AssignmentRoleSummary  # noqa: PLC0415
 
         d = dict(src_dict)
         id = d.pop("id")
@@ -185,6 +194,8 @@ class AssignmentDetail:
         person_id = d.pop("person_id")
 
         role_id = d.pop("role_id")
+
+        role = AssignmentRoleSummary.from_dict(d.pop("role"))
 
         is_current = d.pop("is_current")
 
@@ -296,6 +307,7 @@ class AssignmentDetail:
             id=id,
             person_id=person_id,
             role_id=role_id,
+            role=role,
             is_current=is_current,
             membership_type=membership_type,
             created_at=created_at,

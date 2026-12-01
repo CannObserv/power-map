@@ -424,3 +424,74 @@ async def test_detail_names_a_substitute(client, api_key, assignment_fixtures):
     r = await client.get(f"{_LIST}/{assignment_fixtures['a2']}", headers={"X-API-Key": api_key})
     assert r.status_code == 200
     assert r.json()["membership_type"] == "substitute"
+
+
+# ---------------------------------------------------------------------------
+# Role summary on every row (#899)
+# ---------------------------------------------------------------------------
+
+_ADMIN = {"X-ExeDev-UserID": "usr_test", "X-ExeDev-Email": "admin@test.com"}
+
+
+async def test_list_item_carries_role_summary(client, api_key, assignment_fixtures):
+    """#899: one request per person tells cli each row's org and title — no N role reads."""
+    r = await client.get(
+        _LIST,
+        params={"person_id": assignment_fixtures["person1"]},
+        headers={"X-API-Key": api_key},
+    )
+    item = next(i for i in r.json()["data"] if i["id"] == assignment_fixtures["a1"])
+    assert item["role"] == {
+        "id": assignment_fixtures["role1"],
+        "title": "Director",
+        "organization_id": assignment_fixtures["org1"],
+        "archived_at": None,
+    }
+
+
+async def test_list_role_summary_names_an_archived_role(client, api_key, db, assignment_fixtures):
+    """The role's own archive state, not the assignment's: an active row can sit on one."""
+    role2 = assignment_fixtures["role2"]
+    await db.execute("UPDATE roles SET archived_at = NOW() WHERE id = $1", role2)
+    r = await client.get(
+        _LIST,
+        params={"person_id": assignment_fixtures["person1"]},
+        headers={"X-API-Key": api_key},
+    )
+    item = next(i for i in r.json()["data"] if i["id"] == assignment_fixtures["a2"])
+    assert item["archived_at"] is None
+    assert item["role"]["archived_at"].endswith("Z")  # fmt_ts, never hand-built (#440)
+
+
+async def test_detail_carries_role_summary(client, api_key, assignment_fixtures):
+    """AssignmentDetail inherits the list item: one shape on both reads (#899)."""
+    r = await client.get(f"{_LIST}/{assignment_fixtures['a2']}", headers={"X-API-Key": api_key})
+    assert r.json()["role"] == {
+        "id": assignment_fixtures["role2"],
+        "title": "Deputy",
+        "organization_id": assignment_fixtures["org1"],
+        "archived_at": None,
+    }
+
+
+async def test_role_summary_follows_a_role_merge(client, api_key, db, assignment_fixtures):
+    """A role merge repoints role_id, so the summary is the live survivor's, never the loser's."""
+    org, survivor, loser = (assignment_fixtures[k] for k in ("org1", "role1", "role2"))
+    merged = await client.post(
+        f"/admin/orgs/{org}/roles/{survivor}/merge/{loser}/",
+        headers=_ADMIN,
+        follow_redirects=False,
+    )
+    assert merged.status_code == 303
+    a2 = assignment_fixtures["a2"]
+    listed = await client.get(
+        _LIST,
+        params={"person_id": assignment_fixtures["person1"]},
+        headers={"X-API-Key": api_key},
+    )
+    item = next(i for i in listed.json()["data"] if i["id"] == a2)
+    detail = await client.get(f"{_LIST}/{a2}", headers={"X-API-Key": api_key})
+    for row in (item, detail.json()):
+        assert row["role_id"] == survivor
+        assert row["role"]["id"] == survivor
+        assert row["role"]["title"] == "Director"

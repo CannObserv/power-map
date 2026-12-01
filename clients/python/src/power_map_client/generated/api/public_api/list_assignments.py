@@ -129,6 +129,8 @@ def sync_detailed(
 
      Return a paginated list of role assignments, optionally filtered.
 
+    Each row embeds its role's ``{id, title, organization_id, archived_at}`` (#899).
+
     ``identifier_type`` + ``identifier_value`` (both or neither) narrow the list
     to assignments holding that identifier (#809) — every holder, as on listRoles.
 
@@ -181,6 +183,8 @@ def sync(
 
      Return a paginated list of role assignments, optionally filtered.
 
+    Each row embeds its role's ``{id, title, organization_id, archived_at}`` (#899).
+
     ``identifier_type`` + ``identifier_value`` (both or neither) narrow the list
     to assignments holding that identifier (#809) — every holder, as on listRoles.
 
@@ -227,6 +231,8 @@ async def asyncio_detailed(
     """List Assignments
 
      Return a paginated list of role assignments, optionally filtered.
+
+    Each row embeds its role's ``{id, title, organization_id, archived_at}`` (#899).
 
     ``identifier_type`` + ``identifier_value`` (both or neither) narrow the list
     to assignments holding that identifier (#809) — every holder, as on listRoles.
@@ -277,6 +283,8 @@ async def asyncio(
     """List Assignments
 
      Return a paginated list of role assignments, optionally filtered.
+
+    Each row embeds its role's ``{id, title, organization_id, archived_at}`` (#899).
 
     ``identifier_type`` + ``identifier_value`` (both or neither) narrow the list
     to assignments holding that identifier (#809) — every holder, as on listRoles.

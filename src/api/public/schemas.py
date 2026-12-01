@@ -1827,12 +1827,33 @@ class RoleDetail(RoleListItem):
 # ---------------------------------------------------------------------------
 
 
+class AssignmentRoleSummary(BaseModel):
+    """The assignment's role, embedded so a reader needs no per-role GET (#899).
+
+    The live role: a merge repoints ``role_id``, so this is always the survivor.
+    """
+
+    id: str
+    title: str
+    organization_id: str
+    archived_at: datetime | None = Field(
+        default=None,
+        description="The role's own archive state, independent of the assignment's.",
+    )
+
+    @field_serializer("archived_at")
+    def _serialize_optional_ts(self, v: datetime | None) -> TimestampStr | None:
+        return fmt_ts(v)
+
+
 class AssignmentListItem(BaseModel):
     """Single item in an assignment list response."""
 
     id: str
     person_id: str
     role_id: str
+    # Required, like membership_type: no silent default masks a handler omission.
+    role: AssignmentRoleSummary
     is_current: bool
     start_date: date | None = None
     end_date: date | None = None

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "power-map",
-    "version": "0.90.0"
+    "version": "0.91.0"
   },
   "paths": {
     "/health": {
@@ -44,7 +44,7 @@
           "public-api"
         ],
         "summary": "List Assignments",
-        "description": "Return a paginated list of role assignments, optionally filtered.\n\n``identifier_type`` + ``identifier_value`` (both or neither) narrow the list\nto assignments holding that identifier (#809) — every holder, as on listRoles.",
+        "description": "Return a paginated list of role assignments, optionally filtered.\n\nEach row embeds its role's ``{id, title, organization_id, archived_at}`` (#899).\n\n``identifier_type`` + ``identifier_value`` (both or neither) narrow the list\nto assignments holding that identifier (#809) — every holder, as on listRoles.",
         "operationId": "listAssignments",
         "security": [
           {
@@ -211,7 +211,7 @@
           "public-api"
         ],
         "summary": "Get Assignment",
-        "description": "Return a full assignment record with links, contact methods, addresses, and identifiers.\n\n``ownership`` (#882) is relative to the calling key, so the ETag carries it.",
+        "description": "Return a full assignment record with links, contact methods, addresses, and identifiers.\n\n``ownership`` (#882) is relative to the calling key, so the ETag carries it.\nSo does the role's ``updated_at`` (#899): no trigger on ``roles`` writes the\nassignment, and a renamed or archived role must not revalidate to a stale\n``role`` summary.",
         "operationId": "getAssignment",
         "security": [
           {
@@ -4989,6 +4989,9 @@
             "type": "string",
             "title": "Role Id"
           },
+          "role": {
+            "$ref": "#/components/schemas/AssignmentRoleSummary"
+          },
           "is_current": {
             "type": "boolean",
             "title": "Is Current"
@@ -5098,6 +5101,7 @@
           "id",
           "person_id",
           "role_id",
+          "role",
           "is_current",
           "membership_type",
           "created_at",
@@ -5189,6 +5193,9 @@
             "type": "string",
             "title": "Role Id"
           },
+          "role": {
+            "$ref": "#/components/schemas/AssignmentRoleSummary"
+          },
           "is_current": {
             "type": "boolean",
             "title": "Is Current"
@@ -5267,6 +5274,7 @@
           "id",
           "person_id",
           "role_id",
+          "role",
           "is_current",
           "membership_type",
           "created_at",
@@ -5436,6 +5444,43 @@
         "type": "object",
         "title": "AssignmentObservationRequest",
         "description": "Payload for POST /api/v1/assignments/observations.\n\nTwo resolution modes (mutually exclusive):\n  - Standard:  person_id + role_id (match or create by person+role+start_date)\n  - PM-native: identifier_type=\"pm_assignment_id\" + identifier_value=<assignment ULID>\n               (attach to known assignment; never creates; person_id/role_id not required)\n\n``op`` is ``observe`` (default) or ``retract`` (#391). ``retract`` archives the\nid-addressed assignment — always PM-native, refine payload ignored."
+      },
+      "AssignmentRoleSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At",
+            "description": "The role's own archive state, independent of the assignment's."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "organization_id"
+        ],
+        "title": "AssignmentRoleSummary",
+        "description": "The assignment's role, embedded so a reader needs no per-role GET (#899).\n\nThe live role: a merge repoints ``role_id``, so this is always the survivor."
       },
       "CitationListResponse": {
         "properties": {

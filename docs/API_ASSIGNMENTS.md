@@ -37,6 +37,8 @@ Query parameters:
 
 Response item fields: `id`, `person_id`, `role_id`, `is_current`, `start_date`, `end_date`, `notes`, `membership_type`, `archived_at`, `created_at`, `updated_at`.
 
+Plus `role` (#899): `{id, title, organization_id, archived_at}`, always on, so one read per person answers which organization each tenure is at. It is the live role: a merge repoints `role_id`, so it names the survivor. Its `archived_at` is the role's own, not the assignment's.
+
 `membership_type` (#671) is `principal` (holds the role in their own right), `substitute`, `ex_officio` or `acting`. It is read-only: the producing dataset maintains it, observations do not accept it, and rows they create are `principal`. Only principals count toward a seat's capacity (`docs/AUDITS.md` §"Seat-occupancy ratchet").
 
 ### Detail — `GET /api/v1/assignments/{id}`
@@ -53,6 +55,8 @@ Returns all list item fields plus:
 
 Supports ETag / `If-None-Match` conditional requests; 304 on cache hit. The ETag carries `ownership`, so two keys reading one assignment get different validators.
 
+The ETag also carries the role's `updated_at` (#899): no trigger writes a role change onto the assignment, so without it a renamed or archived role would 304 a stale `role`. `Last-Modified` is the later of the two clocks.
+
 ### Observation write — `POST /assignments/observations`
 
 Two mutually exclusive resolution modes:
@@ -60,11 +64,7 @@ Two mutually exclusive resolution modes:
 - **Standard** — match or create by `(person_id, role_id, start_date)`. `NULL` start_date is a distinct known value (NULLS NOT DISTINCT), meaning "unknown start" is itself a unique slot. On auto-attach, one enrichment applies (#311): a dated `end_date` **closes an open tenure in place** (stored end `NULL` → supplied value, `is_current` → `false` — a dated end implies ended), gated on provenance (below). Any other delta — a differing non-`NULL` `end_date`, an `is_current` flip — is never applied; the field names come back in the response's `unapplied` array so the producer can stop retrying and escalate to a PM-native update.
 - **PM-native** — address a known assignment by its PM ULID. Supply `identifier_type="pm_assignment_id"` + `identifier_value=<assignment ULID>`. Never creates; in `observe` mode returns `rejected` if the ULID is unknown or archived (in `op="retract"` mode an archived ULID is a deliberate no-op — see Retraction below). Supplied fields **update the tenure in place** (#311, supersedes the #289 `NULL`→dated-only backfill): a `start_date` *moves* the bound (it cannot be cleared); an **explicit** `end_date: null` *clears* the bound (reopen) while an *omitted* `end_date` leaves it alone (JSON null ≠ omitted); `is_current` sets/clears currency. A resulting dated end with `is_current` omitted implies `is_current=false`. Rejections (whole observation rolls back untouched): `provenance_conflict` (provenance, below), `is_current_end_date_conflict` (`is_current=true` while a stored end would remain — send `end_date: null` to reopen), `start_after_end_date` (merged bounds invert), `start_date_conflict` (new start collides with a sibling tenure sharing `(person, role, start_date)`).
 
-**Retraction — `op="retract"` (#391).** Closing is not retracting: `end_date` + `is_current=false` asserts the tenure *ended*, but a produced **artifact** — a tenure that never happened — needs the assertion that it *never existed*, and simply ceasing to produce the row orphans the anchored PM assignment. `op="retract"` **archives** the assignment (`archived_at`, never hard-delete) → disposition `retracted`; the `updated_at` bump changes its detail ETag, so a re-read sees `archived_at`, and the #301 cascade archives dependent `staff_of` edges with the seat.
-
-Always id-addressed — requires `identifier_type="pm_assignment_id"` (a natural-key retract → `rejected` / `invalid`). A supplied `person_id` / `role_id` must match the stored row (else `identity_immutable` — this guards a copy-paste ULID); provenance is the same-or-`NULL` gate (`provenance_conflict`); the refine payload, all ancillary (`links` / `contact_methods` / `addresses`) and `citations` are ignored. Re-retracting an already-archived assignment is a **no-op** (`auto-attached` + `attached_archived: true`, no clock bump) so a producer can safely re-emit it every cycle.
-
-A retract is **authoritative**: a later standard-mode re-observation of `(person_id, role_id, start_date)` attaches to the archived row (`auto-attached`, that row's id, `attached_archived: true`) rather than minting a fresh active one — re-observing never resurrects, and the same holds for the `role_assignments: [...]` array embedded in a people observation. Un-retract is a deliberate admin unarchive; there is no `archived: false` producer verb.
+**Retraction — `op="retract"` (#391)** archives the id-addressed tenure → `retracted`. Guards, anti-resurrection and cascades: §"Retraction" below.
 
 ```json
 POST /api/v1/assignments/observations
