@@ -13,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from src.core.citations import CITABLE_ENTITY_TYPES, CITABLE_FIELDS
 from src.core.record_ownership import Ownership
 from src.core.refusals import ObservationReasonCode
 
@@ -954,6 +955,74 @@ class CitationListResponse(BaseModel):
 
     data: list[CitationRead] = Field(default_factory=list)
     meta: SearchMeta
+
+
+class CitationLookupItem(BaseModel):
+    """One citation identity to look up (#900): ``(entity_type, entity_id, field_name, url)``.
+
+    An omitted ``field_name`` means the whole-entity citation (NULL), not "any
+    field": the item names exactly the row a re-send would hit.
+    """
+
+    entity_type: str = Field(
+        description="One of: " + ", ".join(f"`{t}`" for t in sorted(CITABLE_ENTITY_TYPES)) + "."
+    )
+    entity_id: str
+    url: str = Field(min_length=1, description="Matched exactly, as stored.")
+    field_name: str | None = Field(
+        default=None,
+        description=(
+            "Omit for the whole-entity citation. Otherwise a field citable on "
+            "`entity_type`; any other value fails the whole call with 422."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _citable(self) -> "CitationLookupItem":
+        if self.entity_type not in CITABLE_ENTITY_TYPES:
+            raise ValueError(f"entity_type must be one of {sorted(CITABLE_ENTITY_TYPES)}")
+        allowed = CITABLE_FIELDS[self.entity_type]
+        if self.field_name is not None and self.field_name not in allowed:
+            raise ValueError(
+                f"field_name {self.field_name!r} is not citable on {self.entity_type}: "
+                f"one of {sorted(allowed)}, or omit it"
+            )
+        return self
+
+
+class CitationLookupRequest(BaseModel):
+    """Request body for POST /api/v1/citations/lookup (#900).
+
+    Duplicates are answered each time, so results line up with ``items`` by
+    position (unlike ``verify`` / ``orgs/batch-get``, which dedupe).
+    """
+
+    items: list[CitationLookupItem] = Field(
+        min_length=1, max_length=500, description="Identities to look up, 1–500."
+    )
+
+
+class CitationLookupResult(BaseModel):
+    """Whether one identity is cited (#900); the item's identity is echoed back.
+
+    ``cited``: an active row holds it. ``retracted``: only archived rows do, and a
+    re-send would quietly attach to the newest (``auto-attached`` with
+    ``attached_archived``, #477). ``absent``: no row, or an entity id Power Map
+    does not hold. ``citation_id`` is the matched row, null iff ``absent``.
+    """
+
+    entity_type: str
+    entity_id: str
+    url: str
+    field_name: str | None
+    outcome: Literal["cited", "retracted", "absent"]
+    citation_id: str | None
+
+
+class CitationLookupResponse(BaseModel):
+    """Response for POST /api/v1/citations/lookup: one result per item, in request order."""
+
+    results: list[CitationLookupResult]
 
 
 class ObservationEventItem(BaseModel):

@@ -13,6 +13,11 @@ from .assignment_list_response import AssignmentListResponse
 from .assignment_observation_request import AssignmentObservationRequest
 from .assignment_observation_request_op import AssignmentObservationRequestOp
 from .citation_list_response import CitationListResponse
+from .citation_lookup_item import CitationLookupItem
+from .citation_lookup_request import CitationLookupRequest
+from .citation_lookup_response import CitationLookupResponse
+from .citation_lookup_result import CitationLookupResult
+from .citation_lookup_result_outcome import CitationLookupResultOutcome
 from .citation_observation_item import CitationObservationItem
 from .citation_observation_item_op import CitationObservationItemOp
 from .citation_observation_result import CitationObservationResult
@@ -174,6 +179,11 @@ __all__ = (
     "AssignmentObservationRequest",
     "AssignmentObservationRequestOp",
     "CitationListResponse",
+    "CitationLookupItem",
+    "CitationLookupRequest",
+    "CitationLookupResponse",
+    "CitationLookupResult",
+    "CitationLookupResultOutcome",
     "CitationObservationItem",
     "CitationObservationItemOp",
     "CitationObservationResult",
