@@ -6,7 +6,7 @@ Status: **approved 2026-12-01** (decisions a, b and c as written). #896 ("+ Add 
 
 On the person detail page's **Role Assignments** table (`#person-assignments-table`):
 
-- **#895:** curators can sort by any heading, through none, then ascending, then descending, with an icon showing each sort's state and direction. Curators can also sort by more than one column. The default order is start ascending, then end ascending, then organization ascending.
+- **#895:** curators can sort by any heading, through none, then ascending, then descending, with an icon showing each sort's state and direction. Curators can also sort by more than one column. The issue asked for a default of start, then end, then organization, all ascending. The operator later changed it to **start, then status, then end**, all ascending (§ 3).
 - **#897:** a control shows or hides archived rows and never hides them silently.
 
 Both changes act on one table, and both must survive the tbody swaps the table already does.
@@ -28,8 +28,8 @@ Both changes act on one table, and both must survive the tbody swaps the table a
 - `fetch_person_assignments` changes its `ORDER BY` to match the default, ending on a unique column (#297's spirit):
   ```sql
   ORDER BY ra.start_date ASC NULLS LAST,
+           CASE WHEN ra.archived_at IS NOT NULL THEN 2 WHEN ra.is_current THEN 0 ELSE 1 END,
            CASE WHEN ra.is_current THEN 'infinity'::date ELSE ra.end_date END ASC NULLS LAST,
-           dn.display_name ASC NULLS LAST,
            ra.id
   ```
 - The client also applies the active sort when the page loads. That re-sort is idempotent, so any difference between Postgres collation and `Intl.Collator` corrects itself immediately and never shows up later as a jump after a mutation.
@@ -44,7 +44,7 @@ Each sortable `<th>` wraps its label in a `<button type="button">`, following th
 | **Shift + click** (or Shift+Enter / Shift+Space) | Moves this column to its next direction **without touching the other keys**. A column not yet in the sort is added at the lowest priority. A column that reaches none drops out, and the remaining keys are renumbered. |
 
 - **Why a modifier key, not "clicks add in order":** with a three-key default, an additive model makes the common request, "sort by Role only", take several clicks to clear the other keys. Plain click → single sort is what curators already expect from spreadsheets and data grids; Shift-click is the usual way to add a column in data grids (AG Grid, MUI, Tabulator).
-- **Discoverability:** a visible status line above the table states the current sort and the gesture. For example: *"Sorted by Start ↑, then End ↑, then Organization ↑. Shift-click a heading to add it to the sort."* The line is `role="status"`, so screen readers hear each change; it is the only live region.
+- **Discoverability:** a visible status line above the table states the current sort and the gesture. For example: *"Sorted by Start (ascending), then Status (ascending), then End (ascending). Shift-click a heading to add it to the sort."* The line is `role="status"`, so screen readers hear each change; it is the only live region.
 - **Icons** (`aria-hidden`): an unsorted column shows a muted ⇅. A sorted column shows ▲ or ▼, plus its priority number when more than one key is active. Direction never relies on colour alone.
 - **ARIA:** `aria-sort` goes **only** on the primary key's `<th>`. ARIA says to set it on one header at a time, and to omit it rather than write `none`. Every other key's state is spoken through its button's accessible name: the visible label plus visually hidden text, e.g. `End, sorted ascending, priority 2`. Because the name starts with the visible label, it satisfies 2.5.3, Label in Name.
 
@@ -58,11 +58,14 @@ Each sortable `<th>` wraps its label in a `<button type="button">`, following th
 | End | ISO date; a **current** row's end means "present", which falls after every date | See § 3 |
 | Status | Lifecycle rank, ascending: **Current → Former → Archived** (alphabetical order would put Archived first, which means nothing) | — |
 
-- **Ties:** after the curator's own keys, the sort always falls back to the default chain (start, end, organization) and then to the row id. Equal keys therefore always land in the same order.
+- **Ties:** after the curator's own keys, the sort always falls back to the default chain (start, status, end) and then to the row id. Equal keys therefore always land in the same order.
 
 ### 3. The default order, and where NULLs go
 
-- The default is **Start ↑ ①, End ↑ ②, Organization ↑ ③**, shown as active on first paint, with `aria-sort="ascending"` on Start.
+- The default is **Start ↑ ①, Status ↑ ②, End ↑ ③**, shown as active on first paint, with `aria-sort="ascending"` on Start.
+  - Status ascending is Current, then Former, then Archived. Rows that start on the same day therefore list current assignments first.
+  - Organization is no longer in the default chain. Rows equal on all three keys fall back to the row id.
+  - *(Changed by the operator on 2026-12-01, after #933 shipped Start ①, End ②, Organization ③.)*
 - **An unknown value goes last in both directions.** An unknown start isn't "earliest", and in descending order it isn't "latest" either. Putting it last keeps dated rows together in both directions, and it matches how spreadsheets treat blanks.
 - **"Present" is a value, not a gap.** A current row's End sorts after every real date when ascending and first when descending. A *former* row with no end date is unknown, so it goes last in both directions.
 - So End ascending runs: dated rows, then current rows, then unknown. End descending runs: current rows, then dated rows, then unknown.

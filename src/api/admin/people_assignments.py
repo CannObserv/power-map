@@ -55,7 +55,8 @@ async def _get_person_or_404(person_id: str, db):
 async def fetch_person_assignments(person_id: str, db) -> list:
     """Fetch all assignments for a person in the table's default sort (#895).
 
-    Start ascending, then end ascending, then organization, then id. Unknown
+    Start ascending, then status (Current, Former, Archived — the rank
+    _assignment_sort_attrs.html emits), then end ascending, then id. Unknown
     values go last; a current row's end is "present", after every date. The
     page's sortable-table.js applies the same order client-side (docs/UI.md
     § Sortable Table Headings), so a swap never visibly reorders.
@@ -74,9 +75,11 @@ async def fetch_person_assignments(person_id: str, db) -> list:
            {citation_count_lateral("role_assignment", "ra.id")}
            WHERE ra.person_id = $1
            ORDER BY ra.start_date ASC NULLS LAST,
+                    CASE WHEN ra.archived_at IS NOT NULL THEN 2
+                         WHEN ra.is_current THEN 0
+                         ELSE 1 END,
                     CASE WHEN ra.is_current THEN 'infinity'::date ELSE ra.end_date END
                         ASC NULLS LAST,
-                    dn.display_name ASC NULLS LAST,
                     ra.id""",
         person_id,
     )

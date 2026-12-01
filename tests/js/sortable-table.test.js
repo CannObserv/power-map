@@ -27,10 +27,10 @@ const TH = (key, type, label, extra, state, icon, prio) =>
   `<span class="th-sort__icon" aria-hidden="true">${icon}</span>` +
   `<span class="th-sort__priority" aria-hidden="true">${prio}</span></button></th>`;
 
-// Server render of the default state: Start ▲1, End ▲2, Organization ▲3.
+// Server render of the default state: Start ▲1, Status ▲2, End ▲3.
 const DEFAULT_THEAD =
   '<tr>' +
-  TH('org', 'text', 'Organization', '', ', sorted ascending, priority 3', '▲', '3') +
+  TH('org', 'text', 'Organization', '', '', '⇅', '') +
   TH('role', 'text', 'Role', '', '', '⇅', '') +
   TH(
     'start',
@@ -41,12 +41,12 @@ const DEFAULT_THEAD =
     '▲',
     '1',
   ) +
-  TH('end', 'date', 'End', '', ', sorted ascending, priority 2', '▲', '2') +
-  TH('status', 'rank', 'Status', '', '', '⇅', '') +
+  TH('end', 'date', 'End', '', ', sorted ascending, priority 3', '▲', '3') +
+  TH('status', 'rank', 'Status', '', ', sorted ascending, priority 2', '▲', '2') +
   '<th scope="col"><span class="sr-only">Actions</span></th>' +
   '</tr>';
 const DEFAULT_STATUS =
-  'Sorted by Start (ascending), then End (ascending), then Organization (ascending).' +
+  'Sorted by Start (ascending), then Status (ascending), then End (ascending).' +
   ' Shift-click a heading to add it to the sort.';
 
 function row(id, { org = '', role = '', start = '', end = '', status = '1', archived } = {}) {
@@ -60,7 +60,7 @@ function row(id, { org = '', role = '', start = '', end = '', status = '1', arch
 function mountTable(rowsHtml) {
   document.body.innerHTML =
     `<p id="st" class="sort-status" role="status">${DEFAULT_STATUS}</p>` +
-    '<table id="t" data-sortable data-sort-default="start:asc,end:asc,org:asc" data-sort-status="st">' +
+    '<table id="t" data-sortable data-sort-default="start:asc,status:asc,end:asc" data-sort-status="st">' +
     `<thead>${DEFAULT_THEAD}</thead><tbody>${rowsHtml}</tbody></table>`;
   eval(scriptCode);
 }
@@ -106,8 +106,8 @@ describe('state machine', () => {
   const S = () => window.PowerMapSortableTable;
   const DEF = [
     ['start', 'asc'],
+    ['status', 'asc'],
     ['end', 'asc'],
-    ['org', 'asc'],
   ];
 
   beforeEach(() => {
@@ -121,7 +121,7 @@ describe('state machine', () => {
       ['end', 'desc'],
     ]);
     expect(S().parseState('')).toEqual([]);
-    expect(S().serializeState(DEF)).toBe('start:asc,end:asc,org:asc');
+    expect(S().serializeState(DEF)).toBe('start:asc,status:asc,end:asc');
   });
 
   it('click on the primary key advances it and drops the others', () => {
@@ -144,20 +144,20 @@ describe('state machine', () => {
   it('shift-click advances a key in place', () => {
     expect(S().nextState(DEF, 'end', true, DEF)).toEqual([
       ['start', 'asc'],
+      ['status', 'asc'],
       ['end', 'desc'],
-      ['org', 'asc'],
     ]);
   });
 
   it('shift-click past descending drops the key', () => {
     const s = [
       ['start', 'asc'],
+      ['status', 'asc'],
       ['end', 'desc'],
-      ['org', 'asc'],
     ];
     expect(S().nextState(s, 'end', true, DEF)).toEqual([
       ['start', 'asc'],
-      ['org', 'asc'],
+      ['status', 'asc'],
     ]);
   });
 
@@ -171,16 +171,19 @@ describe('state machine', () => {
 // ---------------------------------------------------------------------------
 
 describe('ordering', () => {
-  it('applies the default on load: start, then end, then org, then id', () => {
+  it('applies the default on load: start, then status, then end, then id', () => {
     mountTable(
-      row('d', { start: '2021-01-01', end: '2022-01-01', org: 'B' }) +
-        row('c', { start: '2021-01-01', end: '2022-01-01', org: 'A' }) +
-        row('b', { start: '2021-01-01', end: '2021-06-01', org: 'Z' }) +
-        row('a', { start: '2019-01-01', end: '2030-01-01', org: 'Z' }) +
-        row('e', { start: '2021-01-01', end: '2022-01-01', org: 'A' }),
+      row('d', { start: '2021-01-01', end: '2022-01-01', org: 'A' }) +
+        row('arch', { start: '2021-01-01', end: '2021-02-01', status: '2', archived: true }) +
+        row('c', { start: '2021-01-01', end: '2022-01-01', org: 'Z' }) +
+        row('b', { start: '2021-01-01', end: '2021-06-01' }) +
+        row('cur', { start: '2021-01-01', end: 'present', status: '0' }) +
+        row('a', { start: '2019-01-01', end: '2030-01-01' }),
     );
-    expect(ids()).toEqual(['a', 'b', 'c', 'e', 'd']);
-    expect(state()).toBe('start:asc,end:asc,org:asc');
+    // Same start: Current first, then Former by end (ties by id, not org: c
+    // before d although d's org sorts first), then Archived despite its early end.
+    expect(ids()).toEqual(['a', 'cur', 'b', 'c', 'd', 'arch']);
+    expect(state()).toBe('start:asc,status:asc,end:asc');
   });
 
   it('puts a missing start last in both directions', () => {
@@ -396,7 +399,7 @@ describe('swaps', () => {
     eval(scriptCode);
     document.body.innerHTML =
       `<p id="st" role="status">${DEFAULT_STATUS}</p>` +
-      '<table id="t" data-sortable data-sort-default="start:asc,end:asc,org:asc" data-sort-status="st">' +
+      '<table id="t" data-sortable data-sort-default="start:asc,status:asc,end:asc" data-sort-status="st">' +
       `<thead>${DEFAULT_THEAD}</thead><tbody>` +
       row('y', { start: '2021-01-01' }) +
       row('x', { start: '2020-01-01' }) +
