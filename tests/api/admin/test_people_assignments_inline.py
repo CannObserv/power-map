@@ -916,42 +916,45 @@ async def _role_in_org(db, org_name: str) -> str:
     return rid
 
 
-async def _assign(db, person_id, role_id, start, end, current=False) -> str:
+async def _assign(db, person_id, role_id, start, end, current=False, archived=False) -> str:
     ra_id = generate_id()
     await db.execute(
-        """INSERT INTO role_assignments (id, person_id, role_id, is_current, start_date, end_date)
-           VALUES ($1, $2, $3, $4, $5, $6)""",
+        """INSERT INTO role_assignments
+               (id, person_id, role_id, is_current, start_date, end_date, archived_at)
+           VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7::bool THEN NOW() END)""",
         ra_id,
         person_id,
         role_id,
         current,
         datetime.date.fromisoformat(start) if start else None,
         datetime.date.fromisoformat(end) if end else None,
+        archived,
     )
     return ra_id
 
 
 async def test_fetch_orders_by_default_sort(db, person_id):
-    """Start ↑ (NULL last), end ↑ (current = present, after dates; NULL last),
-    org ↑, then id — the default sort the page shows as active (#895)."""
+    """Start ↑ (NULL last), status ↑ (Current, Former, Archived), end ↑
+    (NULL last), then id — the default sort the page shows as active (#895).
+    Organization is no longer in the default chain: equal rows fall to the id."""
     alpha = [await _role_in_org(db, "Alpha") for _ in range(6)]
     bravo = await _role_in_org(db, "Bravo")
     earliest = await _assign(db, person_id, alpha[0], "2019-01-01", "2030-01-01")
     bravo_row = await _assign(db, person_id, bravo, "2020-01-01", "2021-01-01")
     alpha_row = await _assign(db, person_id, alpha[1], "2020-01-01", "2021-01-01")
-    alpha_twin = await _assign(db, person_id, alpha[2], "2020-01-01", "2021-01-01")
-    unknown_end = await _assign(db, person_id, alpha[3], "2020-01-01", None)
-    current = await _assign(db, person_id, alpha[4], "2020-01-01", None, current=True)
+    unknown_end = await _assign(db, person_id, alpha[2], "2020-01-01", None)
+    current = await _assign(db, person_id, alpha[3], "2020-01-01", None, current=True)
+    archived = await _assign(db, person_id, alpha[4], "2020-01-01", "2020-06-01", archived=True)
     no_start = await _assign(db, person_id, alpha[5], None, "2000-01-01")
 
     rows = await fetch_person_assignments(person_id, db)
 
     assert [r["id"] for r in rows] == [
         earliest,
-        *sorted([alpha_row, alpha_twin]),
-        bravo_row,
-        current,
-        unknown_end,
+        current,  # Current before Former at the same start
+        *sorted([bravo_row, alpha_row]),  # Former, same end: id, not org
+        unknown_end,  # Former, unknown end last
+        archived,  # Archived after Former despite its earlier end
         no_start,
     ]
 
@@ -998,7 +1001,7 @@ async def test_person_detail_renders_sort_and_archived_toggle(
 ):
     r = await client.get(f"/admin/people/{person_id}/", headers=HTMX_HEADERS)
     assert r.status_code == 200
-    assert 'data-sort-default="start:asc,end:asc,org:asc"' in r.text
+    assert 'data-sort-default="start:asc,status:asc,end:asc"' in r.text
     assert 'aria-sort="ascending"' in r.text
     assert ">Show archived (1)</button>" in r.text
     assert "table--hide-archived" in r.text

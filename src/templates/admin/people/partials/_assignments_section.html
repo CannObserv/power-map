@@ -8,7 +8,7 @@
    for both. archived-toggle.js adds archived_hidden to the table's write
    requests; the archive route reads it to say the row is now hidden. #}
 {% from "admin/macros/sortable.html" import sort_th, sort_status_text, sort_state_attr %}
-{% set sort_default = [("start", "asc"), ("end", "asc"), ("org", "asc")] %}
+{% set sort_default = [("start", "asc"), ("status", "asc"), ("end", "asc")] %}
 {% set sort_labels = {"org": "Organization", "role": "Role", "start": "Start", "end": "End", "status": "Status"} %}
 {% set archived_n = role_assignments | selectattr('archived_at') | list | length %}
 <section class="entity-section">
