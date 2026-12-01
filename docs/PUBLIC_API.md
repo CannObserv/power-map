@@ -39,7 +39,7 @@ Each API key has two independent token buckets, enforced in the application (#29
 
 | Bucket | Applies to | Sustained rate | Burst capacity |
 |--------|-----------|----------------|----------------|
-| read | `GET` / `HEAD`, plus the read-semantic POST endpoints: `POST /people/identify`, `POST /people/identify-batch`, `POST /people/verify`, `POST /people/verify-batch`, `POST /people/embeddings/presence`, `POST /orgs/batch-get` (#310, #654: they carry a body, but only read) | 2 req/s | 120 |
+| read | `GET` / `HEAD`, and the POSTs that carry a body but only read (#310, #654, #900): `/people/identify`, `/people/identify-batch`, `/people/verify`, `/people/verify-batch`, `/people/embeddings/presence`, `/orgs/batch-get`, `/citations/lookup` | 2 req/s | 120 |
 | write | everything else | 1 req/s | 60 |
 
 An exhausted bucket returns **`429 Too Many Requests`** with:
@@ -59,7 +59,7 @@ To cut request volume, send `If-None-Match` (see the caching sections): an uncha
 ## Request logging
 
 
-For operational observability and debugging, the service records each `/api/v1/*` request: timestamp, key, method/path, status, and latency. For the observation-write endpoints it additionally stores the **raw request and response bodies** (so submissions and their dispositions can be inspected). Records are retained for ~90 days, then pruned (`docs/RUNBOOKS.md` § prune). Your `X-API-Key` token is never stored — requests are attributed by the key's internal id.
+The service records each `/api/v1/*` request: timestamp, key, method/path, status, and latency. For observation writes it also stores the **raw request and response bodies**. Records are retained for ~90 days, then pruned (`docs/RUNBOOKS.md` § prune). Your `X-API-Key` token is never stored; a request is attributed by the key's id.
 
 ---
 
@@ -259,32 +259,36 @@ Per-event `disposition` ∈ `new｜auto-attached｜updated｜retracted｜rejecte
 ## Citations — source provenance (#319)
 
 
-A **citation** attaches human-checkable evidence (`url` / `title` / `excerpt` / `accessed_at`) to an entity or one of its fields — "where did this fact come from". Citable entity types: `organization`, `person`, `role`, `role_assignment`, `jurisdiction`, `person_name`, `entity_event`.
+A **citation** attaches evidence (`url` / `title` / `excerpt` / `accessed_at`) to an entity or one of its fields. Citable types: `organization`, `person`, `role`, `role_assignment`, `jurisdiction`, `person_name`, `entity_event`.
 
-**Scopes:** `citations:write` (observe/retract), `citations:read` (read).
+**Scopes:** `citations:write` (observe/retract), `citations:read` (read/lookup).
 
 ### Write — two transports
 
-- **Embedded** — a `citations: [...]` array on a `POST /{people,orgs,roles,assignments}/observations` payload (roles, assignments: #898), attached to the resolved entity. All-or-nothing with the parent (a rejected citation → whole observation `rejected`); per-citation dispositions echo in `ObservationResponse.citations`.
-- **Citation-native** — `POST /api/v1/citations/{entity_type}/{entity_id}/observations` (`citations:write`; body `{ "citations": [...] }`), **partial-success**: each claim lands under its own savepoint and returns its own `{disposition, citation_id?, reason?}` in `results`. 422 if `entity_type` is not citable.
+- **Embedded** — a `citations: [...]` array on a `POST /{people,orgs,roles,assignments}/observations` payload (#898), all-or-nothing with the parent (a rejected citation → whole observation `rejected`); dispositions echo in `ObservationResponse.citations`.
+- **Citation-native** — `POST /api/v1/citations/{entity_type}/{entity_id}/observations` (`citations:write`; body `{ "citations": [...] }`), **partial-success**: each claim, under its own savepoint, returns `{disposition, citation_id?, reason?}` in `results`. 422 if `entity_type` is not citable.
 
 Each citation item:
 
 | Field | Notes |
 |-------|-------|
-| `field_name` | optional. NULL = whole-entity citation; non-NULL must be in the entity's citable-field allowlist (else `citable_field_unknown`). |
+| `field_name` | optional. NULL = whole-entity citation; else in the entity's citable-field allowlist (`citable_field_unknown`). |
 | `url` | optional (offline sources). One of `url`/`title` is required. |
 | `title` / `excerpt` / `accessed_at` | mutable payload, **full-replace** — see below. `accessed_at` is ISO-8601 (`Z`). |
-| `pm_citation_id` | optional. Set → id-addressed refine of the mutable payload; identity (`entity`, `field_name`, `url`) is immutable (`identity_immutable`). Absent → natural-key observe: identity `(entity, field_name, url)` → refine the matched active row or create. |
-| `op` | `observe` (default) or `retract`. `retract` **archives** the `pm_citation_id` row → `retracted` (requires `pm_citation_id` else `invalid`; supplied `url`/`field_name` must match else `identity_immutable`; already-archived → `auto-attached` no-op). Re-observing retracted content stays retracted (anti-resurrection). |
+| `pm_citation_id` | optional. Set → id-addressed refine; identity (`entity`, `field_name`, `url`) is immutable (`identity_immutable`). Absent → natural-key observe: refine the matched active row or create. |
+| `op` | `observe` (default) or `retract`: **archives** the `pm_citation_id` row → `retracted` (no id → `invalid`; a mismatched `url`/`field_name` → `identity_immutable`; already archived → `auto-attached`). Re-observing retracted content stays retracted (anti-resurrection). |
 
-**Full-replace payload.** A refine (id-addressed *or* natural-key) writes the whole mutable set (`title`, `excerpt`, `accessed_at`) — a field omitted from the claim is **cleared to NULL**, same model as event refine. Always send the complete payload on every observe; do not send a partial refine expecting the other fields to persist. `url` and `title` are only required on a genuine **create** (`missing_required_field` — a refine of an existing row is exempt, its identity is already pinned).
+**Full-replace payload.** A refine (id-addressed *or* natural-key) writes the whole mutable set (`title`, `excerpt`, `accessed_at`): an omitted field is **cleared to NULL**, as in event refine. Send the complete payload on every observe. `url`/`title` are required only on a genuine **create** (`missing_required_field`).
 
 Identity uses `NULLS NOT DISTINCT`: at most one URL-less citation per `(entity, field)`. Writes are gated on `source_key_id` (same-or-NULL, else `provenance_conflict`). Per-citation `disposition` ∈ `new｜auto-attached｜updated｜retracted｜rejected`. Reason slugs: transient `entity_unresolved`; terminal `identity_immutable`, `citation_not_found`, `provenance_conflict`, `citable_field_unknown`, `missing_required_field`, `invalid`.
 
 ### Read — `GET /api/v1/citations/{entity_type}/{entity_id}`
 
 `citations:read`. Query: `field_name` (narrow to one field), `include_archived` (default false), `limit`/`offset`. Standard `{data, meta}`, newest first (`created_at DESC, id DESC` — unique tail).
+
+### Lookup — `POST /api/v1/citations/lookup` (#900)
+
+Read bucket. `{"items": [{entity_type, entity_id, url, field_name?}]}`, 1–500; `{"results": [...]}` in request order, identity echoed, duplicates answered each time. An omitted `field_name` is the whole-entity citation. `outcome`: `cited` (active row), `retracted` (archived only: a re-send attaches to `citation_id`, #477), `absent` (`citation_id` null). Skip a re-send unless `absent`. No entity check: an unknown id, or one merged away (#607: citations moved), is `absent`. A non-citable `entity_type`/`field_name` is a 422 for the call.
 
 ---
 
