@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import datetime
 from collections.abc import Mapping
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
@@ -11,6 +11,10 @@ from ..models.assignment_list_item_membership_type import (
     AssignmentListItemMembershipType,
 )
 from ..types import UNSET, Unset
+
+if TYPE_CHECKING:
+    from ..models.assignment_role_summary import AssignmentRoleSummary
+
 
 T = TypeVar("T", bound="AssignmentListItem")
 
@@ -23,6 +27,9 @@ class AssignmentListItem:
         id (str):
         person_id (str):
         role_id (str):
+        role (AssignmentRoleSummary): The assignment's role, embedded so a reader needs no per-role GET (#899).
+
+            The live role: a merge repoints ``role_id``, so this is always the survivor.
         is_current (bool):
         membership_type (AssignmentListItemMembershipType): Whether the holder holds the role in their own right
             (`principal`) or serves under a principal (`substitute`, `ex_officio`, `acting`). Read-only: maintained by the
@@ -38,6 +45,7 @@ class AssignmentListItem:
     id: str
     person_id: str
     role_id: str
+    role: AssignmentRoleSummary
     is_current: bool
     membership_type: AssignmentListItemMembershipType
     created_at: datetime.datetime
@@ -54,6 +62,8 @@ class AssignmentListItem:
         person_id = self.person_id
 
         role_id = self.role_id
+
+        role = self.role.to_dict()
 
         is_current = self.is_current
 
@@ -100,6 +110,7 @@ class AssignmentListItem:
                 "id": id,
                 "person_id": person_id,
                 "role_id": role_id,
+                "role": role,
                 "is_current": is_current,
                 "membership_type": membership_type,
                 "created_at": created_at,
@@ -119,12 +130,16 @@ class AssignmentListItem:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.assignment_role_summary import AssignmentRoleSummary  # noqa: PLC0415
+
         d = dict(src_dict)
         id = d.pop("id")
 
         person_id = d.pop("person_id")
 
         role_id = d.pop("role_id")
+
+        role = AssignmentRoleSummary.from_dict(d.pop("role"))
 
         is_current = d.pop("is_current")
 
@@ -198,6 +213,7 @@ class AssignmentListItem:
             id=id,
             person_id=person_id,
             role_id=role_id,
+            role=role,
             is_current=is_current,
             membership_type=membership_type,
             created_at=created_at,

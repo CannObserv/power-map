@@ -39,16 +39,22 @@ NOT_MODIFIED: Final = MappingProxyType(
 )
 
 
+def clock_token(updated_at: datetime) -> str:
+    """Render an ``updated_at`` as the millisecond token an ETag carries."""
+    return str(int(updated_at.timestamp() * 1000))
+
+
 def make_etag(entity_id: str, updated_at: datetime, *relative: str) -> str:
     """Return a strong ETag for a detail resource: ``"<id>-<updated_at_ms>"``.
 
-    ``relative`` folds in a value that varies with the caller rather than the
-    row (#882: ``ownership``), as ``-<value>`` each. Two keys reading one row
-    then never share a validator, and a change that leaves ``updated_at`` alone
-    (a dataset anchoring the row) still moves it.
+    ``relative`` folds in what the row's own clock misses, as ``-<value>`` each:
+    a value that varies with the caller rather than the row (#882:
+    ``ownership``), so two keys reading one row never share a validator and a
+    change that leaves ``updated_at`` alone (a dataset anchoring the row) still
+    moves it; or an embedded row's :func:`clock_token` (#899: an assignment's
+    role summary), since no trigger carries that row's writes onto this one.
     """
-    ts_ms = int(updated_at.timestamp() * 1000)
-    return '"' + "-".join([entity_id, str(ts_ms), *relative]) + '"'
+    return '"' + "-".join([entity_id, clock_token(updated_at), *relative]) + '"'
 
 
 def _encode_param(value: object) -> str:

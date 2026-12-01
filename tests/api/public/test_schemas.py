@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from src.api.public.schemas import (
     AssignmentDetail,
     AssignmentListItem,
+    AssignmentRoleSummary,
     CitationLookupResult,
     OrgAcronym,
     OrgAffiliationType,
@@ -322,6 +323,15 @@ def test_assignment_membership_type_is_required(model):
     would publish it optional — `Unset` in the client — and report a substitute
     as a principal the day a SELECT forgot it."""
     assert "membership_type" in model.model_json_schema()["required"]
+
+
+@pytest.mark.parametrize("model", [AssignmentListItem, AssignmentDetail])
+def test_assignment_role_summary_is_required(model):
+    """#899: the summary is always on — no `include=role` flag, so no default that
+    would publish it `Unset` in the client and hide a SELECT that forgot the join."""
+    assert "role" in model.model_json_schema()["required"]
+    summary = AssignmentRoleSummary.model_json_schema()
+    assert set(summary["properties"]) == {"id", "title", "organization_id", "archived_at"}
 
 
 def test_org_search_result_requires_the_kind_fields():

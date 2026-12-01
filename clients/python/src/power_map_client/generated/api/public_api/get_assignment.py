@@ -103,6 +103,9 @@ def sync_detailed(
      Return a full assignment record with links, contact methods, addresses, and identifiers.
 
     ``ownership`` (#882) is relative to the calling key, so the ETag carries it.
+    So does the role's ``updated_at`` (#899): no trigger on ``roles`` writes the
+    assignment, and a renamed or archived role must not revalidate to a stale
+    ``role`` summary.
 
     Args:
         assignment_id (str):
@@ -139,6 +142,9 @@ def sync(
      Return a full assignment record with links, contact methods, addresses, and identifiers.
 
     ``ownership`` (#882) is relative to the calling key, so the ETag carries it.
+    So does the role's ``updated_at`` (#899): no trigger on ``roles`` writes the
+    assignment, and a renamed or archived role must not revalidate to a stale
+    ``role`` summary.
 
     Args:
         assignment_id (str):
@@ -170,6 +176,9 @@ async def asyncio_detailed(
      Return a full assignment record with links, contact methods, addresses, and identifiers.
 
     ``ownership`` (#882) is relative to the calling key, so the ETag carries it.
+    So does the role's ``updated_at`` (#899): no trigger on ``roles`` writes the
+    assignment, and a renamed or archived role must not revalidate to a stale
+    ``role`` summary.
 
     Args:
         assignment_id (str):
@@ -204,6 +213,9 @@ async def asyncio(
      Return a full assignment record with links, contact methods, addresses, and identifiers.
 
     ``ownership`` (#882) is relative to the calling key, so the ETag carries it.
+    So does the role's ``updated_at`` (#899): no trigger on ``roles`` writes the
+    assignment, and a renamed or archived role must not revalidate to a stale
+    ``role`` summary.
 
     Args:
         assignment_id (str):

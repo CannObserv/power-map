@@ -15,6 +15,7 @@ ancillary row it owns (#819).
 import hashlib
 import os
 from collections.abc import Awaitable, Callable
+from email.utils import parsedate_to_datetime
 
 import pytest
 import pytest_asyncio
@@ -272,3 +273,57 @@ async def test_ancillary_insert_changes_parent_etag(
 
     r3 = await client.get(url, headers={**headers, "If-None-Match": etag1})
     assert r3.status_code == 200
+
+
+# ── the embedded role summary (#899) ─────────────────────────────────────────
+#
+# Not a touch trigger: no trigger on ``roles`` writes ``role_assignments``, so the
+# assignment detail folds its role's ``updated_at`` into the ETag itself. A role
+# rename or archive must still miss an old validator, or a client holding it
+# gets a 304 over a stale ``role`` summary.
+
+
+@pytest.mark.parametrize(
+    ("change", "expect"),
+    [
+        ("title = 'Renamed Director'", {"title": "Renamed Director"}),
+        ("archived_at = NOW()", {}),
+    ],
+    ids=["rename", "archive"],
+)
+async def test_role_change_changes_assignment_etag(
+    client, db, api_key, committed_entities, change, expect
+):
+    # Inserted an hour stale (BEFORE UPDATE triggers don't fire on INSERT), so
+    # the role's clock and the assignment's are seconds apart on the wire too.
+    raid = generate_id()
+    await db.execute(
+        "INSERT INTO role_assignments (id, person_id, role_id, is_current, updated_at)"
+        " VALUES ($1,$2,$3,TRUE, NOW() - INTERVAL '1 hour')",
+        raid,
+        await _person(db, committed_entities),
+        await _role(db, committed_entities),
+    )
+    committed_entities.append(("role_assignment", raid))
+    url = f"/api/v1/assignments/{raid}"
+    headers = {"X-API-Key": api_key}
+
+    r1 = await client.get(url, headers=headers)
+    assert r1.status_code == 200, r1.text
+    etag1 = r1.headers["etag"]
+
+    await db.execute("SELECT pg_sleep(0.002)")
+    role_id = r1.json()["role_id"]
+    await db.execute(f"UPDATE roles SET {change} WHERE id = $1", role_id)  # noqa: S608 — fixed literals
+
+    r2 = await client.get(url, headers={**headers, "If-None-Match": etag1})
+    assert r2.status_code == 200, "a role change left the assignment ETag unchanged"
+    role = r2.json()["role"]
+    assert {k: role[k] for k in expect} == expect
+    if change == "archived_at = NOW()":
+        assert role["archived_at"] is not None
+    # Last-Modified is informational (ETag-only revalidation) but must not
+    # understate: the role wrote last, so its clock is the one served.
+    role_clock = await db.fetchval("SELECT updated_at FROM roles WHERE id = $1", role_id)
+    served = parsedate_to_datetime(r2.headers["last-modified"])
+    assert served == role_clock.replace(microsecond=0)

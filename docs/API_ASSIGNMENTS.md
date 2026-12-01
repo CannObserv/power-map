@@ -37,6 +37,8 @@ Query parameters:
 
 Response item fields: `id`, `person_id`, `role_id`, `is_current`, `start_date`, `end_date`, `notes`, `membership_type`, `archived_at`, `created_at`, `updated_at`.
 
+Plus `role` (#899): `{id, title, organization_id, archived_at}`, always on, so one read per person answers which organization each tenure is at. It is the live role: a merge repoints `role_id`, so it names the survivor. Its `archived_at` is the role's own, not the assignment's.
+
 `membership_type` (#671) is `principal` (holds the role in their own right), `substitute`, `ex_officio` or `acting`. It is read-only: the producing dataset maintains it, observations do not accept it, and rows they create are `principal`. Only principals count toward a seat's capacity (`docs/AUDITS.md` §"Seat-occupancy ratchet").
 
 ### Detail — `GET /api/v1/assignments/{id}`
@@ -52,6 +54,8 @@ Returns all list item fields plus:
 | `ownership` | #882: who may change the tenure (`start_date`, `end_date`, `is_current`) through the observation API, **relative to the calling key**. `dataset`: a subscribed dataset owns it, so an id-addressed update or retract is refused `owned_by_dataset` (correct it at the dataset); `self`: yours; `other`: another key's, refused `provenance_conflict`; `none`: unowned, the first id-addressed write claims it. See [PRODUCER_CONTRACT.md](PRODUCER_CONTRACT.md) § Record ownership |
 
 Supports ETag / `If-None-Match` conditional requests; 304 on cache hit. The ETag carries `ownership`, so two keys reading one assignment get different validators.
+
+The ETag also carries the role's `updated_at` (#899): no trigger writes a role change onto the assignment, so without it a renamed or archived role would 304 a stale `role`. `Last-Modified` is the later of the two clocks.
 
 ### Observation write — `POST /assignments/observations`
 

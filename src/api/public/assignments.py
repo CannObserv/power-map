@@ -14,7 +14,7 @@ from src.api.public.deps import (
     require_key,
     require_scope,
 )
-from src.api.public.etag import conditional_response, make_etag
+from src.api.public.etag import clock_token, conditional_response, make_etag
 from src.api.public.gone import DETAIL_RESPONSES, not_found_or_gone
 from src.api.public.identifier_reads import fetch_identifiers, identifier_match
 from src.api.public.schemas import (
@@ -46,11 +46,23 @@ from src.core.refusals import ObservationReasonCode
 router = APIRouter(prefix="/assignments", tags=["public-api"])
 
 
+# The role summary every row carries (#899), aliased off the ``roles r`` join.
+# ``role_id`` is NOT NULL REFERENCES roles(id), so the inner join drops no row.
+_ROLE_COLUMNS = """r.title AS role_title, r.organization_id AS role_organization_id,
+               r.archived_at AS role_archived_at"""
+
+
 def _row_to_dict(r: Any) -> dict[str, Any]:
     return {
         "id": r["id"],
         "person_id": r["person_id"],
         "role_id": r["role_id"],
+        "role": {
+            "id": r["role_id"],
+            "title": r["role_title"],
+            "organization_id": r["role_organization_id"],
+            "archived_at": r["role_archived_at"],
+        },
         "is_current": r["is_current"],
         "start_date": r["start_date"],
         "end_date": r["end_date"],
@@ -79,6 +91,8 @@ async def list_assignments(
 ) -> Any:
     """Return a paginated list of role assignments, optionally filtered.
 
+    Each row embeds its role's ``{id, title, organization_id, archived_at}`` (#899).
+
     ``identifier_type`` + ``identifier_value`` (both or neither) narrow the list
     to assignments holding that identifier (#809) — every holder, as on listRoles.
     """
@@ -86,8 +100,10 @@ async def list_assignments(
     rows = await db.fetch(
         f"""
         SELECT ra.id, ra.person_id, ra.role_id, ra.is_current, ra.start_date, ra.end_date,
-               ra.notes, ra.membership_type, ra.archived_at, ra.created_at, ra.updated_at
+               ra.notes, ra.membership_type, ra.archived_at, ra.created_at, ra.updated_at,
+               {_ROLE_COLUMNS}
         FROM role_assignments ra
+        JOIN roles r ON r.id = ra.role_id
         WHERE ($1::TEXT IS NULL OR ra.person_id = $1)
           AND ($2::TEXT IS NULL OR ra.role_id = $2)
           AND ($3 OR ra.archived_at IS NULL)
@@ -96,7 +112,7 @@ async def list_assignments(
         -- index doesn't cover archived rows, which can tie on (person, role, start) (#297)
         ORDER BY ra.person_id, ra.role_id, ra.start_date, ra.id
         LIMIT $4 OFFSET $5
-        """,  # noqa: S608 — identifier_match interpolates fixed strings only
+        """,  # noqa: S608 — identifier_match and _ROLE_COLUMNS interpolate fixed strings only
         person_id,
         role_id,
         include_archived,
@@ -172,14 +188,19 @@ async def get_assignment(
     """Return a full assignment record with links, contact methods, addresses, and identifiers.
 
     ``ownership`` (#882) is relative to the calling key, so the ETag carries it.
+    So does the role's ``updated_at`` (#899): no trigger on ``roles`` writes the
+    assignment, and a renamed or archived role must not revalidate to a stale
+    ``role`` summary.
     """
     row = await db.fetchrow(
-        """
-        SELECT id, person_id, role_id, is_current, start_date, end_date,
-               notes, membership_type, archived_at, created_at, updated_at, source_key_id
-        FROM role_assignments
-        WHERE id = $1
-        """,
+        f"""
+        SELECT ra.id, ra.person_id, ra.role_id, ra.is_current, ra.start_date, ra.end_date,
+               ra.notes, ra.membership_type, ra.archived_at, ra.created_at, ra.updated_at,
+               ra.source_key_id, {_ROLE_COLUMNS}, r.updated_at AS role_updated_at
+        FROM role_assignments ra
+        JOIN roles r ON r.id = ra.role_id
+        WHERE ra.id = $1
+        """,  # noqa: S608 — _ROLE_COLUMNS is a fixed string
         assignment_id,
     )
     if not row:
@@ -187,8 +208,9 @@ async def get_assignment(
 
     held = await dataset_owned(db, "assignment", [assignment_id])
     owner = ownership(row["source_key_id"], auth.key_id, dataset=assignment_id in held)
-    etag = make_etag(row["id"], row["updated_at"], owner)
-    cached = conditional_response(request, response, etag, row["updated_at"])
+    role_clock = row["role_updated_at"]
+    etag = make_etag(row["id"], row["updated_at"], owner, clock_token(role_clock))
+    cached = conditional_response(request, response, etag, max(row["updated_at"], role_clock))
     if cached is not None:
         return cached
 
