@@ -651,6 +651,16 @@ async def test_assignment_sort_and_archived_toggle_survive_swaps(live_server, so
         "Sortsmoke Alpha",
         "Sortsmoke Able",
     ]
+    # CR 3: keyboard multi-sort. Shift+Enter and Shift+Space on a focused heading
+    # button must reach the click handler with shiftKey set.
+    role_btn = page.locator(f'{table} th[data-sort-key="role"] button')
+    await role_btn.focus()
+    await page.keyboard.press("Shift+Enter")
+    assert await page.get_attribute(table, "data-sort-state") == "org:desc,role:asc"
+    await page.keyboard.press("Shift+Space")
+    assert await page.get_attribute(table, "data-sort-state") == "org:desc,role:desc"
+    assert await page.get_attribute(org_th, "aria-sort") == "descending"
+
     # The archive flash fades in (flash-in, 0.2 s opacity); the steps since can
     # finish inside that window, and axe samples a half-transparent flash as a
     # contrast failure. Let running animations settle first.
