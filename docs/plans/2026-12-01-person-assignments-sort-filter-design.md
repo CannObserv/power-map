@@ -1,6 +1,6 @@
 # Person Role Assignments: sortable headings and show/hide archived (design for #895 and #897)
 
-Status: **proposed, awaiting approval.** #896 ("+ Add citation") needed no design. It is already on the branch.
+Status: **approved 2026-12-01** (decisions a, b and c as written). #896 ("+ Add citation") needed no design. It is already on the branch.
 
 ## Goal
 
@@ -40,7 +40,7 @@ Each sortable `<th>` wraps its label in a `<button type="button">`, following th
 
 | Gesture | Effect |
 |---|---|
-| **Click** | Makes this column the **only** sort key and moves it to its next direction: none → ascending → descending → none. When the last key reaches none, the table returns to the default order and shows it as active. |
+| **Click** | Makes this column the **only** sort key. If it was already the primary key, it advances: ascending → descending → back to the default order, shown as active. Any other column starts at ascending. *(Refined while building: an earlier wording read "next direction" for every column, which would have turned a first click on Organization, third in the default, into Z→A.)* |
 | **Shift + click** (or Shift+Enter / Shift+Space) | Moves this column to its next direction **without touching the other keys**. A column not yet in the sort is added at the lowest priority. A column that reaches none drops out, and the remaining keys are renumbered. |
 
 - **Why a modifier key, not "clicks add in order":** with a three-key default, an additive model makes the common request, "sort by Role only", take several clicks to clear the other keys. Plain click → single sort is what curators already expect from spreadsheets and data grids; Shift-click is the usual way to add a column in data grids (AG Grid, MUI, Tabulator).
