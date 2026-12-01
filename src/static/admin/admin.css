@@ -262,7 +262,7 @@ a.citation-indicator:hover { text-decoration: underline; }
 .data-table tr.is-inactive td:first-child { color: var(--color-inactive); }
 /* #895 sortable headings (sortable-table.js; docs/UI.md § Sortable Table Headings).
    The <button> fills the <th> and inherits its type; the glyphs are aria-hidden. */
-.th-sort { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0; margin: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.th-sort { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0; margin: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; user-select: none; }
 .th-sort:hover .th-sort__label { color: var(--color-text); text-decoration: underline; }
 .th-sort:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; border-radius: var(--radius-sm); }
 .th-sort__icon { font-size: 0.75em; }

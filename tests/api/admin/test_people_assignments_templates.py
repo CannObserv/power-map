@@ -285,3 +285,10 @@ def test_css_dims_only_unsorted_icons():
     css = Path("src/static/admin/admin.css").read_text()
     assert ":not([aria-sort]) .th-sort__icon" not in css
     assert ".th-sort__state:empty + .th-sort__icon { opacity: 0.6; }" in css
+
+
+def test_css_heading_buttons_do_not_select_text():
+    """CR 4: Shift-click (multi-sort) would otherwise extend a text selection."""
+    css = Path("src/static/admin/admin.css").read_text()
+    rule = re.search(r"^\.th-sort \{[^}]*\}", css, re.M)
+    assert rule and "user-select: none;" in rule.group(0)
