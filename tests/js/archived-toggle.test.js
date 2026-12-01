@@ -31,7 +31,7 @@ function mount(rowsHtml, n) {
     '<button type="button" class="btn btn--sm btn--secondary" data-archived-toggle="t"' +
     ` data-archived-noun="assignment" aria-controls="t" aria-label="Show ${n} archived assignment(s)"` +
     `${n ? '' : ' hidden'}>Show archived (${n})</button>` +
-    `<table id="t" class="data-table table--hide-archived" hx-vals='{"archived_hidden": "1"}'>` +
+    '<table id="t" class="data-table table--hide-archived">' +
     `<tbody>${rowsHtml}</tbody></table>`;
   eval(scriptCode);
 }
@@ -39,7 +39,18 @@ function mount(rowsHtml, n) {
 const btn = () => document.querySelector('[data-archived-toggle]');
 const table = () => document.getElementById('t');
 const hidden = () => table().classList.contains('table--hide-archived');
-const hxVals = () => JSON.parse(table().getAttribute('hx-vals'));
+// What the script adds to a request fired from `elt` (htmx 2 detail shape).
+const sentFrom = (elt, useUrlParams = false) => {
+  const formData = new FormData();
+  elt.dispatchEvent(
+    new CustomEvent('htmx:configRequest', {
+      bubbles: true,
+      detail: { elt, useUrlParams, formData, parameters: {} },
+    }),
+  );
+  return formData.get('archived_hidden');
+};
+const rowButton = () => table().querySelector('tbody tr td');
 const swapTbody = (html) => {
   const tbody = table().querySelector('tbody');
   tbody.innerHTML = html;
@@ -69,7 +80,7 @@ describe('archived-toggle', () => {
     expect(btn().textContent).toBe('Show archived (2)');
     expect(btn().getAttribute('aria-label')).toBe('Show 2 archived assignment(s)');
     expect(btn().hidden).toBe(false);
-    expect(hxVals()).toEqual({ archived_hidden: '1' });
+    expect(table().hasAttribute('hx-vals')).toBe(false);
   });
 
   it('click shows archived rows, then hides them again', () => {
@@ -78,11 +89,9 @@ describe('archived-toggle', () => {
     expect(hidden()).toBe(false);
     expect(btn().textContent).toBe('Hide archived');
     expect(btn().getAttribute('aria-label')).toBe('Hide archived assignments');
-    expect(hxVals()).toEqual({ archived_hidden: '0' });
     btn().click();
     expect(hidden()).toBe(true);
     expect(btn().textContent).toBe('Show archived (1)');
-    expect(hxVals()).toEqual({ archived_hidden: '1' });
   });
 
   it('has no aria-pressed (its label already states the action)', () => {
@@ -113,14 +122,30 @@ describe('archived-toggle', () => {
     swapTbody(row('a') + row('b', true) + row('d'));
     expect(hidden()).toBe(false);
     expect(btn().textContent).toBe('Hide archived');
-    expect(hxVals()).toEqual({ archived_hidden: '0' });
   });
 
-  it('preserves other hx-vals keys on the table', () => {
-    mount(row('b', true), 1);
-    table().setAttribute('hx-vals', '{"archived_hidden": "1", "other": "x"}');
+  it('adds archived_hidden to a body request from inside the table', () => {
+    mount(row('a') + row('b', true), 1);
+    expect(sentFrom(rowButton())).toBe('1');
     btn().click();
-    expect(hxVals()).toEqual({ archived_hidden: '0', other: 'x' });
+    expect(sentFrom(rowButton())).toBe('0');
+  });
+
+  it('never adds it to a URL-param request (a boosted link would push it)', () => {
+    mount(row('a') + row('b', true), 1);
+    expect(sentFrom(rowButton(), true)).toBeNull();
+  });
+
+  it('leaves requests from outside a toggled table alone', () => {
+    mount(row('b', true), 1);
+    const other = document.createElement('div');
+    document.body.appendChild(other);
+    expect(sentFrom(other)).toBeNull();
+    const lone = document.createElement('table');
+    lone.id = 'lone';
+    lone.innerHTML = '<tbody><tr><td>x</td></tr></tbody>';
+    document.body.appendChild(lone);
+    expect(sentFrom(lone.querySelector('td'))).toBeNull();
   });
 
   it('ignores swaps into unrelated tables', () => {
@@ -140,7 +165,7 @@ describe('archived-toggle', () => {
     eval(scriptCode);
     document.body.innerHTML =
       '<button type="button" data-archived-toggle="t" data-archived-noun="assignment" hidden>Show archived (0)</button>' +
-      `<table id="t" class="table--hide-archived" hx-vals='{"archived_hidden": "1"}'><tbody>${row('b', true)}</tbody></table>`;
+      `<table id="t" class="table--hide-archived"><tbody>${row('b', true)}</tbody></table>`;
     document.body.dispatchEvent(
       new CustomEvent('htmx:load', { bubbles: true, detail: { elt: document.body } }),
     );

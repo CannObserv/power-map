@@ -4,19 +4,21 @@
  * Contract: docs/UI.md § Sortable Table Headings (archived rows).
  *
  *   <button data-archived-toggle="<table id>" data-archived-noun="assignment">
- *   <table id="…" class="table--hide-archived" hx-vals='{"archived_hidden": "1"}'>
+ *   <table id="…" class="table--hide-archived">
  *     <tr data-archived> …
  *
  * CSS hides `tr[data-archived]` while the table carries .table--hide-archived,
  * so the state survives every tbody swap without this script. The script owns
- * the class flip on click, and keeps three things in step with it and with the
- * archived count after each tbody swap:
- *   - the button: "Show archived (N)" / "Hide archived" (Embeddings' wording,
- *     #284), aria-label naming the noun, `hidden` while N is 0;
- *   - the table's hx-vals `archived_hidden`, inherited into every request from
- *     inside the table, so the archive route can say the row it archived is now
- *     hidden.
- * No aria-pressed: the label already changes with the state.
+ * the class flip on click, and keeps the button in step with it and with the
+ * archived count after each tbody swap: "Show archived (N)" / "Hide archived"
+ * (Embeddings' wording, #284), an aria-label naming the noun, and `hidden`
+ * while N is 0. No aria-pressed: the label already changes with the state.
+ *
+ * It also adds `archived_hidden` ("1" / "0") to every body-carrying htmx
+ * request fired from inside a toggled table (htmx:configRequest), so the
+ * archive route can say the row it archived is now hidden. Never to a
+ * URL-param request: an inherited hx-vals rode boosted org/role/Open links
+ * into the pushed URL (#895 CR 1).
  *
  * Loaded site-wide from base.html (#237); document-delegated and boost-safe.
  */
@@ -25,14 +27,6 @@
 
   function tableFor(btn) {
     return document.getElementById(btn.dataset.archivedToggle);
-  }
-
-  function readVals(table) {
-    try {
-      return JSON.parse(table.getAttribute('hx-vals') || '{}');
-    } catch {
-      return {};
-    }
   }
 
   function sync(btn) {
@@ -46,12 +40,6 @@
     if (btn.textContent !== text) btn.textContent = text;
     if (btn.getAttribute('aria-label') !== label) btn.setAttribute('aria-label', label);
     btn.hidden = n === 0;
-    var vals = readVals(table);
-    var want = hidden ? '1' : '0';
-    if (vals.archived_hidden !== want) {
-      vals.archived_hidden = want;
-      table.setAttribute('hx-vals', JSON.stringify(vals));
-    }
   }
 
   function syncAll(root) {
@@ -75,6 +63,16 @@
     var table = target.closest('table[id]');
     if (!table) return;
     document.querySelectorAll('button[data-archived-toggle="' + table.id + '"]').forEach(sync);
+  });
+
+  document.addEventListener('htmx:configRequest', function (e) {
+    var d = e.detail;
+    if (!d || d.useUrlParams || !d.formData || !d.elt || !d.elt.closest) return;
+    var table = d.elt.closest('table[id]');
+    if (!table || !document.querySelector('button[data-archived-toggle="' + table.id + '"]')) {
+      return;
+    }
+    d.formData.set('archived_hidden', table.classList.contains(HIDE_CLASS) ? '1' : '0');
   });
 
   document.addEventListener('htmx:load', function (e) {

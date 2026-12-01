@@ -513,6 +513,7 @@ async def test_api_key_tbody_follows_create_and_delete(live_server, seeded_ids, 
 # apart from start dates, so "still sorted by org descending" and "back to the
 # server's default" never agree on the same order.
 _SORT_ORGS = ("Sortsmoke Alpha", "Sortsmoke Bravo", "Sortsmoke Charlie")
+_FLASH_SETTLE_MS = 5_000
 
 
 @pytest_asyncio.fixture(scope="module", loop_scope="session")
@@ -650,4 +651,17 @@ async def test_assignment_sort_and_archived_toggle_survive_swaps(live_server, so
         "Sortsmoke Alpha",
         "Sortsmoke Able",
     ]
+    # The archive flash fades in (flash-in, 0.2 s opacity); the steps since can
+    # finish inside that window, and axe samples a half-transparent flash as a
+    # contrast failure. Let running animations settle first.
+    await page.wait_for_function(
+        "() => document.getAnimations().every((a) => a.playState !== 'running')",
+        timeout=_FLASH_SETTLE_MS,
+    )
     await axe_check(page, "person detail — assignments sorted, archived shown")
+
+    # CR 1: the archived state rides only on the table's writes. A boosted link
+    # inside the table (htmx GET, pushed URL) must not carry it into the address bar.
+    await page.click('#person-assignments-table tbody a:has-text("Sortsmoke Charlie")')
+    await page.wait_for_url(re.compile(r"/admin/orgs/[0-9A-Z]{26}/"), timeout=10_000)
+    assert "archived_hidden" not in page.url

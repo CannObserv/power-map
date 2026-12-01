@@ -91,7 +91,7 @@ Each sortable `<th>` wraps its label in a `<button type="button">`, following th
   - The script flips the class and recounts N from `tr[data-archived]` after each tbody swap.
 - **All rows archived:** when every row is archived, `_assignment_rows.html` emits a placeholder row: *"No active role assignments — N archived hidden."* CSS shows it only under the hide class. The server re-renders the tbody on every mutation, so the placeholder is always right.
 - **Archiving while archived rows are hidden:** the row disappears, and N on the control goes up by one. The flash says so as well:
-  - The script keeps `hx-vals='{"archived_hidden": "1"|"0"}'` on the `<table>`. htmx inherits that into the row's Archive request.
+  - The script adds `archived_hidden` (`1` or `0`) to every request from inside the table that carries a body, through `htmx:configRequest`. *(Changed in code review: an inherited `hx-vals` on the `<table>` was also sent with the boosted org, role and Open links, and ended up in the URL they pushed.)*
   - When `archived_hidden=1`, the archive route's flash reads *"Assignment archived. It's hidden: use Show archived to see it."* Otherwise it stays *"Assignment archived."*
   - The route reads one optional form field. The non-HTMX 303 fallback is unchanged.
 
@@ -99,7 +99,7 @@ Each sortable `<th>` wraps its label in a `<button type="button">`, following th
 
 | Tier | What it covers |
 |---|---|
-| **Vitest** (`tests/js/sortable-table.test.js`) | The comparator: NULLs last both ways, "present", collation, the Status rank, the tie-break chain. The state machine: click and Shift-click cycles, falling back to the default, renumbering. `aria-sort` and the buttons' accessible names. Re-applying after a simulated create, save or archive swap. Single-row swaps that leave the order alone. Pinned rows. The toggle's label, count, class and `hx-vals`. |
+| **Vitest** (`tests/js/sortable-table.test.js`) | The comparator: NULLs last both ways, "present", collation, the Status rank, the tie-break chain. The state machine: click and Shift-click cycles, falling back to the default, renumbering. `aria-sort` and the buttons' accessible names. Re-applying after a simulated create, save or archive swap. Single-row swaps that leave the order alone. Pinned rows. The toggle's label, count and class, and the `archived_hidden` field it adds to requests. |
 | **Python unit** (static templates) | The `th` buttons and `data-sort-key`. The `data-sort-*` and `data-archived` attributes on the read and edit rows. The toggle markup. The placeholder row. |
 | **Targeted integration** | `fetch_person_assignments` order: NULL starts last, current rows as "present", organization, then `ra.id`. The archive flash with and without `archived_hidden`. The detail page's initial toggle state and count. |
 | **Browser** (`-m browser`, `PRE_SHIP_A11Y=on`) | The axe sweep over the person page with the new controls. An interaction test proving that a non-default sort and the hide state survive a real create, edit-save and archive. |

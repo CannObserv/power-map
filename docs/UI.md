@@ -430,7 +430,7 @@ Even the create route uses `_rows.html` (not the new single row) when the new ro
   - `.table--hide-archived` hides `tr[data-archived]` through CSS.
   - `button[data-archived-toggle="<table id>"]` flips the class and keeps its N current.
   - `tr[data-archived-placeholder]` stands in when every row is archived.
-  - The table's `hx-vals` carries `archived_hidden` to the archive route.
+  - The script adds `archived_hidden` to the table's write requests. It never uses `hx-vals`, because an inherited `hx-vals` gets pushed into a boosted link's URL.
 
 ---
 

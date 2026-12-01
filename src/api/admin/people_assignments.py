@@ -411,8 +411,8 @@ async def assignment_archive(
 ):
     """Archive a role assignment from person detail. Returns 409 if already archived.
 
-    ``archived_hidden`` arrives from the table's inherited hx-vals (#897): when
-    the curator has archived rows hidden, the flash says where the row went.
+    ``archived_hidden`` is added to the request by archived-toggle.js (#897):
+    when the curator has archived rows hidden, the flash says where the row went.
     """
     ra = await _get_assignment(assignment_id, person_id, db)
     if ra["archived_at"]:

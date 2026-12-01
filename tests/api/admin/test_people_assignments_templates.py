@@ -212,7 +212,8 @@ def test_archived_hidden_by_default():
         r'<table id="person-assignments-table"[^>]*>',
     )
     assert re.search(r'class="[^"]*\btable--hide-archived\b', table)
-    assert """hx-vals='{"archived_hidden": "1"}'""" in table
+    # CR 1: no hx-vals — inherited, it rode boosted links into the pushed URL.
+    assert "hx-vals" not in table
 
 
 def test_toggle_shows_archived_count():
