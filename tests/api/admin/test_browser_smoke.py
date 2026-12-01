@@ -35,6 +35,15 @@ is ``test_empty_state_sweep.py``; per-section round trips are
 (#687) is the settings tables' seam: a bad save retargets onto the new row, and
 Generate's key modal carries the tbody out of band inside a ``<template>``.
 
+``test_assignment_sort_and_archived_toggle_survive_swaps`` (#895/#897) sorts a
+person's Role Assignments by Organization descending, then creates, edits and
+archives through real tbody swaps: each answer arrives in the server's default
+order and ``sortable-table.js`` must re-apply the curator's sort, while the
+hidden archived rows and the toggle's count follow. It also checks
+keyboard multi-sort, axe, and that a boosted link out of the table pushes a
+clean URL. The fast tier is ``tests/js/sortable-table.test.js`` and
+``archived-toggle.test.js``.
+
 Every navigation goes through ``goto_with_retry`` (#436) — a bounded retry on
 Chromium renderer crashes, which this VM produces on ~1% of navigations.
 
