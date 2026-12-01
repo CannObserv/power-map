@@ -89,3 +89,7 @@ docs/COMMANDS.md :: duplicate :: uv sync --group browser && playwright install c
 # @run base=a311061c75a4 file=docs/API_ASSIGNMENTS.md
 # #899: the same verb survives as `archived:false` in §"Retraction" (no space). Refute: grep -nF 'archived:false' docs/API_ASSIGNMENTS.md
 docs/API_ASSIGNMENTS.md :: duplicate :: archived: false
+
+# @run base=a311061c75a4 file=docs/PUBLIC_API.md
+# #899 CR 1: survives as `GET /assignments/{id}` on its own row. Refute: grep -nF 'GET /assignments/{id}` | as orgs' docs/PUBLIC_API.md
+docs/PUBLIC_API.md :: disproven :: /assignments/{id}

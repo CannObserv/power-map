@@ -136,7 +136,8 @@ An id that was **merged away or hard-deleted** answers `410` on the same five de
 | Endpoint | Validator |
 |---|---|
 | `GET /people/{id}`, `/roles/{id}`, `/jurisdictions/{id}` | `"<id>-<updated_at_ms>"` |
-| `GET /orgs/{id}`, `/assignments/{id}` | `"<id>-<updated_at_ms>-<ownership>"` — per key (#882) |
+| `GET /orgs/{id}` | `"<id>-<updated_at_ms>-<ownership>"` — per key (#882) |
+| `GET /assignments/{id}` | as orgs, then `-<role_updated_at_ms>`: the embedded `role` (#899) |
 | `POST /orgs/batch-get` — per id, in the body's `etags` map | as `GET /orgs/{id}`, and shared with it |
 | `GET /people/{id}/events`, `/orgs/{id}/events`, `/citations/{entity_type}/{entity_id}`, `/assignments/{pm_assignment_id}/relationships`, `/jurisdictions/{id}/relationships` | watermark |
 | `GET /jurisdictions/{id}/lineage` | content hash |
