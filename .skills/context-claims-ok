@@ -85,3 +85,7 @@ docs/COMMANDS.md :: duplicate :: scripts/prune_outbox.py --execute
 docs/COMMANDS.md :: duplicate :: sync-schema-to-do.sh
 docs/COMMANDS.md :: duplicate :: uv run --group mapping
 docs/COMMANDS.md :: duplicate :: uv sync --group browser && playwright install chromium
+
+# @run base=a311061c75a4 file=docs/API_ASSIGNMENTS.md
+# #899: the same verb survives as `archived:false` in §"Retraction" (no space). Refute: grep -nF 'archived:false' docs/API_ASSIGNMENTS.md
+docs/API_ASSIGNMENTS.md :: duplicate :: archived: false
