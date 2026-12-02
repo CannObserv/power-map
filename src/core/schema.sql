@@ -4373,7 +4373,7 @@ UPDATE api_key_scope_types
 -- NULL for pre-#311 and admin-created rows; stamped by the observation writer
 -- on NEW and claimed (COALESCE) on the first authoritative pm-native update.
 -- Update authority: a row with a non-NULL source_key_id is only field-updatable
--- through the observation API by that key (`source_key_mismatch` otherwise).
+-- through the observation API by that key (`provenance_conflict` otherwise).
 
 ALTER TABLE role_assignments
     ADD COLUMN IF NOT EXISTS source_key_id TEXT REFERENCES api_keys(id) ON DELETE SET NULL;
@@ -4385,7 +4385,7 @@ ALTER TABLE role_assignments
 -- externally-matched rows; claimed (COALESCE) on the first authoritative
 -- (id-addressed pm_org_id) parent write or write-if-null fill. Update authority:
 -- an org whose source_key_id is non-NULL is only reparentable through the
--- observation API by that key (`source_key_mismatch` otherwise). The dataset
+-- observation API by that key (`provenance_conflict` otherwise). The dataset
 -- applier (#499) is the second door: it owns parent_id per the ownership
 -- manifest, writes it directly, and neither consults nor claims this column --
 -- so the gate above scopes the observation API, not the column. ADD COLUMN

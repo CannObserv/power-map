@@ -9,9 +9,9 @@ from src.core.refusals import ObservationReasonCode, Refusal
 
 
 def test_rejected_carries_its_code_and_keeps_the_text():
-    exc = ObservationRejected(ObservationReasonCode.PROVENANCE_CONFLICT, "source_key_mismatch")
-    assert exc.code is ObservationReasonCode.PROVENANCE_CONFLICT
-    assert exc.detail == "source_key_mismatch"
+    exc = ObservationRejected(ObservationReasonCode.INVALID, "unknown link type: 'x'")
+    assert exc.code is ObservationReasonCode.INVALID
+    assert exc.detail == "unknown link type: 'x'"
 
 
 def test_rejected_text_defaults_to_the_code():
@@ -59,3 +59,8 @@ def test_one_name_for_the_provenance_gate():
     values = {c.value for c in ObservationReasonCode}
     assert "provenance_conflict" in values
     assert not {"source_key_mismatch", "name_provenance_conflict"} & values
+
+
+def test_the_name_gate_text_is_its_code():
+    """#888: the name refusal's text is ``provenance_conflict``, as its code is."""
+    assert NameRejectReason.PROVENANCE_CONFLICT.value == ObservationReasonCode.PROVENANCE_CONFLICT

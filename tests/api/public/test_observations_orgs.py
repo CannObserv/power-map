@@ -501,7 +501,7 @@ async def test_org_reparent_via_pm_org_id(client, org_write_key, db):
 async def test_org_reparent_via_pm_org_id_foreign_key_rejected(
     client, org_write_key, org_write_key2, db
 ):
-    """#334: a parent owned by another key can't be reparented (source_key_mismatch)."""
+    """#334: a parent owned by another key can't be reparented (provenance_conflict)."""
     raw1, _ = org_write_key
     raw2, _ = org_write_key2
     p1 = generate_id()
@@ -527,7 +527,7 @@ async def test_org_reparent_via_pm_org_id_foreign_key_rejected(
         assert r2.status_code == 200
         body = r2.json()
         assert body["disposition"] == "rejected"
-        assert body["reason"] == "source_key_mismatch"
+        assert body["reason"] == "provenance_conflict"
         assert body["reason_code"] == "provenance_conflict"  # #882
         row = await db.fetchrow("SELECT parent_id FROM organizations WHERE id=$1", sub)
         assert row["parent_id"] == p1

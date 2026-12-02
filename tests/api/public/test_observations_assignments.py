@@ -875,9 +875,7 @@ async def test_pm_update_omitted_end_date_unchanged(client, write_key, undated_a
     assert str(row["end_date"]) == "2019-01-13"  # untouched
 
 
-async def test_pm_update_source_key_mismatch_rejected(
-    client, write_key, write_key2, obs_entities, db
-):
+async def test_pm_update_foreign_key_rejected(client, write_key, write_key2, obs_entities, db):
     """A key must not update an assignment sourced by another key (#311)."""
     raw_a, _ = write_key
     raw_b, _ = write_key2
@@ -901,7 +899,7 @@ async def test_pm_update_source_key_mismatch_rejected(
         },
     )
     assert r.json()["disposition"] == "rejected"
-    assert r.json()["reason"] == "source_key_mismatch"  # #882: the text stays one release
+    assert r.json()["reason"] == "provenance_conflict"  # #888: the text is the code
     assert r.json()["reason_code"] == "provenance_conflict"
     row = await db.fetchrow("SELECT end_date FROM role_assignments WHERE id=$1", asgn_id)
     assert row["end_date"] is None  # untouched
@@ -1215,8 +1213,8 @@ async def test_retract_unknown_id_assignment_not_found(client, write_key):
     assert body["reason"] == "assignment_not_found"
 
 
-async def test_retract_foreign_source_key_mismatch(client, write_key, write_key2, obs_entities, db):
-    """A different key retracting a source-stamped assignment → source_key_mismatch."""
+async def test_retract_foreign_key_rejected(client, write_key, write_key2, obs_entities, db):
+    """A different key retracting a source-stamped assignment → provenance_conflict."""
     raw_a, _ = write_key
     raw_b, _ = write_key2
     aid, _ = await _seed_assignment(client, raw_a, db, obs_entities, "2004-01-12")
@@ -1225,7 +1223,8 @@ async def test_retract_foreign_source_key_mismatch(client, write_key, write_key2
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["disposition"] == "rejected"
-    assert body["reason"] == "source_key_mismatch"
+    assert body["reason"] == "provenance_conflict"
+    assert body["reason_code"] == "provenance_conflict"
     archived = await db.fetchval("SELECT archived_at FROM role_assignments WHERE id=$1", aid)
     assert archived is None
 
@@ -1584,7 +1583,7 @@ async def test_pm_native_identical_foreign_row_claims_nothing(
 async def test_pm_native_differing_foreign_row_still_rejects(
     client, write_key, write_key2, pm_target_assignment, db
 ):
-    """Disagreement with a foreign-owned row is still ``source_key_mismatch``."""
+    """Disagreement with a foreign-owned row is still ``provenance_conflict``."""
     raw, _ = write_key
     _, other_kid = write_key2
     await db.execute(
@@ -1606,7 +1605,7 @@ async def test_pm_native_differing_foreign_row_still_rejects(
 
     body = r.json()
     assert body["disposition"] == "rejected"
-    assert body["reason"] == "source_key_mismatch"
+    assert body["reason"] == "provenance_conflict"
     assert body["provenance_claimed"] is None
 
 

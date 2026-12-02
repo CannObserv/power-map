@@ -8,6 +8,7 @@ is declared once at the router level; the conditional GET endpoints listed in
 
 import ast
 import inspect
+import json
 import textwrap
 
 from src.api.main import app
@@ -333,6 +334,13 @@ def test_observation_reason_code_is_an_enum_in_the_spec():
     codes = set(schemas["ObservationReasonCode"]["enum"])
     assert {"provenance_conflict", "invalid", "identifier_taken"} <= codes
     assert "source_key_mismatch" not in codes
+
+
+def test_spec_names_the_provenance_gate_one_way():
+    """#888: no schema description still names the gate's retired reason texts."""
+    spec = json.dumps(app.openapi())
+    assert "name_provenance_conflict" not in spec
+    assert "source_key_mismatch" not in spec
 
 
 def test_ownership_is_an_enum_on_both_details():

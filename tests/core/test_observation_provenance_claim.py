@@ -196,10 +196,10 @@ async def test_differing_assertion_on_own_row_claims_nothing():
 
 
 async def test_differing_assertion_by_a_foreign_key_still_rejects():
-    """The authority gate is untouched — disagreement is still `source_key_mismatch`."""
+    """The authority gate is untouched — disagreement is still `provenance_conflict`."""
     conn = _StubConn(_row(source_key_id=_THEIRS))
 
-    with pytest.raises(ObservationRejected, match="source_key_mismatch"):
+    with pytest.raises(ObservationRejected, match="provenance_conflict"):
         await update_assignment_fields(
             conn, _RA_ID, start_date=date(2014, 1, 1), source_key_id=_MINE
         )
@@ -228,7 +228,7 @@ async def test_bounds_update_rejects_when_another_key_claimed_the_row_mid_flight
             conn, _RA_ID, start_date=date(2020, 1, 1), source_key_id=_MINE
         )
 
-    assert exc.value.detail == "source_key_mismatch"
+    assert exc.value.detail == "provenance_conflict"
     sql, _ = conn.executed[0]
     assert "source_key_id IS NULL OR source_key_id=$5" in sql
 

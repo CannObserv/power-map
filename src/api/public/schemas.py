@@ -735,7 +735,7 @@ class ObservationPersonName(BaseModel):
     ``op`` (#845): ``observe`` (default) adds the name if the person does not
     hold it; ``retract`` deletes the public row of this identity **that the
     calling key added** — another key's, or one with no recorded key, rejects
-    the observation ``name_provenance_conflict``. On a retract every field but
+    the observation ``provenance_conflict``. On a retract every field but
     the identity is ignored.
 
     ``citations`` (#845): evidence for this name, attached to the name row —
