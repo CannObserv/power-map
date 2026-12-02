@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from src.api.admin._assignments_shared import ARCHIVED_FLASH
 from src.api.admin._citations_shared import citation_count_lateral
 from src.api.admin.deps import (
     AdminUser,
@@ -29,11 +30,6 @@ templates = Jinja2Templates(directory="src/templates")
 router = APIRouter(prefix="/people/{person_id}/assignments", tags=["admin-people-assignments"])
 # The assignment slots (#527) an edit row can move — all three at once.
 _DATE_SLOTS = ("start_date", "end_date", "is_current")
-# Archive flash, keyed by "are archived rows hidden on the curator's page?" (#897).
-_ARCHIVED_FLASH = {
-    False: "Assignment archived.",
-    True: "Assignment archived. It's hidden: use Show archived to see it.",
-}
 
 
 def _parse_date(value: str) -> datetime.date | None:
@@ -430,5 +426,5 @@ async def assignment_archive(
         request,
         "admin/people/partials/_assignment_rows.html",
         {"assignments": assignments, "person_id": person_id},
-        headers=flash_trigger("success", _ARCHIVED_FLASH[archived_hidden == "1"]),
+        headers=flash_trigger("success", ARCHIVED_FLASH[archived_hidden == "1"]),
     )
