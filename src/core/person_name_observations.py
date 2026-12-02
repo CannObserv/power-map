@@ -71,7 +71,7 @@ class NameDisposition(StrEnum):
 class NameRejectReason(StrEnum):
     """Why a name retract rejects its whole observation."""
 
-    PROVENANCE_CONFLICT = "name_provenance_conflict"
+    PROVENANCE_CONFLICT = "provenance_conflict"
     IS_CANONICAL = "name_is_canonical"
     IS_LAST = "name_is_last"
     HAS_READINGS = "name_has_readings"
@@ -79,13 +79,11 @@ class NameRejectReason(StrEnum):
 
 
 def name_reason_code(reason: NameRejectReason) -> ObservationReasonCode:
-    """The stable code for a name refusal (#882): its slug, but one name for the gate.
+    """The stable code for a name refusal (#882): its slug.
 
-    ``name_provenance_conflict`` is the same-or-NULL ``source_key_id`` gate every
-    other observation calls ``provenance_conflict``; the text keeps the old name.
+    ``provenance_conflict`` is the same-or-NULL ``source_key_id`` gate, named as
+    every other observation names it (#888).
     """
-    if reason is NameRejectReason.PROVENANCE_CONFLICT:
-        return ObservationReasonCode.PROVENANCE_CONFLICT
     return ObservationReasonCode(reason.value)
 
 

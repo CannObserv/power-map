@@ -1554,7 +1554,7 @@ async def write_org_parent(
             row["source_key_id"],
             source_key_id,
         )
-        raise ObservationRejected(ObservationReasonCode.PROVENANCE_CONFLICT, "source_key_mismatch")
+        raise ObservationRejected(ObservationReasonCode.PROVENANCE_CONFLICT, "provenance_conflict")
 
     await _set_org_parent(conn, organization_id, parent_id, source_key_id, "archived_at IS NULL")
     logger.info("Reparented org id=%s parent_id=%s", organization_id, parent_id)
@@ -2682,7 +2682,7 @@ async def update_assignment_fields(
             row["source_key_id"],
             source_key_id,
         )
-        raise ObservationRejected(ObservationReasonCode.PROVENANCE_CONFLICT, "source_key_mismatch")
+        raise ObservationRejected(ObservationReasonCode.PROVENANCE_CONFLICT, "provenance_conflict")
 
     if new_current and new_end is not None:
         raise ObservationRejected(ObservationReasonCode.IS_CURRENT_END_DATE_CONFLICT)
@@ -2740,7 +2740,7 @@ async def update_assignment_fields(
                 current["source_key_id"],
             )
             raise ObservationRejected(
-                ObservationReasonCode.PROVENANCE_CONFLICT, "source_key_mismatch"
+                ObservationReasonCode.PROVENANCE_CONFLICT, "provenance_conflict"
             )
         logger.warning(
             "update_assignment_fields: assignment=%s vanished between read and write",
@@ -2834,7 +2834,7 @@ async def retract_assignment(
             row["source_key_id"],
             source_key_id,
         )
-        raise ObservationRejected(ObservationReasonCode.PROVENANCE_CONFLICT, "source_key_mismatch")
+        raise ObservationRejected(ObservationReasonCode.PROVENANCE_CONFLICT, "provenance_conflict")
 
     await conn.execute(
         "UPDATE role_assignments SET archived_at=NOW(),"

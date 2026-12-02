@@ -5,16 +5,16 @@ is the contract a producer acts on: one ``ObservationReasonCode`` per refusal,
 set on every ``rejected`` disposition and on nothing else.
 
 A code is the slug at the head of the reason (the text before ``": "``), with
-three exceptions:
+two exceptions:
 
-- the same-or-NULL ``source_key_id`` gate is ``provenance_conflict`` wherever it
-  refuses. Its older names, ``source_key_mismatch`` (assignments, org parent) and
-  ``name_provenance_conflict`` (names), live on only in the text, for one release.
 - free-text validation messages (an unknown link, contact or affiliation type,
   an address the normaliser refused, a parent lookup that matched other than
   once) are ``invalid``.
 - an additional identifier of an unknown type is ``unknown_identifier_type``, as
   the top-level identifier's is.
+
+The same-or-NULL ``source_key_id`` gate is ``provenance_conflict`` wherever it
+refuses, as code and text alike (#888 retired its older, per-surface texts).
 
 Embedded events and citations re-raise their own slug, so ``EventRejectReason``
 and ``CitationRejectReason`` values are codes too; ``tests/core/test_refusals.py``

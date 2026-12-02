@@ -99,14 +99,14 @@ identifier is created by a producer-minted `person_co_operator` value (#879,
 
 | Reason | When |
 |---|---|
-| `name_provenance_conflict` | the public row was written by another key, or carries no stamp. Its `reason_code` is `provenance_conflict`, the gate's one name (#882); the text follows in #888 |
+| `provenance_conflict` | the public row was written by another key, or carries no stamp: the same-or-NULL gate, named as on every surface (#882, #888) |
 | `name_is_canonical` | it is the displayed name, however it became so: a curator promoted it, a hint claimed the slot, or PM auto-promoted a name the key added to a person who had none. Also the answer when a promote commits while the retract runs |
 | `name_is_last` | it is the person's only **public** name — the guard answers from what a read shows, so a hidden name neither permits the delete nor is revealed by it |
 | `name_has_foreign_citations` | a citation on it was written by another key or a curator (a retracted one counts): the citations are deleted with the row, and those are not the caller's |
 | `name_has_readings` | a `reading_of_id` child points at it, of any visibility; the `ON DELETE CASCADE` would take rows the key may not have written. This one can reveal that a hidden reading exists — the alternative is deleting a curator's row unseen |
 
 - **The very key that added it.** A replacement key cannot retract its predecessor's names, and `source_key_id` is `ON DELETE SET NULL`, so deleting a key leaves its names unretractable through the API.
-- Two public rows of one identity can exist (no unique index; a merge or a race). A retract deletes the caller's; the name still reads, and a re-sent retract answers `name_provenance_conflict`, because what remains is another writer's.
+- Two public rows of one identity can exist (no unique index; a merge or a race). A retract deletes the caller's; the name still reads, and a re-sent retract answers `provenance_conflict`, because what remains is another writer's.
 
 Not built: a retract for org names, and a native (partial-success) transport.
 

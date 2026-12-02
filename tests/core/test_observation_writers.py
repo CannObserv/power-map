@@ -1775,7 +1775,7 @@ async def test_update_assignment_fields_source_mismatch(db, person_id, role_id, 
         role_id,
         other_key,
     )
-    with pytest.raises(ObservationRejected, match="source_key_mismatch"):
+    with pytest.raises(ObservationRejected, match="provenance_conflict"):
         await update_assignment_fields(
             db, ra_id, start_date=date(2013, 1, 14), source_key_id=api_key_id
         )
@@ -1815,7 +1815,7 @@ async def test_update_assignment_fields_foreign_identical_redelivery_quiet(
     assert row["start_date"] == date(2013, 1, 14)
     assert row["source_key_id"] == other_key
     # Changed value → still rejected.
-    with pytest.raises(ObservationRejected, match="source_key_mismatch"):
+    with pytest.raises(ObservationRejected, match="provenance_conflict"):
         await update_assignment_fields(
             db, ra_id, start_date=date(2014, 1, 1), source_key_id=api_key_id
         )
@@ -2067,12 +2067,12 @@ async def test_write_org_parent_authoritative_claims_null_source(db, org_id, api
 
 
 async def test_write_org_parent_authoritative_source_mismatch(db, org_id, api_key_id):
-    """A parent owned by another key is not reparentable (source_key_mismatch)."""
+    """A parent owned by another key is not reparentable (provenance_conflict)."""
     other = await _other_api_key(db)
     p1 = await _mk_org(db)
     p2 = await _mk_org(db)
     await write_org_parent(db, org_id, p1, source_key_id=other, authoritative=True)
-    with pytest.raises(ObservationRejected, match="source_key_mismatch"):
+    with pytest.raises(ObservationRejected, match="provenance_conflict"):
         await write_org_parent(db, org_id, p2, source_key_id=api_key_id, authoritative=True)
     row = await db.fetchrow("SELECT parent_id FROM organizations WHERE id=$1", org_id)
     assert row["parent_id"] == p1  # untouched

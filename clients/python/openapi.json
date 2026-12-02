@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "power-map",
-    "version": "0.91.0"
+    "version": "0.91.1"
   },
   "paths": {
     "/health": {
@@ -8068,7 +8068,7 @@
           "name"
         ],
         "title": "ObservationPersonName",
-        "description": "A name claim included in a person observation.\n\nIdentity = ``(name, name_type, locale, script)`` on the addressed person: an\nexact re-send is a no-op. ``sort_as`` and ``parts`` are payload, written once.\n\n``op`` (#845): ``observe`` (default) adds the name if the person does not\nhold it; ``retract`` deletes the public row of this identity **that the\ncalling key added** — another key's, or one with no recorded key, rejects\nthe observation ``name_provenance_conflict``. On a retract every field but\nthe identity is ignored.\n\n``citations`` (#845): evidence for this name, attached to the name row —\nnew or already held — in the same transaction. ``field_name`` is ``name``\nor omitted."
+        "description": "A name claim included in a person observation.\n\nIdentity = ``(name, name_type, locale, script)`` on the addressed person: an\nexact re-send is a no-op. ``sort_as`` and ``parts`` are payload, written once.\n\n``op`` (#845): ``observe`` (default) adds the name if the person does not\nhold it; ``retract`` deletes the public row of this identity **that the\ncalling key added** — another key's, or one with no recorded key, rejects\nthe observation ``provenance_conflict``. On a retract every field but\nthe identity is ignored.\n\n``citations`` (#845): evidence for this name, attached to the name row —\nnew or already held — in the same transaction. ``field_name`` is ``name``\nor omitted."
       },
       "ObservationPersonNameParts": {
         "properties": {

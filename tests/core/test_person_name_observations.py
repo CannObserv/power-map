@@ -388,7 +388,7 @@ async def test_retract_of_another_keys_name_is_rejected(db, person_id, key_id):
     with pytest.raises(ObservationRejected) as exc:
         await write_person_names(db, person_id, key_id, [_retract()])
 
-    assert exc.value.detail == NameRejectReason.PROVENANCE_CONFLICT == "name_provenance_conflict"
+    assert exc.value.detail == NameRejectReason.PROVENANCE_CONFLICT == "provenance_conflict"
 
 
 async def test_retract_of_an_unstamped_name_is_rejected(db, person_id, key_id):
@@ -397,7 +397,7 @@ async def test_retract_of_an_unstamped_name_is_rejected(db, person_id, key_id):
     with pytest.raises(ObservationRejected) as exc:
         await write_person_names(db, person_id, key_id, [_retract("Jodi Example", "legal")])
 
-    assert exc.value.detail == "name_provenance_conflict"
+    assert exc.value.detail == "provenance_conflict"
     assert await _names(db, person_id) == {("Jodi Example", "legal")}
 
 
@@ -577,7 +577,7 @@ async def test_retract_sees_only_the_public_twin(db, person_id, key_id):
     with pytest.raises(ObservationRejected) as exc:
         await write_person_names(db, person_id, key_id, [_retract()])
 
-    assert exc.value.detail == "name_provenance_conflict"
+    assert exc.value.detail == "provenance_conflict"
 
 
 # ---------------------------------------------------------------------------
