@@ -204,8 +204,24 @@ That order leaves sessions out, and since 2026-09-29 a login-shell session no lo
 the top of `~/.profile` raises the shell's own `oom_score_adj` from -1000 to 0, which needs no
 privilege and which its children inherit. VS Code's remote session is a login `bash`, so its
 server and `claude` now rank first, the order #588 wanted. It lives in the home directory, not
-this repo (a rebuilt VM re-adds it; revert: `~/.profile.pre-586`), and `sshd-session` stays at
--1000. Read the live order from `/proc` (`comm` only, never the cmdline):
+this repo, so a rebuilt VM re-adds it by hand, verbatim (revert: `~/.profile.pre-586`):
+
+```sh
+# CannObserv/power-map#586: exe.dev starts every session at oom_score_adj -1000,
+# which the OOM killer never picks, so it kills production instead. Record what
+# exe.dev gave the session (#946; the outermost login shell's, kept by nested
+# ones), then raise our own score. Needs no privilege; children inherit both.
+: "${POWER_MAP_LOGIN_OOM_ADJ:=$(cat /proc/$$/oom_score_adj 2>/dev/null)}"
+export POWER_MAP_LOGIN_OOM_ADJ
+if [ "$(cat /proc/$$/oom_score_adj 2>/dev/null)" = -1000 ]; then
+    echo 0 > /proc/$$/oom_score_adj 2>/dev/null
+fi
+```
+
+Since the 2026-12-02 reboot exe.dev spawns the login shell straight from `exe-init`
+(no `sshd`), so after the raise no process in a session shows exe.dev's value; the
+recorded `POWER_MAP_LOGIN_OOM_ADJ` is what `tests/test_infra_host_memory.py` pins to
+-1000, and the test pins the block above against the live `~/.profile`. Read the live order from `/proc` (`comm` only, never the cmdline):
 `for d in /proc/[0-9]*; do a=$(cat $d/oom_score_adj 2>/dev/null) && [ "$a" != -1000 ] && echo "$(cat $d/oom_score) $a $(cat $d/comm)"; done 2>/dev/null | sort -rn | head`
 
 ### Tailnet (#568)
