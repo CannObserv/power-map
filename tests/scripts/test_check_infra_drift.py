@@ -557,3 +557,58 @@ def test_wanted_by_with_spaces_around_the_equals_is_still_checked(host):
     install("power-map-x.service", unit, unit)
 
     assert _kinds(run()) == {"power-map-x.service": drift.DISABLED}
+
+
+# --- the resolvconf shim (#944) ----------------------------------------------
+
+
+def _shim(root: Path, path: str = "/usr/sbin/resolvconf") -> None:
+    """The symlink `systemd-resolved` ships: dangling under a fake root, as on a rescue mount."""
+    on_disk = root / path.lstrip("/")
+    on_disk.parent.mkdir(parents=True, exist_ok=True)
+    on_disk.symlink_to("../bin/resolvectl")
+
+
+@pytest.mark.parametrize("path", drift.RESOLVCONF_PATHS)
+def test_a_resolvconf_on_tailscaleds_path_is_drift(host, path):
+    """2026-12-02: tailscaled read its own resolv.conf header as resolvconf's, found
+    this shim, took it for openresolv and lost every public name. Any `resolvconf`
+    re-arms that at the next tailscaled start."""
+    _, run, root = host
+    _shim(root, path)
+
+    findings = run()
+
+    assert [(f.kind, f.installed) for f in findings] == [(drift.RESOLVCONF, Path(path))]
+    assert drift.exit_code(findings) == drift.EXIT_DRIFT
+
+
+def test_the_diverted_shim_is_clean(host):
+    _, run, root = host
+    (root / "usr/sbin").mkdir(parents=True)
+    (root / "usr/sbin/resolvconf.disabled-by-power-map").symlink_to("../bin/resolvectl")
+
+    assert run() == []
+
+
+def test_the_shim_paths_cover_tailscaleds_unit_path():
+    """systemd's default PATH for a system unit, minus the merged-/usr aliases."""
+    assert set(drift.RESOLVCONF_PATHS) == {
+        "/usr/local/sbin/resolvconf",
+        "/usr/local/bin/resolvconf",
+        "/usr/sbin/resolvconf",
+        "/usr/bin/resolvconf",
+    }
+
+
+def test_a_resolvconf_names_the_diversion(tmp_path, monkeypatch, capsys):
+    infra, root = _cli_host(tmp_path, UNIT)
+    _shim(root)
+    code = _main(monkeypatch, "--infra", str(infra), "--root", str(root))
+    out = capsys.readouterr().out
+
+    assert code == drift.EXIT_DRIFT
+    assert "/usr/sbin/resolvconf" in out
+    assert "dpkg-divert" in out
+    assert "Tailnet (#568)" in out
+    assert "Tailnet (#568)" in COMMANDS_MD.read_text()

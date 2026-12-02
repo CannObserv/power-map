@@ -21,6 +21,14 @@ commit) and classifies:
 - **disabled** — an installed unit's ``WantedBy=`` / ``RequiredBy=`` target
   lacks its ``.wants/`` / ``.requires/`` link (copied, never enabled): a
   timer that reads correctly and never fires. Exit 3;
+- **resolvconf** — a ``resolvconf`` binary sits on tailscaled's PATH (#944):
+  exit 3. Not a repo file but host state the tailnet's DNS depends on. On
+  2026-12-02 tailscaled read the header of its own ``/etc/resolv.conf`` (it
+  names ``.../s/resolvconf-overwrite``) as resolvconf's, found the
+  ``systemd-resolved`` package's shim, took it for openresolv and lost its
+  upstream: every public name SERVFAILed, the DB host's included. The host
+  diverts the shim away; this catches it coming back (a reinstall, a rebuilt
+  VM, a reverted diversion) before the next tailscaled start re-arms it;
 - **comments only** — directives identical, comments or blank lines not: a
   WARNING and exit 4, which the unit's ``SuccessExitStatus=4`` counts as
   success. Harmless to run, but the host is no longer byte-identical to the
@@ -36,7 +44,7 @@ Read-only and unprivileged: every installed copy here is world-readable.
 Installing stays a deliberate human step (restarts and ``daemon-reload`` touch
 production), so the remedy is named, never run.
 
-Exit codes: 0 = identical; 3 = directive drift, missing, orphan or disabled
+Exit codes: 0 = identical; 3 = directive drift, missing, orphan, disabled or resolvconf
 (outranks the rest); 1 = a copy could not be read, or the manifest is
 unreadable or does not match ``infra/``; 4 = comments only.
 
@@ -75,7 +83,16 @@ ORPHAN = "orphan"
 UNREADABLE = "unreadable"
 COMMENT = "comment"
 DISABLED = "disabled"
-_DRIFT_KINDS = frozenset({DIRECTIVE, MISSING, ORPHAN, DISABLED})
+RESOLVCONF = "resolvconf"
+_DRIFT_KINDS = frozenset({DIRECTIVE, MISSING, ORPHAN, DISABLED, RESOLVCONF})
+# systemd's default PATH for a system unit, tailscaled's included. /sbin and /bin
+# are merged-/usr aliases here, so listing them would report one file twice.
+RESOLVCONF_PATHS = (
+    "/usr/local/sbin/resolvconf",
+    "/usr/local/bin/resolvconf",
+    "/usr/sbin/resolvconf",
+    "/usr/bin/resolvconf",
+)
 # [Install] keys that `systemctl enable` turns into a link, and the link's directory.
 _ENABLE_KEYS = {b"WantedBy": ".wants", b"RequiredBy": ".requires"}
 
@@ -88,6 +105,10 @@ REMEDY = (
     "§ Service Management or § Scheduled timers; it names the reload or restart it needs"
 )
 DISABLED_REMEDY = "disabled: sudo systemctl enable --now <unit>"
+RESOLVCONF_REMEDY = (
+    "resolvconf: sudo dpkg-divert --local --rename --divert <path>.disabled-by-power-map "
+    "--add <path>, then sudo systemctl restart tailscaled — docs/COMMANDS.md § Tailnet (#568)"
+)
 # Nothing in the repo to re-install: the copy goes, or its file comes back.
 ORPHAN_REMEDY = (
     "orphan: disable it if it is a timer, sudo rm it, then daemon-reload — or "
@@ -244,8 +265,17 @@ def missing_links(repo_raw: bytes, installed: Path, root: Path) -> list[Path]:
     return [link for link in links if not os.path.lexists(_on_disk(root, link))]
 
 
+def resolvconf_shims(root: Path) -> list[Finding]:
+    """Every ``resolvconf`` on tailscaled's PATH; a dangling link counts (a rescue mount)."""
+    return [
+        Finding(RESOLVCONF, "", Path(path))
+        for path in RESOLVCONF_PATHS
+        if os.path.lexists(_on_disk(root, Path(path)))
+    ]
+
+
 def audit(infra: Path, manifest: dict[str, Path], root: Path = Path("/")) -> list[Finding]:
-    """Every finding for this manifest, the orphans last."""
+    """Every finding for this manifest, the orphans then any resolvconf shim last."""
     findings = []
     for rel, installed in sorted(manifest.items()):
         finding = compare(infra, rel, installed, root)
@@ -256,7 +286,7 @@ def audit(infra: Path, manifest: dict[str, Path], root: Path = Path("/")) -> lis
             if unlinked:
                 detail = ", ".join(str(link) for link in unlinked)
                 findings.append(Finding(DISABLED, rel, installed, detail))
-    return findings + orphans(manifest, root)
+    return findings + orphans(manifest, root) + resolvconf_shims(root)
 
 
 def exit_code(findings: list[Finding]) -> int:
@@ -286,6 +316,12 @@ def _report(findings: list[Finding], checked: int) -> None:
             )
         elif f.kind == DISABLED:
             logger.error("infra drift: %s is installed but not enabled: no %s", f.repo, f.detail)
+        elif f.kind == RESOLVCONF:
+            logger.error(
+                "infra drift: %s is on tailscaled's PATH; the next tailscaled start can take "
+                "it for openresolv and drop every public name (#944)",
+                f.installed,
+            )
         elif f.kind == UNREADABLE:
             logger.error("infra drift: cannot compare %s → %s: %s", f.repo, f.installed, f.detail)
         else:
@@ -297,6 +333,8 @@ def _report(findings: list[Finding], checked: int) -> None:
         logger.warning("infra drift: %s", DISABLED_REMEDY)
     if ORPHAN in kinds:
         logger.warning("infra drift: %s", ORPHAN_REMEDY)
+    if RESOLVCONF in kinds:
+        logger.warning("infra drift: %s", RESOLVCONF_REMEDY)
     noun = "file" if checked == 1 else "files"
     logger.info("infra drift: %d %s checked, %d finding(s)", checked, noun, len(findings))
 
