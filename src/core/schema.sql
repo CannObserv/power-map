@@ -762,6 +762,13 @@ CREATE TABLE IF NOT EXISTS contact_methods (
 CREATE INDEX IF NOT EXISTS idx_contact_methods_entity
     ON contact_methods(entity_type, entity_id);
 
+-- Person email lookup (#875): POST /people/lookup-by-email matches lower(value)
+-- among Person emails, repeating this predicate word for word. Non-unique: one
+-- address may sit on two Persons until a merge resolves them.
+CREATE INDEX IF NOT EXISTS idx_contact_methods_person_email_lower
+    ON contact_methods (lower(value))
+    WHERE entity_type = 'person' AND contact_type = 'email';
+
 -- Web URLs and social links for any entity; link_type_id references link_types
 CREATE TABLE IF NOT EXISTS links (
     id            TEXT        PRIMARY KEY,
@@ -2753,6 +2760,15 @@ INSERT INTO api_key_scope_types (id, display_name, description) VALUES
     ('assignment_relationships:read',
      'Assignment Relationships: Read',
      'Read role-assignment relationships via GET /api/v1/assignments/{pm_assignment_id}/relationships')
+ON CONFLICT (id) DO NOTHING;
+
+-- Person email lookup scope (#875). Its own grant, not any read key: the lookup
+-- confirms whether an address belongs to a Person, and a Person's addresses are
+-- never served. Granted per key in Settings -> API keys.
+INSERT INTO api_key_scope_types (id, display_name, description) VALUES
+    ('email_lookup:read',
+     'Email Lookup: Read',
+     'Find the Person(s) holding an email contact method via POST /api/v1/people/lookup-by-email (returns ids and displayed names, never the address)')
 ON CONFLICT (id) DO NOTHING;
 
 -- =============================================================================

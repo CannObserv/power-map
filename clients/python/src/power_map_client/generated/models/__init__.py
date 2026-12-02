@@ -132,6 +132,10 @@ from .ownership import Ownership
 from .partial_date import PartialDate
 from .people_observation_request import PeopleObservationRequest
 from .person_detail import PersonDetail
+from .person_email_holder import PersonEmailHolder
+from .person_email_lookup_meta import PersonEmailLookupMeta
+from .person_email_lookup_request import PersonEmailLookupRequest
+from .person_email_lookup_response import PersonEmailLookupResponse
 from .person_identifier import PersonIdentifier
 from .person_name import PersonName
 from .person_name_type_entry import PersonNameTypeEntry
@@ -293,6 +297,10 @@ __all__ = (
     "PartialDate",
     "PeopleObservationRequest",
     "PersonDetail",
+    "PersonEmailHolder",
+    "PersonEmailLookupMeta",
+    "PersonEmailLookupRequest",
+    "PersonEmailLookupResponse",
     "PersonIdentifier",
     "PersonName",
     "PersonNameTypeEntry",

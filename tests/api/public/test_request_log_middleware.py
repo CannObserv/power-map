@@ -548,6 +548,49 @@ async def test_body_tee_preserves_downstream_and_captures_body(client, db, obs_k
     assert row["response_body"] is not None
 
 
+@pytest_asyncio.fixture(loop_scope="session")
+async def email_lookup_key(db):
+    """API key with email_lookup:read (#875), committed so the capture can see it."""
+    uid = generate_id()
+    kid = generate_id()
+    raw = "pm_" + os.urandom(16).hex()
+    await db.execute("INSERT INTO app_users (id, email) VALUES ($1,$2)", uid, "arl_email@test.com")
+    await db.execute(
+        "INSERT INTO api_keys (id, user_id, label, key_prefix, key_hash) VALUES ($1,$2,$3,$4,$5)",
+        kid,
+        uid,
+        "ARL Email Lookup Key",
+        raw[:8],
+        hashlib.sha256(raw.encode()).hexdigest(),
+    )
+    await db.execute(
+        "INSERT INTO api_key_scopes (api_key_id, scope_id) VALUES ($1,'email_lookup:read')", kid
+    )
+    yield raw, kid
+    await drop_committed_key(db, kid, uid)
+
+
+@pytest.mark.integration
+async def test_email_lookup_logs_no_body_and_no_address(client, db, email_lookup_key):
+    """#875: the lookup's address rides in the body, and the log keeps no body
+    outside the observations group, so no copy of the address lands here."""
+    raw, kid = email_lookup_key
+    resp = await client.post(
+        "/api/v1/people/lookup-by-email",
+        json={"email": "arl-875@example.org"},
+        headers={"X-API-Key": raw},
+    )
+    assert resp.status_code == 200, resp.text
+    row = await _poll_row(
+        db, "SELECT * FROM api_request_log WHERE api_key_id=$1 ORDER BY id DESC LIMIT 1", kid
+    )
+    assert row is not None
+    assert row["path"] == "/api/v1/people/lookup-by-email"
+    assert row["request_body"] is None
+    assert row["response_body"] is None
+    assert "arl-875" not in str(dict(row))
+
+
 # ---------------------------------------------------------------------------
 # Step 4 — domain enrichment (unit, no DB)
 # ---------------------------------------------------------------------------
