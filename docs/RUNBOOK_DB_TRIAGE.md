@@ -58,6 +58,7 @@ uv run "${env_args[@]}" python -m scripts.check_egress_ip   # one comparison, no
 | `DO API attempt n/3 failed … retrying` | a transient API failure being retried; fine if a later line says `source: the DO API` |
 | `DO API allowlist lookup failed — falling back`, then `cannot verify egress IP …` | **no alert** (#839): the API stayed down and the fallback disagrees. Usually the fallback is stale. Confirm with `curl -fsS localhost:8000/ready` (ok = the DB is reachable), then bring `EGRESS_EXPECTED_IPS` up to date (§ Fix step 1). Before #839 this read as `DRIFT … (source: EGRESS_EXPECTED_IPS)` and alerted |
 | `DRIFT … (source: EGRESS_EXPECTED_IPS)` | a host with no `DO_API_TOKEN`, where the env var is the only list: treat as real → § Fix |
+| `egress guard BLIND — this host cannot resolve public names …` | exit 6, `resolver` (#944): no echo service's name resolves, so neither does the DB host. Not the DO side → § Name resolution |
 | `egress guard UNREADABLE — the DO API refused …` | exit 5, `unreadable` (#833): a 401/403/404 or no such cluster. The guard is blind, whatever the fallback says; the traceback above names the status. Re-mint `DO_API_TOKEN` (or fix `--cluster`) in `/etc/power-map/.env` |
 
 ### Fix
@@ -133,11 +134,28 @@ path) reads as `db_error` on a running service. On a restart it is worse: `ExecS
 `apply-schema.sh` connects first and fails, so :8000 never comes up (`unreachable`). First
 move: § Connection boundary → *TLS failures*.
 
+### Name resolution
+
 A `gaierror` / `Temporary failure in name resolution` in the traceback, with `getent hosts
 <cluster host>` failing too, is not the DB: since #568 `tailscaled` answers every DNS lookup
-(MagicDNS). `systemctl status tailscaled`, then `tailscale debug prefs | grep CorpDNS` (must be
-true). Last resort while it is down: `sudo cp /etc/resolv.pre-tailscale-backup.conf
-/etc/resolv.conf`, then `sudo systemctl restart tailscaled` once it is healthy to hand DNS back.
+(MagicDNS). The egress guard checks in `resolver` (exit 6, #944) in this state. In order:
+
+1. `systemctl status tailscaled`, then `tailscale debug prefs | grep CorpDNS` (must be true).
+2. `tailscale status` with a `dns-read-os-config-failed` health warning, and
+   `journalctl -u tailscaled | grep 'dns: \['` reading `rc=resolvconf resolvconf=openresolv`:
+   tailscaled took the `systemd-resolved` shim for openresolv and has no upstream (the
+   2026-12-02 reboot outage). Fix: divert the shim and restart tailscaled —
+   [COMMANDS.md § Tailnet (#568)](COMMANDS.md#tailnet-568). Durable.
+3. Last resort only, if tailscaled itself will not run: `sudo tailscale set --accept-dns=false`
+   (tailscaled restores `/etc/resolv.pre-tailscale-backup.conf` itself). Public names come back;
+   `index…ts.net`, `notifier` and `status` stop resolving, so SocratiCode and every co-status
+   check-in fail until `--accept-dns=true`. Copying the backup over `resolv.conf` by hand is
+   **not** a fix: the next tailscaled start rewrites it.
+
+Then the egress IP: a reboot can rotate it as well (2026-12-02 did both), and the guard is
+blind while names fail, so re-run it once they resolve —
+`sudo systemctl start power-map-egress-ip.service` — before any restart (§ Restarting during an
+outage).
 
 ### Scheduled guards
 

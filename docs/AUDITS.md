@@ -418,7 +418,9 @@ still a hand-maintained copy, though: on every rotation, update
 as drift (#839; [RUNBOOK_DB_TRIAGE.md § Fix](RUNBOOK_DB_TRIAGE.md#fix)). Two readings are deliberately not drift: an **empty**
 Trusted Sources list means DO is applying no IP restriction at all, which is
 reported rather than alerted; and losing every lookup service is a WARNING at
-exit 0, because "I cannot tell" is not "it changed". A third (#839): with a token
+exit 0, because "I cannot tell" is not "it changed" — unless no service's *name*
+resolves either: that is this host's resolver, the DB host fails with it, and the
+run exits 6, `resolver` (#944). A third (#839): with a token
 present, a fallback mismatch after the API failed is a `cannot verify` WARNING at
 exit 0. The hand-kept copy is the likelier suspect, and `power-map-ready` catches
 a real cut-off. With no token the env var is the only list, so there it still
@@ -500,6 +502,14 @@ file's path agrees with its `sudo install -t` line.
   no repo file accounts for), or a **disabled** unit (installed, but the `.wants/`
   link its `WantedBy=` asks for, or `RequiredBy=`'s `.requires/`, is absent):
   exit 3. The journal shows the directive diff.
+- **resolvconf** (#944): host state rather than a copy. Any `resolvconf` on
+  tailscaled's PATH (`/usr/{local/,}{s,}bin`) is exit 3: at its next start
+  tailscaled can take the `systemd-resolved` shim for openresolv and drop every
+  public name, as on 2026-12-02. The fix is the diversion in
+  [COMMANDS.md § Tailnet (#568)](COMMANDS.md#tailnet-568).
+- **journal-masked** (#944, provisioner#3): `systemd-journal-flush.service` masked
+  (a `/dev/null` link), as the Feb-2026 image ships it. journald then never leaves
+  `/run` and a reboot erases the journal. Exit 3; fix: `systemctl unmask` it.
 - **Comments only**: a WARNING and exit 4, which the unit's `SuccessExitStatus=4`
   counts as success. The copy works, but is no longer byte-identical. Re-copy
   it at the next install.
