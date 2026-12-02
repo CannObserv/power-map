@@ -178,6 +178,11 @@ sudo install -m644 -t /etc/needrestart/conf.d infra/needrestart.conf.d/power-map
 sudo needrestart -m u -r l -b   # expect "Disabling Ubuntu mode, ..." (only the conf prints it)
 sudo apt-get purge -y earlyoom   # retired (#588); a no-op where it was never installed
 sudo install -m644 -t /etc/apt/preferences.d infra/apt-preferences.d/90-power-map-origins.pref
+
+# Persistent journal (#944) — the boot before a reboot stays readable; capped at 200 M
+sudo install -Dm644 -t /etc/systemd/journald.conf.d infra/journald.conf.d/90-power-map-persistent.conf
+sudo systemctl restart systemd-journald && sudo journalctl --flush
+journalctl --list-boots | tail -2   # after the next reboot: expect two boots
 ```
 
 `power-map.service`'s `MemoryLow=` is only as good as `system.slice`'s: cgroup2 here is
@@ -212,7 +217,27 @@ served through the exe.dev proxy. Joining pattern and key hygiene: CannObserv/re
 `--accept-dns` rewrote `/etc/resolv.conf` to MagicDNS (original kept at
 `/etc/resolv.pre-tailscale-backup.conf`), so **every** lookup, the DB host's included, now goes
 through `tailscaled` — hence its OOM drop-in above, and the triage row in
-`docs/RUNBOOK_DB_TRIAGE.md`.
+`docs/RUNBOOK_DB_TRIAGE.md`. That is cohort parity, not an exception: every node runs
+`CorpDNS: true` in direct mode (notifier#43 D8, observo#631, CannObserv/processor#8).
+
+**The resolvconf shim is diverted away (#944).** The `systemd-resolved` package (masked, but
+installed with the image) ships `/usr/sbin/resolvconf -> resolvectl`. tailscaled picks its
+DNS manager once, at start: the header of its *own* `/etc/resolv.conf` names
+`…/s/resolvconf-overwrite`, so it reads the file as resolvconf's, finds the shim, takes it for
+openresolv, fails to read the OS config and keeps no upstream. MagicDNS names still answer;
+every public name, the DB host's included, SERVFAILs. That was the 2026-12-02 reboot outage.
+Signature: `journalctl -u tailscaled | grep 'dns: \['` shows `rc=resolvconf
+resolvconf=openresolv`, and `tailscale status` shows the `dns-read-os-config-failed` health
+warning. Healthy reads `resolvconf=no ret=direct` (or `rc=unknown ret=direct`). The diversion
+survives package upgrades; `power-map-infra-drift` fails while any `resolvconf` is back on
+tailscaled's PATH, and the egress guard alerts `resolver` while public names fail.
+
+```bash
+sudo dpkg-divert --local --rename --divert /usr/sbin/resolvconf.disabled-by-power-map --add /usr/sbin/resolvconf
+sudo systemctl restart tailscaled           # DNS blips ~2 s
+dpkg-divert --list | grep resolvconf        # the diversion
+# revert: sudo dpkg-divert --local --rename --remove /usr/sbin/resolvconf, then restart tailscaled
+```
 
 SocratiCode's index lives on co-index over this link; nothing of it is on this disk. Its config,
 the key's installation (notifier's `install_qdrant_key.sh`, key on stdin, never by hand), the
