@@ -1,6 +1,6 @@
 # Person lookup by a non-public email (design for #875)
 
-Status: **draft, awaiting operator approval.** Brief: #875 comment 7350422094. Its pre-flight corrections are in 7350979476.
+Status: **approved 2026-12-02** (decisions 1–5 as written, scope name `email_lookup:read`). Brief: #875 comment 7350422094. Its pre-flight corrections are in 7350979476.
 
 ## Goal
 
@@ -95,10 +95,10 @@ CREATE INDEX IF NOT EXISTS idx_contact_methods_person_email_lower
 - Observo's export and sign-off work (CannObserv/observo#852).
 - `PUBLIC_API.md:25`, which is already inaccurate (see 7350979476 § 6).
 
-## Operator decisions this doc asks for
+## Operator decisions (approved 2026-12-02)
 
 1. Transport: `POST /people/lookup-by-email`, body only (§ 1).
-2. Gate: scope `email_lookup:read`, granted to Observo's key at deploy (§ 2). The name is open to change.
+2. Gate: scope `email_lookup:read`, granted to Observo's key at deploy (§ 2).
 3. Attach: admin entry recommended; observation not recommended, but left working (§ 3).
 4. Archived not returned; merged handled by the merge itself (§ 4).
 5. Index: partial, non-unique, on `lower(value)` (§ 5).
