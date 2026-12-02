@@ -34,7 +34,8 @@ async def test_index_is_partial_on_lower_value_and_not_unique(db_pool):
 async def test_the_lookup_query_uses_the_index(db_pool):
     """The route's SQL repeats the partial predicate, so the planner picks the
     index once Person emails are many: 2,000 seeded in a rolled-back transaction,
-    then ANALYZE (its statistics roll back with it)."""
+    then ANALYZE. Its row estimate (``pg_class.reltuples``) is written in place
+    and survives the rollback, so a second ANALYZE afterwards puts it back."""
     async with db_pool.acquire() as conn:
         tr = conn.transaction()
         await tr.start()
@@ -55,5 +56,11 @@ async def test_the_lookup_query_uses_the_index(db_pool):
             )
         finally:
             await tr.rollback()
+            await conn.execute("ANALYZE contact_methods")
+        reltuples, rows = await conn.fetchrow(
+            "SELECT (SELECT reltuples FROM pg_class WHERE relname = 'contact_methods'),"
+            " (SELECT count(*) FROM contact_methods)"
+        )
     text = "\n".join(r[0] for r in plan)
     assert INDEX in text, text
+    assert reltuples == rows, "the seeded rows' row estimate outlived the rollback"
