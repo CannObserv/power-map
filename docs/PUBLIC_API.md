@@ -26,10 +26,14 @@ Read endpoints are accessible with any valid key, except the reads listed below 
 
 | Scope | Used by |
 |-------|---------|
-| `observations:write` | `POST /*/observations` endpoints |
+| `observations:write` | `POST /*/observations` endpoints, except the citation and assignment-relationship ones below |
 | `voice_embeddings:write` | `POST /api/v1/people/{id}/embeddings`, `PATCH /api/v1/people/{id}/embeddings/{eid}`, `DELETE /api/v1/people/{id}/embeddings/{eid}`, `DELETE /api/v1/people/{id}/embeddings`, `POST /api/v1/people/{id}/embeddings/{eid}/restore` |
 | `voice_embeddings:read` | `POST /api/v1/people/identify`, `POST /api/v1/people/identify-batch`, `POST /api/v1/people/verify`, `POST /api/v1/people/verify-batch`, `POST /api/v1/people/embeddings/presence`, `GET /api/v1/people/{id}/embeddings` — required for all biometric data reads |
 | `email_lookup:read` | `POST /api/v1/people/lookup-by-email` — confirms whether an address belongs to a Person (#875) |
+| `citations:write` | `POST /api/v1/citations/{entity_type}/{id}/observations` (#319) |
+| `citations:read` | `GET /api/v1/citations/{entity_type}/{id}`, `POST /api/v1/citations/lookup` |
+| `assignment_relationships:write` | `POST /api/v1/assignment-relationships/observations` (#301) |
+| `assignment_relationships:read` | `GET /api/v1/assignments/{pm_assignment_id}/relationships` |
 
 ---
 
