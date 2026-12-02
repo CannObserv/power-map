@@ -507,6 +507,9 @@ file's path agrees with its `sudo install -t` line.
   tailscaled can take the `systemd-resolved` shim for openresolv and drop every
   public name, as on 2026-12-02. The fix is the diversion in
   [COMMANDS.md § Tailnet (#568)](COMMANDS.md#tailnet-568).
+- **journal-masked** (#944, provisioner#3): `systemd-journal-flush.service` masked
+  (a `/dev/null` link), as the Feb-2026 image ships it. journald then never leaves
+  `/run` and a reboot erases the journal. Exit 3; fix: `systemctl unmask` it.
 - **Comments only**: a WARNING and exit 4, which the unit's `SuccessExitStatus=4`
   counts as success. The copy works, but is no longer byte-identical. Re-copy
   it at the next install.

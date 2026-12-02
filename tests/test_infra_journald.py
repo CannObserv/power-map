@@ -1,59 +1,30 @@
-"""The journal survives a reboot (#944).
+"""The journal survives a reboot (#944, provisioner#3).
 
 On 2026-12-02 the VM rebooted into an outage and only the new boot was
-readable. The exeuntu image sets ``Storage=persistent``
+readable. The Feb-2026 exeuntu image sets ``Storage=persistent``
 (``/etc/systemd/journald.conf.d/persistent.conf``) but masks
-``systemd-journal-flush.service``. Both files are dated 2026-02-18 21:51:37, the
-image's build. Nothing ever asks journald to flush, so it never leaves
-``/run/log/journal``, and a reboot empties that. ``/var/log/journal`` sat empty.
+``systemd-journal-flush.service``, so journald never leaves ``/run/log/journal``.
 
-The fix is a tracked oneshot that does the masked unit's one job. It does not
-unmask exe.dev's unit: a mask is host state no repo file can carry, and this
-unit is under ``power-map-infra-drift``'s missing and disabled checks. The cap
-is the cohort's (provisioner#61, ``zz-cannobserv-journal.conf``, 512M), so no
-power-map drop-in sets one: ``zz-`` sorts after it and would win anyway.
+The fix is the cohort's (address-validator#241, wslcb-licensing-tracker#186):
+unmask the flush, a static ``sysinit.target`` dependency, so no enable is needed.
+``power-map-infra-drift`` fails while it is masked. The cap is the cohort's
+(provisioner#61, ``zz-cannobserv-journal.conf``, 512M), which sorts after any
+power-map drop-in and would win anyway, so power-map ships none.
 """
 
-import configparser
 from pathlib import Path
 
-from scripts.check_infra_drift import MANIFEST, load_manifest, repo_files
+from scripts.check_infra_drift import repo_files
 
 INFRA = Path(__file__).resolve().parents[1] / "infra"
-UNIT = INFRA / "power-map-journal-flush.service"
 COMMANDS_MD = INFRA.parent / "docs" / "COMMANDS.md"
 
 
-def _unit() -> configparser.ConfigParser:
-    parser = configparser.ConfigParser(strict=False, interpolation=None)
-    parser.optionxform = str
-    parser.read_string(UNIT.read_text())
-    return parser
+def test_commands_md_unmasks_the_flush():
+    text = COMMANDS_MD.read_text()
+    assert "sudo systemctl unmask systemd-journal-flush.service" in text
 
 
-def test_the_unit_flushes_the_runtime_journal_once():
-    service = _unit()["Service"]
-    assert service["Type"] == "oneshot"
-    assert service["ExecStart"] == "/usr/bin/journalctl --flush"
-    assert "User" not in service  # the flush needs root
-
-
-def test_the_unit_waits_for_var_and_journald():
-    unit = _unit()["Unit"]
-    assert "/var/log/journal" in unit["RequiresMountsFor"]
-    assert "systemd-journald.service" in unit["After"].split()
-
-
-def test_the_unit_runs_every_boot():
-    assert _unit()["Install"]["WantedBy"] == "multi-user.target"
-
-
-def test_the_unit_is_tracked_and_installed_by_name():
-    assert MANIFEST.exists()
-    assert load_manifest(MANIFEST)[UNIT.name] == Path("/etc/systemd/system") / UNIT.name
-    assert f"infra/{UNIT.name}" in COMMANDS_MD.read_text()
-
-
-def test_no_power_map_drop_in_sets_the_journal_cap():
-    """The cohort owns the cap; a power-map one would be silently overridden."""
-    assert not any(rel.startswith("journald.conf.d/") for rel in repo_files(INFRA))
+def test_no_power_map_unit_stands_in_for_the_flush():
+    """The cohort unmasks; a stand-in oneshot would diverge from it."""
+    assert not any("journal" in rel for rel in repo_files(INFRA))

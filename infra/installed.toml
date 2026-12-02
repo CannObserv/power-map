@@ -34,7 +34,6 @@
 "power-map-seat-occupancy.timer" = "/etc/systemd/system/power-map-seat-occupancy.timer"
 "power-map-infra-drift.service" = "/etc/systemd/system/power-map-infra-drift.service"
 "power-map-infra-drift.timer" = "/etc/systemd/system/power-map-infra-drift.timer"
-"power-map-journal-flush.service" = "/etc/systemd/system/power-map-journal-flush.service"
 "needrestart.conf.d/power-map.conf" = "/etc/needrestart/conf.d/power-map.conf"
 "apt-preferences.d/90-power-map-origins.pref" = "/etc/apt/preferences.d/90-power-map-origins.pref"
 "sysctl.d/90-power-map-memory.conf" = "/etc/sysctl.d/90-power-map-memory.conf"

@@ -612,3 +612,50 @@ def test_a_resolvconf_names_the_diversion(tmp_path, monkeypatch, capsys):
     assert "dpkg-divert" in out
     assert "Tailnet (#568)" in out
     assert "Tailnet (#568)" in COMMANDS_MD.read_text()
+
+
+# --- the masked journal flush (#944, provisioner#3) ---------------------------
+
+
+def _mask(root: Path, target: str = "/dev/null") -> Path:
+    link = root / drift.JOURNAL_FLUSH.lstrip("/")
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(target)
+    return link
+
+
+def test_a_masked_journal_flush_is_drift(host):
+    """The Feb-2026 image masks it, so journald never leaves /run and a reboot erases
+    the boot that went down (2026-12-02). address-validator#241 and wslcb#186
+    unmasked it; this catches the mask coming back."""
+    _, run, root = host
+    _mask(root)
+
+    findings = run()
+
+    assert [(f.kind, f.installed) for f in findings] == [
+        (drift.JOURNAL_MASKED, Path(drift.JOURNAL_FLUSH))
+    ]
+    assert drift.exit_code(findings) == drift.EXIT_DRIFT
+
+
+def test_an_unmasked_journal_flush_is_clean(host):
+    _, run, _ = host
+    assert run() == []
+
+
+def test_a_real_override_of_the_flush_is_not_a_mask(host):
+    """Only a link to /dev/null masks; anything else there is someone's override."""
+    _, run, root = host
+    _mask(root, "/lib/systemd/system/systemd-journal-flush.service")
+    assert run() == []
+
+
+def test_a_masked_flush_names_unmask(tmp_path, monkeypatch, capsys):
+    infra, root = _cli_host(tmp_path, UNIT)
+    _mask(root)
+    code = _main(monkeypatch, "--infra", str(infra), "--root", str(root))
+    out = capsys.readouterr().out
+
+    assert code == drift.EXIT_DRIFT
+    assert "systemctl unmask systemd-journal-flush" in out

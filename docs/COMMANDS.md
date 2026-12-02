@@ -179,10 +179,11 @@ sudo needrestart -m u -r l -b   # expect "Disabling Ubuntu mode, ..." (only the 
 sudo apt-get purge -y earlyoom   # retired (#588); a no-op where it was never installed
 sudo install -m644 -t /etc/apt/preferences.d infra/apt-preferences.d/90-power-map-origins.pref
 
-# Persistent journal (#944): the image masks systemd-journal-flush, so journald
-# stays in /run and a reboot loses the boot that went down. This does the flush.
-sudo cp infra/power-map-journal-flush.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now power-map-journal-flush
+# Persistent journal (#944, provisioner#3): the Feb-2026 image masks the flush, so
+# journald stays in /run and a reboot erases the boot that went down. Unmask, as
+# address-validator#241 and wslcb#186 did; it is static (sysinit.target), no enable.
+# The cap is the cohort's 512M (zz-cannobserv-journal.conf); infra-drift flags a re-mask.
+sudo systemctl unmask systemd-journal-flush.service && sudo journalctl --flush
 journalctl --list-boots | tail -2   # after the next reboot: expect two boots
 ```
 
