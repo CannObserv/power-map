@@ -418,7 +418,7 @@ Even the create route uses `_rows.html` (not the new single row) when the new ro
 
 ## Sortable Table Headings (#895) and Archived Rows (#897)
 
-`sortable-table.js` sorts a fully rendered table client-side; first use is the person Role Assignments table. The gestures, NULL rules and decisions are in `docs/plans/2026-12-01-person-assignments-sort-filter-design.md`; ARIA is in [ACCESSIBILITY.md § Sortable headings](ACCESSIBILITY.md#sortable-headings-895).
+`sortable-table.js` sorts a fully rendered table client-side; used on person and role (#935) assignments. The gestures, NULL rules and decisions are in `docs/plans/2026-12-01-person-assignments-sort-filter-design.md`; ARIA is in [ACCESSIBILITY.md § Sortable headings](ACCESSIBILITY.md#sortable-headings-895).
 
 - **Markup.**
   - The table: `table[data-sortable][data-sort-default][data-sort-status]`.

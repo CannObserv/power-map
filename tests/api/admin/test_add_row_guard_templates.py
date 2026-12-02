@@ -59,9 +59,11 @@ ADD_BUTTON_WIRING = [
     ),
     # Role Assignments moved into its own section partial (#895/#897).
     ("admin/people/partials/_assignments_section.html", ["person-assignment-row-new"]),
+    # Role Assignments likewise (#935).
+    ("admin/roles/partials/_assignments_section.html", ["assignment-row-new"]),
     (
         "admin/roles/detail.html",
-        ["assignment-row-new", "email-row-new", "phone-row-new", "link-row-new"],
+        ["email-row-new", "phone-row-new", "link-row-new"],
     ),
     (
         "admin/role_assignments/detail.html",

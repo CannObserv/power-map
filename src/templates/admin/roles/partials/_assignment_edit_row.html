@@ -1,7 +1,8 @@
 {# admin/roles/partials/_assignment_edit_row.html — inline edit form for one assignment #}
+{% from "admin/macros/assignment_sort_attrs.html" import assignment_sort_attrs %}
 {% set show_role_window = role and (role.established_on or role.abolished_on) %}
 {% set role_window = 'Role: ' ~ (role.established_on or '?') ~ ' – ' ~ (role.abolished_on or 'present') if show_role_window else '' %}
-<tr id="assignment-row-{{ ra.id }}">
+<tr id="assignment-row-{{ ra.id }}" {{ assignment_sort_attrs(ra, {"person": ra.person_name}) }}>
   <td style="font-size:var(--font-size-sm);vertical-align:middle">
     <a href="/admin/people/{{ ra.person_id }}/">{{ ra.person_name or '(unnamed)' }}</a>
   </td>

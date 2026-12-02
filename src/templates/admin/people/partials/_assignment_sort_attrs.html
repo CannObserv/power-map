@@ -1,8 +1,0 @@
-{# admin/people/partials/_assignment_sort_attrs.html — the data-sort-* keys
-   sortable-table.js sorts a person-assignment row by (#895). Shared by the read
-   and edit rows, so a heading click mid-edit moves the edit row with its data.
-   Empty = missing (sorts last both ways); a current row's end is "present".
-   Status rank: 0 Current, 1 Former, 2 Archived. #}
-{% macro assignment_sort_attrs(ra) -%}
-data-sort-id="{{ ra.id }}" data-sort-org="{{ ra.org_name or '' }}" data-sort-role="{{ ra.role_title or '' }}" data-sort-start="{{ ra.start_date.isoformat() if ra.start_date else '' }}" data-sort-end="{{ 'present' if ra.is_current else (ra.end_date.isoformat() if ra.end_date else '') }}" data-sort-status="{{ 2 if ra.archived_at else (0 if ra.is_current else 1) }}"{% if ra.archived_at %} data-archived{% endif %}
-{%- endmacro %}
