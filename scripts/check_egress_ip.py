@@ -27,6 +27,10 @@ Three judgements worth keeping:
 - **Undeterminable is not drift.** If every echo service fails, the run logs a
   WARNING and exits 0. A third-party outage must not open an alert about our
   network — and the real failure would surface through ``/ready`` anyway.
+  **Unless our resolver is the cause (#944):** when no echo service's name
+  resolves either, the guard is blind *and* so is every DB connect, so it
+  exits 6 (``resolver``). On 2026-12-02 tailscaled lost its upstream and
+  SERVFAILed every public name; this guard said so only at WARNING.
 - **A non-IP body is not an IP.** Echo services have been known to answer 200
   with an HTML error page; parsing that as an address would "drift" every run.
 - **A fallback disagreement is not drift (#839).** With a token present, the
@@ -40,6 +44,8 @@ Exit codes: 0 = matches (or nothing trustworthy to compare against); 3 = drift (
 marks the unit failed, so it shows in ``systemctl --failed``, and the unit's
 co-status check-in alerts as ``drift``; #566). The new address is in the
 journal WARNING, which the alert points at; it never leaves the host.
+6 = resolver (#944): no echo service's name resolves, so this host's DNS
+(tailscaled, MagicDNS since #568) is down.
 5 = unreadable (#833): the DO API refused for good (401, 403, 404, no such
 cluster, a bad body). Judged by the cause, not by a count of runs: a refusal
 answers the same way every time, so the guard says it is blind in the run that
@@ -58,8 +64,10 @@ import argparse
 import ipaddress
 import os
 import sys
+from socket import gaierror, getaddrinfo
 from time import sleep
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 from scripts._do_api import DEFAULT_CLUSTER, fetch_allowed_ips
@@ -95,6 +103,25 @@ def lookup(services, *, timeout: float, opener=None) -> str | None:
     return None
 
 
+def names_unresolvable(services, *, resolver=None) -> bool:
+    """True when no service's host name resolves: our resolver, not theirs, is down.
+
+    Called only after every lookup failed. Two independent providers' names both
+    failing is this host's DNS; one failing is that provider's zone. Only
+    ``gaierror`` counts — anything else is not evidence about the resolver.
+    """
+    resolver = resolver or getaddrinfo
+    for service in services:
+        try:
+            resolver(urlsplit(service).hostname, 443)
+        except gaierror:
+            continue
+        except Exception:
+            return False
+        return False
+    return True
+
+
 def parse_expected(raw: str) -> set[str]:
     """Parse a comma- or space-separated allowlist into a set."""
     return {part.strip() for part in raw.replace(",", " ").split() if part.strip()}
@@ -116,6 +143,7 @@ API_REFUSED = "EGRESS_EXPECTED_IPS, DO API refused"
 
 EXIT_DRIFT = 3
 EXIT_UNREADABLE = 5
+EXIT_RESOLVER = 6
 
 
 def _is_transient(exc: BaseException) -> bool:
@@ -231,6 +259,16 @@ def main() -> None:
 
     current = lookup(DEFAULT_SERVICES, timeout=args.timeout, opener=urlopen)
     if current is None:
+        if names_unresolvable(DEFAULT_SERVICES, resolver=getaddrinfo):
+            # #944: our resolver, not a third party — and every DB connect fails too.
+            logger.error(
+                "egress guard BLIND — this host cannot resolve public names (every lookup "
+                "service's name failed), so the DB host will not resolve either. Since #568 "
+                "tailscaled answers every lookup: check `tailscale status` health and "
+                "`journalctl -u tailscaled | grep 'dns: \\['` — docs/RUNBOOK_DB_TRIAGE.md "
+                "§ Name resolution"
+            )
+            sys.exit(EXIT_RESOLVER)
         # Not drift: every echo service failed. /ready covers the real outage.
         logger.warning("could not determine the egress IP — every lookup service failed")
         return

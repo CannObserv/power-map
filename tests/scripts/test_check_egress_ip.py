@@ -21,6 +21,7 @@ import re
 import sys
 from email.message import Message
 from pathlib import Path
+from socket import gaierror
 from urllib.error import HTTPError, URLError
 
 import pytest
@@ -30,13 +31,35 @@ from scripts.check_egress_ip import (
     API_RETRY_DELAYS,
     DEFAULT_SERVICES,
     DEFAULT_TIMEOUT,
+    EXIT_RESOLVER,
     EXIT_UNREADABLE,
     fetch_with_retry,
     lookup,
     main,
+    names_unresolvable,
     parse_expected,
 )
 from scripts.status_checkin import parse_exit_kinds
+
+
+def _resolver(*failing_hosts):
+    """getaddrinfo stand-in: ``gaierror`` for the named hosts, an answer for the rest."""
+    asked = []
+
+    def getaddrinfo(host, *args, **kwargs):
+        asked.append(host)
+        if host in failing_hosts or "*" in failing_hosts:
+            raise gaierror(-3, "Temporary failure in name resolution")
+        return [(2, 1, 6, "", ("192.0.2.1", 443))]
+
+    getaddrinfo.asked = asked
+    return getaddrinfo
+
+
+@pytest.fixture(autouse=True)
+def resolves(monkeypatch):
+    """No test touches the real resolver; by default every name resolves."""
+    monkeypatch.setattr("scripts.check_egress_ip.getaddrinfo", _resolver())
 
 
 @pytest.fixture(autouse=True)
@@ -198,6 +221,51 @@ def test_main_undeterminable_ip_is_not_drift(monkeypatch, capsys):
     monkeypatch.setattr("scripts.check_egress_ip.urlopen", _opener(OSError("down")))
     main()  # no SystemExit
     assert "could not determine" in capsys.readouterr().out.lower()
+
+
+# --- resolver blindness (#944) ---------------------------------------------
+
+
+def test_names_unresolvable_when_every_service_host_fails():
+    resolver = _resolver("*")
+    assert names_unresolvable(SERVICES, resolver=resolver) is True
+    assert resolver.asked == ["first.example", "second.example"]
+
+
+def test_names_resolvable_when_any_service_host_answers():
+    """One provider's broken zone is theirs, not our resolver's."""
+    assert names_unresolvable(SERVICES, resolver=_resolver("first.example")) is False
+
+
+def test_main_resolver_failure_is_its_own_alert(monkeypatch, capsys):
+    """2026-12-02: tailscaled lost its upstream and every public name SERVFAILed.
+
+    The guard could not see the egress IP and said so only at WARNING, exit 0 —
+    blind exactly when the DB host stopped resolving too. A resolver that answers
+    nothing is our host's fault, so it alerts under its own kind.
+    """
+    monkeypatch.setattr(sys, "argv", ["check_egress_ip", "--expected", "69.67.149.183"])
+    monkeypatch.setattr(
+        "scripts.check_egress_ip.urlopen",
+        _opener(URLError(gaierror(-3, "Temporary failure in name resolution"))),
+    )
+    monkeypatch.setattr("scripts.check_egress_ip.getaddrinfo", _resolver("*"))
+    with pytest.raises(SystemExit) as excinfo:
+        main()
+    assert excinfo.value.code == EXIT_RESOLVER
+    lines = [json.loads(ln) for ln in capsys.readouterr().out.splitlines() if ln.startswith("{")]
+    (blind,) = [ln for ln in lines if "BLIND" in ln["message"]]
+    assert blind["level"] == "ERROR"
+    assert "tailscale" in blind["message"].lower()
+    assert "RUNBOOK_DB_TRIAGE" in blind["message"]
+
+
+def test_main_echo_outage_with_a_working_resolver_stays_quiet(monkeypatch, capsys):
+    """The #410 judgement still holds when names resolve: a third-party outage."""
+    monkeypatch.setattr(sys, "argv", ["check_egress_ip", "--expected", "69.67.149.183"])
+    monkeypatch.setattr("scripts.check_egress_ip.urlopen", _opener(OSError("down")))
+    main()  # no SystemExit
+    assert "BLIND" not in capsys.readouterr().out
 
 
 def test_main_force_fail_hatch(monkeypatch):
@@ -659,7 +727,11 @@ def test_a_spent_transient_retry_stays_quiet(monkeypatch, capsys):
 def test_the_unit_names_the_unreadable_exit():
     unit = (Path(__file__).parents[2] / "infra" / "power-map-egress-ip.service").read_text()
     (raw,) = re.findall(r"^Environment=STATUS_EXIT_KINDS=(.*)$", unit, re.M)
-    assert parse_exit_kinds(raw) == {"3": "drift", str(EXIT_UNREADABLE): "unreadable"}
+    assert parse_exit_kinds(raw) == {
+        "3": "drift",
+        str(EXIT_UNREADABLE): "unreadable",
+        str(EXIT_RESOLVER): "resolver",
+    }
 
 
 def test_worst_case_run_fits_the_units_start_timeout():

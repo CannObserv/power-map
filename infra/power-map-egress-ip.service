@@ -29,6 +29,10 @@ EnvironmentFile=/etc/power-map/.env
 # NOT drift: it logs a WARNING and exits 0 rather than alerting about someone
 # else's outage.
 #
+# Unless no lookup service's NAME resolves either: then this host's resolver
+# (tailscaled, #568) is down, every DB connect fails with it, and the guard is
+# blind. Exits 6 and checks in `resolver` (#944, the 2026-12-02 reboot).
+#
 # Exits 5 when the DO API refuses for good (401/403/404, no such cluster): the
 # guard is blind until DO_API_TOKEN is fixed, even if the fallback agrees, so it
 # checks in `unreadable` (#833). A transient API failure stays quiet.
@@ -43,7 +47,7 @@ TimeoutStartSec=120
 # the unit (243).
 # co-status monitor: co-power-map-egress-ip (CannObserv/status#36)
 Environment=STATUS_MONITOR_ID=01M4RF3TKYG22293FQG8N4QX0Z
-Environment=STATUS_EXIT_KINDS=3:drift,5:unreadable
+Environment=STATUS_EXIT_KINDS=3:drift,5:unreadable,6:resolver
 LoadCredential=status-checkin:/etc/power-map/status-api.key
 SetCredential=status-checkin:\n
 ExecStopPost=-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n
