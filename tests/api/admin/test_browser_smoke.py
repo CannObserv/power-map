@@ -860,16 +860,23 @@ _BIG_ROLE_SORT_BUDGET_MS = 2_000
 
 @pytest_asyncio.fixture(scope="module", loop_scope="session")
 async def big_role(browser_db, seeded_ids):
-    """A role with WAGOP Member's row count and status mix, one person each."""
+    """A role with WAGOP Member's row count and status mix, one person each.
+
+    Unlike the other module fixtures, this one cleans up after itself (#935
+    CR 3): 2,133 near-identical names would otherwise reach every later
+    browser test's people list, search and dup count until the session-end
+    truncate.
+    """
     conn = await asyncpg.connect(browser_db)
     role_id = generate_id()
+    people = []
     try:
         await conn.execute(
             "INSERT INTO roles (id, organization_id, title) VALUES ($1, $2, 'Bigrole Member')",
             role_id,
             seeded_ids["org_id"],
         )
-        people, names, assignments = [], [], []
+        names, assignments = [], []
         for i in range(_BIG_ROLE_ROWS):
             pid = generate_id()
             people.append((pid,))
@@ -892,7 +899,21 @@ async def big_role(browser_db, seeded_ids):
         )
     finally:
         await conn.close()
-    return role_id
+    yield role_id
+    conn = await asyncpg.connect(browser_db)
+    try:
+        ids = [pid for (pid,) in people]
+        async with conn.transaction():
+            done = [
+                await conn.execute("DELETE FROM role_assignments WHERE role_id = $1", role_id),
+                await conn.execute("DELETE FROM person_names WHERE person_id = ANY($1)", ids),
+                await conn.execute("DELETE FROM people WHERE id = ANY($1)", ids),
+                await conn.execute("DELETE FROM roles WHERE id = $1", role_id),
+            ]
+        n = _BIG_ROLE_ROWS
+        assert done == [f"DELETE {n}", f"DELETE {n}", f"DELETE {n}", "DELETE 1"], done
+    finally:
+        await conn.close()
 
 
 async def test_role_assignment_sort_at_full_size(live_server, big_role, page):
