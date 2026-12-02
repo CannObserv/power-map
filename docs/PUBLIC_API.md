@@ -22,13 +22,14 @@ Keys are stored as SHA-256 hashes — the raw token is never persisted after iss
 ## Scope
 
 
-Read endpoints are accessible with any valid key. Write endpoints require an additional per-key scope grant (e.g. `observations:write`). A key without the required scope receives a 403. Scope grants are managed by the maintainer via the admin dashboard.
+Read endpoints are accessible with any valid key, except the reads listed below with a `:read` scope. Write endpoints require an additional per-key scope grant (e.g. `observations:write`). A key without the required scope receives a 403. Scope grants are managed by the maintainer via the admin dashboard.
 
 | Scope | Used by |
 |-------|---------|
 | `observations:write` | `POST /*/observations` endpoints |
 | `voice_embeddings:write` | `POST /api/v1/people/{id}/embeddings`, `PATCH /api/v1/people/{id}/embeddings/{eid}`, `DELETE /api/v1/people/{id}/embeddings/{eid}`, `DELETE /api/v1/people/{id}/embeddings`, `POST /api/v1/people/{id}/embeddings/{eid}/restore` |
 | `voice_embeddings:read` | `POST /api/v1/people/identify`, `POST /api/v1/people/identify-batch`, `POST /api/v1/people/verify`, `POST /api/v1/people/verify-batch`, `POST /api/v1/people/embeddings/presence`, `GET /api/v1/people/{id}/embeddings` — required for all biometric data reads |
+| `email_lookup:read` | `POST /api/v1/people/lookup-by-email` — confirms whether an address belongs to a Person (#875) |
 
 ---
 
