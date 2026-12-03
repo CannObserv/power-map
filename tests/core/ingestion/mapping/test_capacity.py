@@ -17,11 +17,14 @@ from tests.core.ingestion.mapping.conftest import (  # noqa: E402
     DEFAULT_CROSSWALK,
     MR1,
     MR2,
+    OFFICER_ROLE_LINE,
     PERIOD_ELECT_LINE,
+    PERIOD_OFFICER_LINE,
     R1,
     R2,
     R3,
     R5,
+    R6,
     crosswalk_row,
     fixture_csv,
     seat_elect_role,
@@ -159,3 +162,17 @@ def test_a_period_on_an_unbound_role_is_named_and_claims_nothing(build):
 
     assert UNRESOLVED in b.warnings
     assert len(b.rows(CAPACITY)) == 4
+
+
+def test_a_qualified_officer_roles_period_is_claimed(build):
+    """#956: the role is a create (its qualifier is not carried), so its period is
+    claimed under it instead of being named unresolved."""
+    built = build(
+        datasets={
+            "roles": fixture_csv("roles", add=[OFFICER_ROLE_LINE]),
+            PERIODS: fixture_csv(PERIODS, add=[PERIOD_OFFICER_LINE]),
+        }
+    )
+
+    assert (None, R6, date(2003, 1, 13), None, None) in built.rows(CAPACITY)
+    assert UNRESOLVED not in built.warnings

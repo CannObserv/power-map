@@ -1,8 +1,9 @@
 {{ config(severity='warn') }}
 -- A role usa-wa publishes that PM has no row for and `desired_roles` therefore
 -- dropped: a create PM's own guards would refuse — no title, a district without
--- a type, a missing or stray position (#273/#302), or a position without a
--- district. The rule itself lives in `desired_roles`, which is the model that
+-- a type, or a missing or stray position (#273/#302). A qualifier on a role
+-- with no district is not a refusal: `desired_roles` does not carry it (#956).
+-- The rule itself lives in `desired_roles`, which is the model that
 -- acts on it; this names what that model left out, so the two cannot drift
 -- apart. A role out of the producer's row scope is not a create at all, and an
 -- anchored role is never dropped — absence is what archives it — so neither is

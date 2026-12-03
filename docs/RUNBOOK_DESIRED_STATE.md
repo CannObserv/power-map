@@ -126,7 +126,9 @@ uv run --group mapping "${env_args[@]}" python -m scripts.build_desired_state # 
   guards would refuse to create — no title, a district without a type, a missing
   or stray position (#273/#302) — dropped from `desired_roles`, since those are
   triggers and a CHECK that fire mid-transaction. An **anchored** role is never
-  dropped: absence is what archives it.
+  dropped: absence is what archives it. A qualifier with no district is not
+  carried (#956): on a committee officer it is part of the title, which
+  identifies the role.
   `not_null_stg_usa_wa__roles_entity_id` (#883; over 150 halts): a role on its
   first night, before usa-wa binds it; it and its **unanchored** spans and
   periods wait a night (anchored: `unresolved_assignment_roles`).
