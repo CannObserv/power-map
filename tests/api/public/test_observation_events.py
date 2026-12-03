@@ -942,9 +942,10 @@ async def test_org_events_observations_refine_in_place(client, evt_write_key, db
 async def test_org_events_observations_db_constraint_isolated(client, evt_write_key, db):
     """CR #1: a per-event DB constraint violation is isolated, not a 500 batch-abort.
 
-    ``renamed`` has requires_year=False, so month-without-year passes app checks
-    and trips the DB chk_month_requires_year on INSERT — must come back rejected/
-    invalid while the sibling founded event still lands.
+    A day without a month passes the app checks (none covers the chain) and trips
+    the DB chk_day_requires_month on INSERT — must come back rejected/invalid
+    while the sibling founded event still lands. (#947: not month-without-year,
+    which the yearless-events change makes legal.)
     """
     raw, _ = evt_write_key
     org_id = await _make_org(client, raw, db)
@@ -955,7 +956,7 @@ async def test_org_events_observations_db_constraint_isolated(client, evt_write_
         org_id,
         [
             {"event_type_slug": "founded", "event_year": 1995},
-            {"event_type_slug": "renamed", "event_month": 6},  # month w/o year → DB check
+            {"event_type_slug": "renamed", "event_day": 15},  # day w/o month → DB check
         ],
     )
     assert r.status_code == 200, r.text
@@ -986,7 +987,7 @@ async def test_org_events_observations_constraint_isolated_bad_first(client, evt
         raw,
         org_id,
         [
-            {"event_type_slug": "renamed", "event_month": 6},  # month w/o year → DB check
+            {"event_type_slug": "renamed", "event_day": 15},  # day w/o month → DB check
             {"event_type_slug": "founded", "event_year": 1995},
         ],
     )
@@ -1007,8 +1008,8 @@ async def test_org_events_observations_constraint_isolated_bad_first(client, evt
 async def test_org_events_observations_refine_constraint_isolated(client, evt_write_key, db):
     """CR7b: a DB constraint tripped on the refine (UPDATE) path is isolated too.
 
-    A pm_event_id refine adding event_month with no year to a non-requires_year
-    event (renamed) trips chk_month_requires_year on UPDATE → rejected/invalid,
+    A pm_event_id refine adding event_day with no month to a dateless event
+    (renamed) trips chk_day_requires_month on UPDATE → rejected/invalid,
     while a sibling good event in the same batch still lands.
     """
     raw, _ = evt_write_key
@@ -1022,7 +1023,7 @@ async def test_org_events_observations_refine_constraint_isolated(client, evt_wr
         raw,
         org_id,
         [
-            {"event_type_slug": "renamed", "pm_event_id": renamed_id, "event_month": 6},
+            {"event_type_slug": "renamed", "pm_event_id": renamed_id, "event_day": 15},
             {"event_type_slug": "founded", "event_year": 1988},
         ],
     )
@@ -1032,8 +1033,8 @@ async def test_org_events_observations_refine_constraint_isolated(client, evt_wr
     assert results[0]["reason"] == "invalid"
     assert results[1]["disposition"] == "new"
     # the refine did not land — the renamed row is still dateless
-    month = await db.fetchval("SELECT event_month FROM entity_events WHERE id=$1", renamed_id)
-    assert month is None
+    day = await db.fetchval("SELECT event_day FROM entity_events WHERE id=$1", renamed_id)
+    assert day is None
     n = await db.fetchval(
         """SELECT COUNT(*) FROM entity_events ee
            JOIN entity_event_types t ON t.id = ee.event_type_id
