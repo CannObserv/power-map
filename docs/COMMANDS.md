@@ -195,15 +195,16 @@ atomic reserve closes the failure mode without it.
 
 The kernel OOM killer is the only killer; earlyoom was retired (#588; why: the module
 docstring of `tests/test_infra_host_memory.py`). `tailscaled` answers every DNS lookup
-since #568 (the DB host's too), so a drop-in ranks it below the API. Projected from `oom_score`
-on 2026-09-29: the exedev `systemd --user` and `(sd-pam)` (`oom_score_adj` 100), `systemd-logind`,
-`systemd-timesyncd`, `cron`, `journald` (about 40 MiB together), then the API (`-900`), then
-`tailscaled` (`-950`).
+since #568 (the DB host's too), so a drop-in ranks it below the API. Measured from `oom_score`
+on 2026-12-03: the exedev `systemd --user` and `(sd-pam)` (`oom_score_adj` 100), then the
+session (`claude`, `node`, `code-…`, at 0), then `systemd-timesyncd`, `cron`, `journald` and the
+rest, then the API (`-900`), then `tailscaled` (`-950`). Only `exe-init` sits at -1000.
 
-That order leaves sessions out, and since 2026-09-29 a login-shell session no longer is (#586):
-`~/.profile` raises the shell's `oom_score_adj` from -1000 to 0 (no privilege needed; children
-inherit it), so VS Code's server and `claude` rank first, as #588 wanted. It is home-directory
-state: a rebuilt VM re-adds this block verbatim (revert: `~/.profile.pre-586`):
+Sessions rank first, the order #588 wanted, because exe.dev's 2026-12-02 bundle (`exe-init`
+be81182, live since that day's reboot) starts them at 0 (#586, fixed upstream). Older builds
+started them at -1000, where the OOM killer never looks. This block in `~/.profile` raised them
+from 2026-09-29 and stays as a guard; it is home-directory state, so a rebuilt VM re-adds it
+verbatim (revert: `~/.profile.pre-586`):
 
 ```sh
 # CannObserv/power-map#586/#946: docs/COMMANDS.md § Service Management.
@@ -218,9 +219,9 @@ fi
 ```
 
 It first records exe.dev's value in `POWER_MAP_LOGIN_OOM_ADJ` (#946), only in a shell exe.dev
-spawned; after the raise nothing else shows it. `tests/test_infra_host_memory.py` pins the record
-to -1000 and the block to the live file. Measure from a fresh `ssh power-map.exe.xyz` login: a VS
-Code reconnect can reuse a server started long before.
+spawned. `tests/test_infra_host_memory.py` fails if the record is ever -1000 again, and pins the
+block to the live file. Measure from a fresh `ssh power-map.exe.xyz` login: a VS Code reconnect
+can reuse a server started long before.
 
 Read the live order from `/proc` (`comm` only, never the cmdline):
 `for d in /proc/[0-9]*; do a=$(cat $d/oom_score_adj 2>/dev/null) && [ "$a" != -1000 ] && echo "$(cat $d/oom_score) $a $(cat $d/comm)"; done 2>/dev/null | sort -rn | head`

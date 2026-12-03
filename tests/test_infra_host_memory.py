@@ -19,18 +19,18 @@ keeping `tailscaled` alive, moved to a unit drop-in the kernel honours: since
 #568 every DNS lookup, the DB host's included, goes through it, so it ranks
 below the API.
 
-The -1000 premise is exe.dev's (#586) and is pinned live rather than assumed. A
-login shell raises itself to 0 from `~/.profile` (docs/COMMANDS.md), so no process
-in a session still shows what exe.dev gave it: since the 2026-12-02 reboot exe.dev
-spawns the login shell straight from `exe-init`, with no untouched `sshd-session`
-above it to read (#946). So the block records the value before it raises, in
-`POWER_MAP_LOGIN_OOM_ADJ`, which every process of the session inherits, and the
-live check reads that. It records only in a shell exe.dev spawned (parent
-`exe-init`, `sshd` or `sshd-session`): a nested login shell sees its own raise.
-The block is tracked in COMMANDS.md and pinned against the live `~/.profile`.
+exe.dev used to start sessions at `oom_score_adj` -1000, which the OOM killer
+never picks (#586); a block in `~/.profile` (docs/COMMANDS.md) raised login shells
+to 0. exe.dev's 2026-12-02 bundle (`exe-init` be81182, live since that day's
+reboot) starts them at 0 itself: a fresh ssh login recorded 0 on 2026-12-03. The
+block stays as a guard. It records what exe.dev gave the session, in
+`POWER_MAP_LOGIN_OOM_ADJ`, before any raise, and only in a shell exe.dev spawned
+(parent `exe-init`, `sshd` or `sshd-session`); a nested login shell sees its own
+raise (#946). The live check fails if exe.dev ever starts a session at -1000
+again. The block is tracked in COMMANDS.md and pinned against the live `~/.profile`.
 
 The reading is the session's, taken when it started: a long-lived session, or a VS
-Code server kept across reconnects, keeps pinning that value. An upstream change
+Code server kept across reconnects, keeps pinning that value. A change upstream
 shows up in the first session started after it.
 """
 
@@ -264,8 +264,8 @@ def test_the_live_profile_carries_the_tracked_block():
 
 
 @pytest.mark.skipif(socket.gethostname() != HOST, reason=f"not {HOST}")
-def test_sessions_on_this_host_are_still_exempt():
-    """#586's premise: the kernel's order in docs/COMMANDS.md assumes it."""
+def test_exe_dev_no_longer_starts_sessions_at_the_floor():
+    """#586, fixed upstream: exe.dev's 2026-12-02 bundle starts sessions at 0."""
     adj = _login_adj(dict(os.environ))
     if adj is None:
         pytest.skip(
@@ -274,8 +274,9 @@ def test_sessions_on_this_host_are_still_exempt():
             "`ssh power-map.exe.xyz` login; a VS Code reconnect can reuse its server's "
             "original environment"
         )
-    assert adj == OOM_FLOOR, (
-        f"exe.dev started this session at oom_score_adj={adj}, not {OOM_FLOOR}: it no "
-        "longer exempts sessions here — #586 may be fixed upstream; re-measure the "
-        "kernel's victim order in docs/COMMANDS.md and revisit #586's mitigation"
+    assert adj != OOM_FLOOR, (
+        f"exe.dev started this session at oom_score_adj {OOM_FLOOR} again, a regression of "
+        "#586's upstream fix (exe-init be81182). ~/.profile's raise still covers login "
+        "shells, not what forks from a server started before it; re-measure the kernel's "
+        "victim order in docs/COMMANDS.md and reopen #586"
     )
