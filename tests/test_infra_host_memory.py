@@ -31,6 +31,7 @@ live `~/.profile`.
 
 import os
 import re
+import shutil
 import socket
 import subprocess
 from pathlib import Path
@@ -51,6 +52,8 @@ OOM_FLOOR = -1000
 # Exported by ~/.profile's #586 block: what exe.dev gave the session, before the raise.
 LOGIN_ADJ_VAR = "POWER_MAP_LOGIN_OOM_ADJ"
 PROFILE = Path.home() / ".profile"
+# The processes exe.dev starts a session's login shell from: only there is the adj its own.
+SPAWNERS = ("exe-init", "sshd", "sshd-session")
 
 KERNEL_DEFAULT_MIN_FREE_KBYTES = 10993  # measured on this host, 2026-09-19
 _UNITS = {"": 1, "K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4}
@@ -173,18 +176,35 @@ def _run_block(prefix: list[str], env: dict[str, str] | None = None) -> tuple[st
     return recorded, now
 
 
+@pytest.fixture
+def spawned_by(tmp_path: Path):
+    """Prefix that runs the probe as a child of a process whose `comm` is `name`.
+
+    A copy of `sh` named for the spawner stays the probe shell's parent: the
+    trailing `true` keeps it from exec'ing its last command.
+    """
+
+    def prefix(name: str) -> list[str]:
+        parent = tmp_path / name
+        if not parent.exists():
+            shutil.copy(shutil.which("sh"), parent)
+        return [str(parent), "-c", '"$@"; true', name]
+
+    return prefix
+
+
 def test_the_block_records_before_it_raises():
     block = _profile_block()
     assert block.index(LOGIN_ADJ_VAR) < block.index("echo 0 >")
     assert f"export {LOGIN_ADJ_VAR}" in block
 
 
-def test_the_block_records_and_raises_a_session_born_at_the_floor():
+def test_the_block_records_and_raises_a_session_born_at_the_floor(spawned_by):
     """Unprivileged choom can only raise, so run the floor case as root when we can."""
     if os.geteuid() != 0 and subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode:
         pytest.skip("needs root to start a shell at -1000")
     # sudo resets the environment, so no inherited record reaches the shell.
-    prefix = ["sudo", "-n", "choom", "-n", str(OOM_FLOOR), "--"]
+    prefix = ["sudo", "-n", "choom", "-n", str(OOM_FLOOR), "--", *spawned_by("exe-init")]
     assert _run_block(prefix) == (str(OOM_FLOOR), "0")
 
 
@@ -195,9 +215,22 @@ def test_the_block_keeps_the_outermost_record():
     assert recorded == str(OOM_FLOOR)
 
 
-def test_the_block_leaves_a_session_above_the_floor_alone():
-    recorded, now = _run_block(["choom", "-n", "500", "--"])
+def test_the_block_leaves_a_session_above_the_floor_alone(spawned_by):
+    recorded, now = _run_block(["choom", "-n", "500", "--", *spawned_by("exe-init")])
     assert (recorded, now) == ("500", "500")
+
+
+@pytest.mark.parametrize("spawner", SPAWNERS)
+def test_the_block_records_in_a_shell_exe_dev_spawned(spawned_by, spawner):
+    recorded, _ = _run_block(["choom", "-n", "500", "--", *spawned_by(spawner)])
+    assert recorded == "500"
+
+
+def test_a_nested_login_shell_records_nothing(spawned_by):
+    """2026-12-03: `bash -l` inside a session that predates the record recorded its
+    already-raised 0, and the live pin then failed as if exe.dev had changed."""
+    recorded, now = _run_block(["choom", "-n", "0", "--", *spawned_by("bash")])
+    assert (recorded, now) == ("", "0")
 
 
 @pytest.mark.parametrize(

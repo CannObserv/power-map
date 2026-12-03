@@ -207,12 +207,12 @@ server and `claude` now rank first, the order #588 wanted. It lives in the home 
 this repo, so a rebuilt VM re-adds it by hand, verbatim (revert: `~/.profile.pre-586`):
 
 ```sh
-# CannObserv/power-map#586: exe.dev starts every session at oom_score_adj -1000,
-# which the OOM killer never picks, so it kills production instead. Record what
-# exe.dev gave the session (#946; the outermost login shell's, kept by nested
-# ones), then raise our own score. Needs no privilege; children inherit both.
-: "${POWER_MAP_LOGIN_OOM_ADJ:=$(cat /proc/$$/oom_score_adj 2>/dev/null)}"
-export POWER_MAP_LOGIN_OOM_ADJ
+# CannObserv/power-map#586/#946: docs/COMMANDS.md § Service Management.
+case "$(cat /proc/$PPID/comm 2>/dev/null)" in
+exe-init | sshd | sshd-session)
+    : "${POWER_MAP_LOGIN_OOM_ADJ:=$(cat /proc/$$/oom_score_adj 2>/dev/null)}"
+    export POWER_MAP_LOGIN_OOM_ADJ ;;
+esac
 if [ "$(cat /proc/$$/oom_score_adj 2>/dev/null)" = -1000 ]; then
     echo 0 > /proc/$$/oom_score_adj 2>/dev/null
 fi
