@@ -1,5 +1,6 @@
 """Shared factory for entity events CRUD routers (people and organizations)."""
 
+import re
 from collections.abc import Callable
 
 import asyncpg
@@ -136,8 +137,11 @@ WHERE ee.id = $1 AND ee.entity_id = $2 AND ee.entity_type = $3
 """
 
 _EVENT_TYPE_QUERY = (
-    "SELECT slug, requires_year, requires_linked_entity FROM entity_event_types WHERE id=$1"
+    "SELECT slug, applies_to, requires_year, requires_linked_entity"
+    " FROM entity_event_types WHERE id=$1"
 )
+
+_ENTITY_NOUN = {"person": "a person", "organization": "an organization"}
 
 _EVENT_TYPES_QUERY = """
 SELECT id, slug, display_name, requires_year, requires_linked_entity
@@ -204,17 +208,6 @@ async def _with_ownership(db: asyncpg.Connection, rows) -> list[dict]:
     ]
 
 
-def _parse_int(value: str) -> int | None:
-    """Parse an optional integer form field. Returns None for empty/whitespace/invalid input."""
-    stripped = value.strip()
-    if not stripped:
-        return None
-    try:
-        return int(stripped)
-    except ValueError:
-        return None
-
-
 _DATE_PARTS = (
     "event_year",
     "event_month",
@@ -223,20 +216,69 @@ _DATE_PARTS = (
     "event_minute",
     "event_second",
 )
+_DATE_LABELS = ("Year", "Month", "Day", "Hour", "Minute", "Second")
+# What a date part may be: ASCII digits and an optional minus. Not int()'s
+# grammar, which also takes "1_000", "+5" and non-ASCII digits (#952 CR 2).
+_WHOLE_NUMBER = re.compile(r"-?[0-9]+")
 
 
-def _as_typed(base: dict | None, date_parts: tuple[int | None, ...], **fields: str) -> dict:
+def _parse_date_parts(*raw: str) -> tuple[tuple[int | str | None, ...], str | None]:
+    """The six date parts as submitted: each an int, or None when blank (#952).
+
+    Text that won't parse is an error naming its field, never a blank: a number
+    input passes ``1e3`` (it is 1000, so step=1 holds), and a dropped year would
+    save a yearless event. Such a part comes back as the text typed, so the form
+    can show it again; on no error every part is an int or None.
+    """
+    parts: list[int | str | None] = []
+    error = None
+    for label, text in zip(_DATE_LABELS, raw, strict=True):
+        stripped = text.strip()
+        if not stripped:
+            parts.append(None)
+            continue
+        try:
+            if not _WHOLE_NUMBER.fullmatch(stripped):
+                raise ValueError(stripped)
+            # int() still raises past its digit limit; that too is an error.
+            parts.append(int(stripped))
+        except ValueError:
+            parts.append(stripped)
+            error = error or f"{label} must be a whole number written in digits."
+    return tuple(parts), error
+
+
+def _as_typed(base: dict | None, date_parts: tuple[int | str | None, ...], **fields: str) -> dict:
     """The event form's values as submitted, over the row an edit started from (#947).
 
     An error re-renders the form from this, so it keeps what was typed. Date parts
-    are the parsed ints the template compares against. A create has no base, so
-    its ``id`` is None and the form stays a create form.
+    are the parsed ints the template compares against, or the text typed when it
+    won't parse (#952). A create has no base, so its ``id`` is None and the form
+    stays a create form.
     """
     return {
         **(base or {"id": None}),
         **dict(zip(_DATE_PARTS, date_parts, strict=True)),
         **fields,
     }
+
+
+def _event_type_error(
+    etype_row, entity_type: str, year_val: int | None, linked_entity_id: str
+) -> str | None:
+    """The submitted event type's own rules, for create and edit alike (#952 CR 5).
+
+    Returns the form error, or None when the type may be saved as submitted.
+    """
+    if etype_row["applies_to"] not in ("both", entity_type):
+        # The dropdown offers only types that apply; a hand-built POST can name
+        # any (#952). The public path's APPLIES_TO_MISMATCH.
+        return f"This event type does not apply to {_ENTITY_NOUN[entity_type]}."
+    if etype_row["requires_year"] and year_val is None:
+        return "Year is required for this event type."
+    if etype_row["requires_linked_entity"] and not linked_entity_id.strip():
+        return "Linked entity is required for this event type."
+    return None
 
 
 async def _validate_linked_entity(
@@ -310,6 +352,10 @@ def make_events_router(
         Callable accepting the entity id and returning the detail redirect URL.
     """
     router = APIRouter(prefix=prefix, tags=tags)
+    # _event_type_error names the entity type: one it can't name fails here, at
+    # build, not as a 500 on the first mismatched POST (#952 CR 4).
+    if entity_type not in _ENTITY_NOUN:
+        raise KeyError(entity_type)
 
     # ---- helpers ----------------------------------------------------------------
 
@@ -433,15 +479,12 @@ def make_events_router(
         """Create a new event."""
         await _get_entity_or_404(entity_id, db)
 
-        year_val = _parse_int(event_year)
-        month_val = _parse_int(event_month)
-        day_val = _parse_int(event_day)
-        hour_val = _parse_int(event_hour)
-        minute_val = _parse_int(event_minute)
-        second_val = _parse_int(event_second)
+        date_parts, parse_error = _parse_date_parts(
+            event_year, event_month, event_day, event_hour, event_minute, event_second
+        )
         typed = _as_typed(
             None,
-            (year_val, month_val, day_val, hour_val, minute_val, second_val),
+            date_parts,
             event_type_id=event_type_id,
             visibility=visibility,
             event_place_text=event_place_text,
@@ -451,36 +494,26 @@ def make_events_router(
             notes=notes,
         )
 
-        date_error = _validate_date_time(
-            year_val, month_val, day_val, hour_val, minute_val, second_val
-        )
+        date_error = parse_error or _validate_date_time(*date_parts)
         if date_error:
             if not is_htmx(request):
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
             return await _error_form(request, entity_id, db, typed, date_error)
+        year_val, month_val, day_val, hour_val, minute_val, second_val = date_parts
 
         # Validate event type constraints
         etype_row = await db.fetchrow(_EVENT_TYPE_QUERY, event_type_id)
         if not etype_row:
             raise HTTPException(status_code=400, detail="Unknown event type")
-        if etype_row["requires_year"] and year_val is None:
+        type_error = _event_type_error(etype_row, entity_type, year_val, linked_entity_id)
+        if type_error:
             if not is_htmx(request):
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            return await _error_form(
-                request, entity_id, db, typed, "Year is required for this event type."
-            )
-        if etype_row["requires_linked_entity"] and not linked_entity_id.strip():
-            if not is_htmx(request):
-                return RedirectResponse(
-                    with_flash(detail_url(entity_id), "invalid"), status_code=303
-                )
-            return await _error_form(
-                request, entity_id, db, typed, "Linked entity is required for this event type."
-            )
+            return await _error_form(request, entity_id, db, typed, type_error)
 
         linked_type, linked_id, linked_error = await _validate_linked_entity(
             db, linked_entity_type, linked_entity_id
@@ -626,15 +659,12 @@ def make_events_router(
         """Update an event."""
         existing = await _get_event_or_404(event_id, entity_id, db)
 
-        year_val = _parse_int(event_year)
-        month_val = _parse_int(event_month)
-        day_val = _parse_int(event_day)
-        hour_val = _parse_int(event_hour)
-        minute_val = _parse_int(event_minute)
-        second_val = _parse_int(event_second)
+        date_parts, parse_error = _parse_date_parts(
+            event_year, event_month, event_day, event_hour, event_minute, event_second
+        )
         typed = _as_typed(
             existing,
-            (year_val, month_val, day_val, hour_val, minute_val, second_val),
+            date_parts,
             event_type_id=event_type_id,
             visibility=visibility,
             event_place_text=event_place_text,
@@ -644,36 +674,26 @@ def make_events_router(
             notes=notes,
         )
 
-        date_error = _validate_date_time(
-            year_val, month_val, day_val, hour_val, minute_val, second_val
-        )
+        date_error = parse_error or _validate_date_time(*date_parts)
         if date_error:
             if not is_htmx(request):
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
             return await _error_form(request, entity_id, db, typed, date_error)
+        year_val, month_val, day_val, hour_val, minute_val, second_val = date_parts
 
         # Validate event type constraints
         etype_row = await db.fetchrow(_EVENT_TYPE_QUERY, event_type_id)
         if not etype_row:
             raise HTTPException(status_code=400, detail="Unknown event type")
-        if etype_row["requires_year"] and year_val is None:
+        type_error = _event_type_error(etype_row, entity_type, year_val, linked_entity_id)
+        if type_error:
             if not is_htmx(request):
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            return await _error_form(
-                request, entity_id, db, typed, "Year is required for this event type."
-            )
-        if etype_row["requires_linked_entity"] and not linked_entity_id.strip():
-            if not is_htmx(request):
-                return RedirectResponse(
-                    with_flash(detail_url(entity_id), "invalid"), status_code=303
-                )
-            return await _error_form(
-                request, entity_id, db, typed, "Linked entity is required for this event type."
-            )
+            return await _error_form(request, entity_id, db, typed, type_error)
 
         # Only re-validate the link when it actually changed. An existing link can
         # dangle (target hard-deleted or merged away — polymorphic ref, no FK), and
