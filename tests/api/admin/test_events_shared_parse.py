@@ -45,3 +45,22 @@ def test_first_unparseable_part_names_the_error_and_all_text_is_kept():
 
     assert error == "Year must be a whole number."
     assert parts == ("1e3", 3, "x", None, None, None)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["1_000", "+5", "١٩٥١", "１９", "1.0", "0x10"],
+    ids=["underscore", "plus", "arabic-indic", "fullwidth", "decimal", "hex"],
+)
+def test_only_ascii_digits_with_an_optional_minus_parse(text):
+    """CR 2: the rule is digits, not whatever int() accepts — ``1_000`` was 1000."""
+    parts, error = _parse_date_parts(*_with(0, text))
+
+    assert error == "Year must be a whole number."
+    assert parts[0] == text
+
+
+def test_a_digit_string_too_long_for_int_is_an_error_not_a_crash():
+    parts, error = _parse_date_parts(*_with(0, "9" * 5000))
+
+    assert error == "Year must be a whole number."

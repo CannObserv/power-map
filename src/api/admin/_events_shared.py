@@ -1,5 +1,6 @@
 """Shared factory for entity events CRUD routers (people and organizations)."""
 
+import re
 from collections.abc import Callable
 
 import asyncpg
@@ -216,6 +217,9 @@ _DATE_PARTS = (
     "event_second",
 )
 _DATE_LABELS = ("Year", "Month", "Day", "Hour", "Minute", "Second")
+# What a date part may be: ASCII digits and an optional minus. Not int()'s
+# grammar, which also takes "1_000", "+5" and non-ASCII digits (#952 CR 2).
+_WHOLE_NUMBER = re.compile(r"-?[0-9]+")
 
 
 def _parse_date_parts(*raw: str) -> tuple[tuple[int | str | None, ...], str | None]:
@@ -234,6 +238,9 @@ def _parse_date_parts(*raw: str) -> tuple[tuple[int | str | None, ...], str | No
             parts.append(None)
             continue
         try:
+            if not _WHOLE_NUMBER.fullmatch(stripped):
+                raise ValueError(stripped)
+            # int() still raises past its digit limit; that too is an error.
             parts.append(int(stripped))
         except ValueError:
             parts.append(stripped)
