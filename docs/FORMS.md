@@ -109,6 +109,8 @@ The factory implements:
 | **Scoped IDs** | In `afterSwap`, prefix each `li.id` with the listbox's own `id` to prevent duplicate IDs when two typeaheads are mounted |
 | **Stale-id guard (#358)** | The hidden id is valid only while the visible text equals the label of the last selection (seeded from the server-rendered value). Any input that diverges — emptying the box, or editing it — clears the hidden id, so blanking the search box can never silently re-submit the previous selection. |
 
+A failed save re-renders its form row from the submitted values, never the stored row (#947, the events form's `_as_typed`), so the seed is the submitted id's label, or the raw id when that no longer resolves.
+
 ### Clearing a selection (#358)
 
 An optional visible "×" button lets a user unset an **optional** picker (e.g. a role's jurisdiction, an event's linked entity) without editing the text. Required pickers need no button — blanking + submit surfaces the existing "select an X" validation error.
