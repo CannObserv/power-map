@@ -247,7 +247,7 @@ A per-row swap can't add or drop the empty-state row: adding the first item left
 
 - The loop above lives in one `_<x>_rows.html` partial, fed by one module-level fetch function (`fetch_links`, `fetch_citations`, …). The detail page `{% include %}`s it inside `<tbody>`; every create / edit / delete route renders it. First paint and every write share one query and one template.
 - Write controls (new-row form, edit-row form, Delete) target the tbody: `hx-target="#<x>-table tbody" hx-swap="innerHTML"` — never `#<x>-row-<id>` or `closest tr`.
-- A validation error re-renders the form row with `headers=retarget_form_row("<x>-row-new" | f"<x>-row-{id}")` (HX-Retarget + `HX-Reswap: outerHTML`), so only that row is replaced. Status 200 for HTMX — htmx swaps no 4xx; `form_row_status(request, errors, 422, row_id)` keeps the 4xx for non-HTMX clients. Both helpers live in `src/api/admin/deps.py`. Render that row from the submitted values, never an empty form or the stored row, or the curator retypes everything (#947; the events form's `_as_typed`).
+- A validation error re-renders the form row with `headers=retarget_form_row("<x>-row-new" | f"<x>-row-{id}")` (HX-Retarget + `HX-Reswap: outerHTML`), so only that row is replaced. Status 200 for HTMX — htmx swaps no 4xx; `form_row_status(request, errors, 422, row_id)` keeps the 4xx for non-HTMX clients. Both helpers live in `src/api/admin/deps.py`.
 - Cancel on a new row removes it client-side; the empty-state row, never removed, stays exactly once.
 - A modal that finishes a write (the address confirm modal's Keep / Accept) targets the same tbody.
 - Settings tables too (#687). API-key Generate swaps in its key modal, so the tbody goes out of band inside `<template>` (the parser drops a bare `<tbody>`).
