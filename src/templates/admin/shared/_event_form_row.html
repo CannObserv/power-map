@@ -1,14 +1,17 @@
 {# admin/shared/_event_form_row.html — shared event create/edit form.
-   Callers must set: _ev_url_base, _ev_row_prefix, _ev_table_id #}
-{%- set _le_key = ev.id if ev else 'new' -%}
-<tr id="{% if ev %}{{ _ev_row_prefix }}-{{ ev.id }}{% else %}{{ _ev_row_prefix }}-new{% endif %}">
+   Callers must set: _ev_url_base, _ev_row_prefix, _ev_table_id.
+   `ev` fills the fields; its id alone makes this an edit form — a failed
+   create re-renders with what was typed and no id (#947). #}
+{%- set _ev_id = ev.id if ev and ev.id else none -%}
+{%- set _le_key = _ev_id or 'new' -%}
+<tr id="{{ _ev_row_prefix }}-{{ _le_key }}">
   <td colspan="6" style="padding:var(--space-3) var(--space-4)">
     {% if form_error %}
     <div class="alert alert--error" style="margin-bottom:var(--space-3)">{{ form_error }}</div>
     {% endif %}
     <form data-event-form-row data-uid="{{ _le_key }}"
-          {% if ev %}
-          hx-post="{{ _ev_url_base }}/events/{{ ev.id }}/edit-row/"
+          {% if _ev_id %}
+          hx-post="{{ _ev_url_base }}/events/{{ _ev_id }}/edit-row/"
           {% else %}
           hx-post="{{ _ev_url_base }}/events/"
           {% endif %}
@@ -137,9 +140,9 @@
       <div style="display:flex;gap:var(--space-2)">
         <button type="submit" class="btn btn--sm btn--primary">Save</button>
         <button type="button" class="btn btn--sm btn--secondary"
-                {% if ev %}
-                hx-get="{{ _ev_url_base }}/events/{{ ev.id }}/read-row/"
-                hx-target="#{{ _ev_row_prefix }}-{{ ev.id }}"
+                {% if _ev_id %}
+                hx-get="{{ _ev_url_base }}/events/{{ _ev_id }}/read-row/"
+                hx-target="#{{ _ev_row_prefix }}-{{ _ev_id }}"
                 hx-swap="outerHTML"
                 {% else %}
                 onclick="this.closest('tr').remove(); document.dispatchEvent(new CustomEvent('powerMap:newRowClosed'));"

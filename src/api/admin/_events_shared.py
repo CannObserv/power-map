@@ -213,6 +213,30 @@ def _parse_int(value: str) -> int | None:
         return None
 
 
+_DATE_PARTS = (
+    "event_year",
+    "event_month",
+    "event_day",
+    "event_hour",
+    "event_minute",
+    "event_second",
+)
+
+
+def _as_typed(base: dict | None, date_parts: tuple[int | None, ...], **fields: str) -> dict:
+    """The event form's values as submitted, over the row an edit started from (#947).
+
+    An error re-renders the form from this, so it keeps what was typed. Date parts
+    are the parsed ints the template compares against. A create has no base, so
+    its ``id`` is None and the form stays a create form.
+    """
+    return {
+        **(base or {"id": None}),
+        **dict(zip(_DATE_PARTS, date_parts, strict=True)),
+        **fields,
+    }
+
+
 async def _validate_linked_entity(
     db: asyncpg.Connection, linked_entity_type: str, linked_entity_id: str
 ) -> tuple[str | None, str | None, str | None]:
@@ -337,7 +361,7 @@ def make_events_router(
         """
         headers = None
         if error:
-            headers = retarget_form_row(f"{row_prefix}-{ev['id'] if ev else 'new'}")
+            headers = retarget_form_row(f"{row_prefix}-{(ev and ev['id']) or 'new'}")
         return templates.TemplateResponse(
             request,
             tmpl_form_row,
@@ -349,6 +373,18 @@ def make_events_router(
                 linked_entity_label=linked_label,
             ),
             headers=headers,
+        )
+
+    async def _error_form(request, entity_id: str, db, typed: dict, error: str):
+        """A failed save's HTMX answer: the form again, holding what was typed (#947)."""
+        event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
+        return _form_response(
+            request,
+            entity_id,
+            typed,
+            event_types,
+            error=error,
+            linked_label=await _linked_label(db, typed),
         )
 
     async def _rows_response(request, entity_id: str, db, headers: dict):
@@ -401,6 +437,17 @@ def make_events_router(
         hour_val = _parse_int(event_hour)
         minute_val = _parse_int(event_minute)
         second_val = _parse_int(event_second)
+        typed = _as_typed(
+            None,
+            (year_val, month_val, day_val, hour_val, minute_val, second_val),
+            event_type_id=event_type_id,
+            visibility=visibility,
+            event_place_text=event_place_text,
+            event_place_address_id=event_place_address_id,
+            linked_entity_type=linked_entity_type,
+            linked_entity_id=linked_entity_id,
+            notes=notes,
+        )
 
         date_error = _validate_date_time(
             year_val, month_val, day_val, hour_val, minute_val, second_val
@@ -410,8 +457,7 @@ def make_events_router(
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(request, entity_id, None, event_types, error=date_error)
+            return await _error_form(request, entity_id, db, typed, date_error)
 
         # Validate event type constraints
         etype_row = await db.fetchrow(_EVENT_TYPE_QUERY, event_type_id)
@@ -422,26 +468,16 @@ def make_events_router(
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(
-                request,
-                entity_id,
-                None,
-                event_types,
-                error="Year is required for this event type.",
+            return await _error_form(
+                request, entity_id, db, typed, "Year is required for this event type."
             )
         if etype_row["requires_linked_entity"] and not linked_entity_id.strip():
             if not is_htmx(request):
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(
-                request,
-                entity_id,
-                None,
-                event_types,
-                error="Linked entity is required for this event type.",
+            return await _error_form(
+                request, entity_id, db, typed, "Linked entity is required for this event type."
             )
 
         linked_type, linked_id, linked_error = await _validate_linked_entity(
@@ -452,16 +488,14 @@ def make_events_router(
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(request, entity_id, None, event_types, error=linked_error)
+            return await _error_form(request, entity_id, db, typed, linked_error)
 
         if await dataset_owned_link(
             db, entity_type, entity_id, etype_row["slug"], linked_type, linked_id
         ):
             if not is_htmx(request):
                 return _locked_fallback(entity_id)
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(request, entity_id, None, event_types, error=LINK_LOCKED_MSG)
+            return await _error_form(request, entity_id, db, typed, LINK_LOCKED_MSG)
 
         place_addr_id, addr_error = await _validate_event_place_address(db, event_place_address_id)
         if addr_error:
@@ -469,8 +503,7 @@ def make_events_router(
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(request, entity_id, None, event_types, error=addr_error)
+            return await _error_form(request, entity_id, db, typed, addr_error)
 
         eid = generate_id()
         try:
@@ -515,10 +548,7 @@ def make_events_router(
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(
-                request, entity_id, None, event_types, error="Linked entity not found."
-            )
+            return await _error_form(request, entity_id, db, typed, "Linked entity not found.")
         row = await _get_event_or_404(eid, entity_id, db)
         if not is_htmx(request):
             return RedirectResponse(
@@ -593,7 +623,6 @@ def make_events_router(
     ):
         """Update an event."""
         existing = await _get_event_or_404(event_id, entity_id, db)
-        existing_label = await _linked_label(db, existing)
 
         year_val = _parse_int(event_year)
         month_val = _parse_int(event_month)
@@ -601,6 +630,17 @@ def make_events_router(
         hour_val = _parse_int(event_hour)
         minute_val = _parse_int(event_minute)
         second_val = _parse_int(event_second)
+        typed = _as_typed(
+            existing,
+            (year_val, month_val, day_val, hour_val, minute_val, second_val),
+            event_type_id=event_type_id,
+            visibility=visibility,
+            event_place_text=event_place_text,
+            event_place_address_id=event_place_address_id,
+            linked_entity_type=linked_entity_type,
+            linked_entity_id=linked_entity_id,
+            notes=notes,
+        )
 
         date_error = _validate_date_time(
             year_val, month_val, day_val, hour_val, minute_val, second_val
@@ -610,15 +650,7 @@ def make_events_router(
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(
-                request,
-                entity_id,
-                existing,
-                event_types,
-                error=date_error,
-                linked_label=existing_label,
-            )
+            return await _error_form(request, entity_id, db, typed, date_error)
 
         # Validate event type constraints
         etype_row = await db.fetchrow(_EVENT_TYPE_QUERY, event_type_id)
@@ -629,28 +661,16 @@ def make_events_router(
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(
-                request,
-                entity_id,
-                existing,
-                event_types,
-                error="Year is required for this event type.",
-                linked_label=existing_label,
+            return await _error_form(
+                request, entity_id, db, typed, "Year is required for this event type."
             )
         if etype_row["requires_linked_entity"] and not linked_entity_id.strip():
             if not is_htmx(request):
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(
-                request,
-                entity_id,
-                existing,
-                event_types,
-                error="Linked entity is required for this event type.",
-                linked_label=existing_label,
+            return await _error_form(
+                request, entity_id, db, typed, "Linked entity is required for this event type."
             )
 
         # Only re-validate the link when it actually changed. An existing link can
@@ -672,15 +692,7 @@ def make_events_router(
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(
-                request,
-                entity_id,
-                existing,
-                event_types,
-                error=linked_error,
-                linked_label=existing_label,
-            )
+            return await _error_form(request, entity_id, db, typed, linked_error)
 
         # #592: as it is and as the edit would leave it — an edit can neither
         # touch a link a dataset owns nor move a link into or out of the lock.
@@ -689,15 +701,7 @@ def make_events_router(
         ):
             if not is_htmx(request):
                 return _locked_fallback(entity_id)
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(
-                request,
-                entity_id,
-                existing,
-                event_types,
-                error=LINK_LOCKED_MSG,
-                linked_label=existing_label,
-            )
+            return await _error_form(request, entity_id, db, typed, LINK_LOCKED_MSG)
 
         place_addr_id, addr_error = await _validate_event_place_address(db, event_place_address_id)
         if addr_error:
@@ -705,15 +709,7 @@ def make_events_router(
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(
-                request,
-                entity_id,
-                existing,
-                event_types,
-                error=addr_error,
-                linked_label=existing_label,
-            )
+            return await _error_form(request, entity_id, db, typed, addr_error)
 
         try:
             async with (
@@ -754,15 +750,7 @@ def make_events_router(
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            event_types = await db.fetch(_EVENT_TYPES_QUERY, entity_type)
-            return _form_response(
-                request,
-                entity_id,
-                existing,
-                event_types,
-                error="Linked entity not found.",
-                linked_label=existing_label,
-            )
+            return await _error_form(request, entity_id, db, typed, "Linked entity not found.")
         row = await _get_event_or_404(event_id, entity_id, db)
         if not is_htmx(request):
             return RedirectResponse(
