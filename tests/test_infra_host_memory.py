@@ -143,8 +143,11 @@ def test_every_host_file_has_an_install_line():
 def _profile_block() -> str:
     """The `~/.profile` block COMMANDS.md tracks: the one ```sh fence naming #586."""
     blocks = re.findall(r"```sh\n(.*?)```", COMMANDS_MD.read_text(), flags=re.S)
-    (block,) = [b for b in blocks if "#586" in b]
-    return block
+    tracked = [b for b in blocks if "#586" in b]
+    assert len(tracked) == 1, (
+        f"docs/COMMANDS.md must hold exactly one ```sh block naming #586, found {len(tracked)}"
+    )
+    return tracked[0]
 
 
 def _login_adj(env: dict[str, str]) -> int | None:
