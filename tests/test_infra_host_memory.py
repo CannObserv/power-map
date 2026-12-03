@@ -25,8 +25,13 @@ in a session still shows what exe.dev gave it: since the 2026-12-02 reboot exe.d
 spawns the login shell straight from `exe-init`, with no untouched `sshd-session`
 above it to read (#946). So the block records the value before it raises, in
 `POWER_MAP_LOGIN_OOM_ADJ`, which every process of the session inherits, and the
-live check reads that. The block is tracked in COMMANDS.md and pinned against the
-live `~/.profile`.
+live check reads that. It records only in a shell exe.dev spawned (parent
+`exe-init`, `sshd` or `sshd-session`): a nested login shell sees its own raise.
+The block is tracked in COMMANDS.md and pinned against the live `~/.profile`.
+
+The reading is the session's, taken when it started: a long-lived session, or a VS
+Code server kept across reconnects, keeps pinning that value. An upstream change
+shows up in the first session started after it.
 """
 
 import os
