@@ -46,8 +46,8 @@ When submitting a `POST /people/observations` or `POST /orgs/observations`, an o
 |-------|----------|-------|
 | `event_type_id` | XOR with slug | Power Map event type ULID |
 | `event_type_slug` | XOR with id | e.g. `birth`, `founded`, `marriage` — use `GET /entity-event-types` to discover available slugs |
-| `event_year` | depends | Required when the event type has `requires_year: true` (e.g. `birth`, `founded`) |
-| `event_month` | optional | 1–12; requires `event_year` |
+| `event_year` | depends | Required when the event type has `requires_year: true` (e.g. `death`, `founded`) |
+| `event_month` | optional | 1–12; may stand without `event_year` unless the type has `requires_year: true` (#947: a birthday with no known birth year) |
 | `event_day` | optional | 1–31; requires `event_month` |
 | `event_hour` | optional | 0–23; requires `event_day` |
 | `event_minute` | optional | 0–59; requires `event_hour` |
@@ -65,5 +65,5 @@ When submitting a `POST /people/observations` or `POST /orgs/observations`, an o
 - **Dataset-owned links (#592).** A `succeeded_by` / `merged_with` / `split_from` link between two orgs a subscribed dataset anchors is that dataset's: create, refine and `op="retract"` on one return `disposition: rejected`, `reason: event_owned_by_dataset`. Correct it at the dataset.
 - **Append-only.** Conflicting observations from different sources both land. Two observations claiming `birth` with different years each create a separate event row; resolution is editorial (admin UI).
 - **Dedup.** Exact match on `(event_type_id, event_year, event_month, event_day, event_hour, event_minute, event_second, linked_entity_id)` — re-submitting the identical event claim is a no-op.
-- **Partial date precision chain.** `event_month` requires `event_year`; `event_day` requires `event_month`; and so on down to `event_second`. Violating this chain results in `disposition: rejected`.
+- **Partial date precision chain.** `event_day` requires `event_month`; `event_hour` requires `event_day`; and so on down to `event_second`. A year is required only by the type's `requires_year` or by `event_at`; a month may stand without one (#947). Violating this chain results in `disposition: rejected`.
 - **Source attribution.** Each event row records the `source_key_id` of the API key that submitted it.
