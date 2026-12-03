@@ -75,6 +75,15 @@ async def test_entity_event_types_seed_data_present(client, api_key):
     assert "founded" in slugs
 
 
+async def test_entity_event_types_birth_does_not_require_year(client, api_key):
+    """#947: a birthday may be known without the birth year; death still needs one."""
+    response = await client.get("/api/v1/entity-event-types", headers={"X-API-Key": api_key})
+    assert response.status_code == 200
+    by_slug = {item["slug"]: item for item in response.json()["data"]}
+    assert by_slug["birth"]["requires_year"] is False
+    assert by_slug["death"]["requires_year"] is True
+
+
 async def test_entity_event_types_succeeded_by_present(client, api_key):
     """#321: succeeded_by — org continuation link on the predecessor → successor."""
     response = await client.get("/api/v1/entity-event-types", headers={"X-API-Key": api_key})

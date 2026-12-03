@@ -327,6 +327,52 @@ async def test_event_create_feb29_leap_year_succeeds(client, org_and_event_type,
     assert "<form" not in r.text
 
 
+async def test_event_create_month_without_year_saves(client, db, org_and_event_type):
+    """#947: a type without requires_year takes a month alone (org side: `other`)."""
+    oid, _ = org_and_event_type
+    other = await db.fetchval("SELECT id FROM entity_event_types WHERE slug = 'other'")
+    r = await client.post(
+        f"/admin/orgs/{oid}/events/",
+        headers=HTMX_HEADERS,
+        data={"event_type_id": other, "event_month": "6", "visibility": "public"},
+    )
+    assert r.status_code == 200
+    assert "<form" not in r.text, r.text
+    row = await db.fetchrow(
+        "SELECT event_year, event_month FROM entity_events WHERE entity_id = $1", oid
+    )
+    assert tuple(row) == (None, 6)
+
+
+async def test_event_create_feb29_without_year_saves(client, db, org_and_event_type):
+    """#947: with no year, February allows 29 days (a leap-day birthday)."""
+    oid, etid = org_and_event_type
+    r = await client.post(
+        f"/admin/orgs/{oid}/events/",
+        headers=HTMX_HEADERS,
+        data={"event_type_id": etid, "event_month": "2", "event_day": "29", "visibility": "public"},
+    )
+    assert r.status_code == 200
+    assert "<form" not in r.text, r.text
+    row = await db.fetchrow(
+        "SELECT event_year, event_month, event_day FROM entity_events WHERE entity_id = $1", oid
+    )
+    assert tuple(row) == (None, 2, 29)
+
+
+async def test_event_create_feb30_without_year_names_no_year(client, org_and_event_type):
+    """#947: the yearless calendar error drops the year from its message."""
+    oid, etid = org_and_event_type
+    r = await client.post(
+        f"/admin/orgs/{oid}/events/",
+        headers=HTMX_HEADERS,
+        data={"event_type_id": etid, "event_month": "2", "event_day": "30", "visibility": "public"},
+    )
+    assert r.status_code == 200
+    assert "<form" in r.text
+    assert "Day 30 does not exist in February." in r.text
+
+
 async def test_event_edit_calendar_validation(client, org_with_event):
     """Edit route also validates — confirm wiring."""
     oid, etid, eid = org_with_event
@@ -508,9 +554,7 @@ async def test_event_read_row_shows_address_city(client, org_and_event_type, add
 @pytest.mark.parametrize(
     "data_override,expected_fragment",
     [
-        # month without year
-        ({"event_month": "6"}, "year is required when a month"),
-        # day without month
+        # day without month (#947: month without year is now legal)
         ({"event_day": "15"}, "month is required when a day"),
         # hour without day (month+year present, day absent)
         (

@@ -292,7 +292,7 @@ async def test_applies_to_mismatch_rejected(client, evt_write_key):
 
 
 async def test_requires_year_missing_rejected(client, evt_write_key):
-    """birth requires_year=TRUE; omitting event_year → rejected."""
+    """death requires_year=TRUE; omitting event_year → rejected (#947: birth no longer does)."""
     raw, _ = evt_write_key
     value = _unique_id()
     r = await _post_people(
@@ -301,7 +301,7 @@ async def test_requires_year_missing_rejected(client, evt_write_key):
         {
             "identifier_type": "person_wa_pdc",
             "identifier_value": value,
-            "events": [{"event_type_slug": "birth"}],
+            "events": [{"event_type_slug": "death", "event_month": 3, "event_day": 14}],
         },
     )
     assert r.status_code == 200
@@ -331,22 +331,61 @@ async def test_requires_linked_entity_missing_rejected(client, evt_write_key):
 
 
 # ---------------------------------------------------------------------------
-# Test 8: Partial date chain — month without year → rejected
+# Test 8: a birthday without the birth year lands (#947)
 # ---------------------------------------------------------------------------
 
 
-async def test_event_with_month_but_no_year_is_rejected(client, evt_write_key):
-    """POST observation with event_month but no event_year hits DB constraint → rejected."""
+async def test_birth_with_month_and_day_but_no_year_lands(client, evt_write_key):
+    """A birth with month and day but no year comes back new and reads back yearless.
+
+    (#947 reversed this test: month-without-year was rejected by
+    chk_month_requires_year. The rest of the chain stays — see the
+    day-without-month isolation tests.)
+    """
     raw, _ = evt_write_key
     value = _unique_id()
     payload = {
         "identifier_type": "person_wa_pdc",
         "identifier_value": value,
-        "events": [{"event_type_slug": "birth", "event_year": None, "event_month": 6}],
+        "events": [{"event_type_slug": "birth", "event_month": 3, "event_day": 14}],
     }
     r = await _post_people(client, raw, payload)
-    assert r.status_code == 200
-    assert r.json()["disposition"] == "rejected"
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["events"][0]["disposition"] == "new"
+
+    events = (
+        await client.get(f"/api/v1/people/{body['entity_id']}/events", headers={"X-API-Key": raw})
+    ).json()["data"]
+    assert [
+        (e["event_type"]["slug"], e["date"]["year"], e["date"]["month"], e["date"]["day"])
+        for e in events
+    ] == [("birth", None, 3, 14)]
+
+
+async def test_pm_event_id_refine_can_drop_birth_year(client, evt_write_key, db):
+    """#947: a refine that removes a birth year is accepted; month and day stay."""
+    raw, _ = evt_write_key
+    value = _unique_id()
+    base = {"identifier_type": "person_wa_pdc", "identifier_value": value}
+    dated = {"event_type_slug": "birth", "event_year": 1951, "event_month": 3, "event_day": 14}
+    r0 = await _post_people(client, raw, {**base, "events": [dated]})
+    assert r0.status_code == 200, r0.text
+    event_id = r0.json()["events"][0]["event_id"]
+
+    yearless = {
+        "event_type_slug": "birth",
+        "pm_event_id": event_id,
+        "event_month": 3,
+        "event_day": 14,
+    }
+    r = await _post_people(client, raw, {**base, "events": [yearless]})
+    assert r.status_code == 200, r.text
+    assert r.json()["events"][0]["disposition"] == "updated"
+    row = await db.fetchrow(
+        "SELECT event_year, event_month, event_day FROM entity_events WHERE id=$1", event_id
+    )
+    assert tuple(row) == (None, 3, 14)
 
 
 # ---------------------------------------------------------------------------
