@@ -19,11 +19,13 @@ from tests.core.ingestion.mapping.conftest import (  # noqa: E402
     MR1,
     O1,
     O2,
+    OFFICER_ROLE_LINE,
     R1,
     R2,
     R3,
     R4,
     R5,
+    R6,
     SEAT_ELECT,
     crosswalk_row,
     fixture_csv,
@@ -173,6 +175,36 @@ def test_a_seat_elect_role_is_a_districted_create(build):
         "Washington State Representative-elect, LD-34, Position 1",
     )
     assert UNKNOWN_TYPE not in built.warnings
+
+
+def test_a_qualified_officer_role_is_a_create_identified_by_its_title(build):
+    """#956 (usa-wa#650): a committee officer's qualifier (`Operating`) is part of its
+    title, not a seat's position. PM keeps a qualifier only on a districted role
+    (`chk_role_qualifier_needs_jurisdiction`, and `resolve_role` drops it too), so
+    the create carries none: its title identifies it on its committee."""
+    built = build(datasets={"roles": fixture_csv("roles", add=[OFFICER_ROLE_LINE])})
+
+    assert _by_producer(built, ROLES)[R6] == (
+        None,
+        R6,
+        O1,
+        "committee_vice_chair",
+        None,
+        None,
+        "Vice Chair, Operating",
+    )
+    assert _by_producer(built, TITLES)[R6] == (None, R6, "Vice Chair, Operating")
+    assert UNKNOWN_TYPE not in built.warnings
+
+
+def test_a_qualified_officer_role_is_not_named_as_a_refused_create(build):
+    """With R4 gone, the officer role is the only candidate: nothing is refused."""
+    roles = fixture_csv("roles", drop=R4, add=[OFFICER_ROLE_LINE])
+
+    built = build(datasets={"roles": roles})
+
+    assert R6 in _by_producer(built, ROLES)
+    assert "role_create_pm_would_refuse" not in built.warnings
 
 
 def test_an_unbound_role_waits_a_night_without_failing_the_build(build):

@@ -128,6 +128,23 @@ SPAN_ELECT_LINE = ",".join(
 )
 PERIOD_ELECT_LINE = f"{SEAT_ELECT},2026-11-03,,1,kind"
 
+# #956 (usa-wa#650): a committee's qualified officer role, R6. It has no district,
+# and its qualifier is part of its title, not a seat's position. Off the default
+# fixture: a test adds the role, P1's span on it, or its open period.
+R6 = _ids("R", (6,))[0]
+OFFICER = "committee-vice-chair-role:31640:operating"
+OFFICER_ROLE_LINE = ",".join(
+    [R6, OFFICER, "committee_vice_chair", '"Vice Chair, Operating"', "committee-vice-chair"]
+    + ["31640-operating", "31640", O1, "", "Operating"]
+)
+SPAN_OFFICER = f"{P1}|{OFFICER}|committee-vice-chair|31640-operating|2023-24"
+SPAN_OFFICER_LINE = ",".join(
+    [P1, "1", "usa_wa_legislature", OFFICER, "committee-vice-chair", "31640-operating"]
+    + ["2023-24", "2023-24", "2023-01-09", "2024-12-31", "false", SPAN_OFFICER]
+    + ["observed", "observed", "2023-02-01", "2024-03-01", "principal"]
+)
+PERIOD_OFFICER_LINE = f"{OFFICER},2003-01-13,,,kind"
+
 DEFAULT_CROSSWALK = [
     crosswalk_row(P1, PM1, "live"),
     crosswalk_row(P2, PM2, "merged"),  # PM merged it; pm_id already points at the survivor
@@ -147,6 +164,7 @@ DEFAULT_CROSSWALK = [
 # qualifier policies its triggers enforce (#273/#302).
 DEFAULT_ROLE_TYPES = [
     ("rt-committee_member", "committee_member", False, False),
+    ("rt-committee_vice_chair", "committee_vice_chair", False, False),  # #956
     ("rt-party_member", "party_member", False, False),
     ("rt-state_senator", "state_senator", False, False),
     ("rt-state_representative", "state_representative", True, False),
