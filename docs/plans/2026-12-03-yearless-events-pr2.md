@@ -1,7 +1,7 @@
 ---
 title: "#947 Part 2, PR 2: build yearless events per the approved design"
 date: 2026-12-03
-status: draft
+status: approved
 ---
 
 # #947 Part 2, PR 2: yearless events
@@ -23,7 +23,7 @@ Test first, in the design's § 5 order. Red runs are safe at any time, because b
 
 ## Steps
 
-1. Cherry-pick #953's `7c2f1f59` onto `feat/947-yearless-events`.
+1. Cherry-pick #953's `7c2f1f59` onto `feat/947-yearless-events`. *(Not needed: #953 merged as `80578bf3` before the build started, so the branch was rebased onto main instead.)*
 2. **Red.** Write every § 5 test in one commit:
    - **Schema:** re-add `chk_month_requires_year`, apply the schema, assert it's absent. Also: `birth`'s `requires_year` is false, and a yearless `birth` insert works.
    - **Admin:**
