@@ -197,8 +197,7 @@ def _assert_kept(r, form: dict[str, str], *, kind: str, event_id: str | None, la
     assert r.status_code == 200, r.text
     assert "alert--error" in r.text
     got = _read_form(r.text)
-    expected = {k: v for k, v in form.items()}
-    assert {k: got.values.get(k) for k in expected} == expected
+    assert {k: got.values.get(k) for k in form} == form
     assert got.search_label == (label if label is not None else form["linked_entity_id"])
     key = event_id or "new"
     assert got.row_id == f"{ROW_PREFIX[kind]}-{key}"
