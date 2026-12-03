@@ -221,7 +221,9 @@ fi
 Since the 2026-12-02 reboot exe.dev spawns the login shell straight from `exe-init`
 (no `sshd`), so after the raise no process in a session shows exe.dev's value; the
 recorded `POWER_MAP_LOGIN_OOM_ADJ` is what `tests/test_infra_host_memory.py` pins to
--1000, and the test pins the block above against the live `~/.profile`. Read the live order from `/proc` (`comm` only, never the cmdline):
+-1000, and the test pins the block above against the live `~/.profile`. Measure it from a
+fresh `ssh power-map.exe.xyz` login (`echo $POWER_MAP_LOGIN_OOM_ADJ`): a VS Code reconnect can
+reuse its server, whose environment dates from the session that started it. Read the live order from `/proc` (`comm` only, never the cmdline):
 `for d in /proc/[0-9]*; do a=$(cat $d/oom_score_adj 2>/dev/null) && [ "$a" != -1000 ] && echo "$(cat $d/oom_score) $a $(cat $d/comm)"; done 2>/dev/null | sort -rn | head`
 
 ### Tailnet (#568)

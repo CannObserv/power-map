@@ -264,8 +264,10 @@ def test_sessions_on_this_host_are_still_exempt():
     adj = _login_adj(dict(os.environ))
     if adj is None:
         pytest.skip(
-            f"no {LOGIN_ADJ_VAR}: not an exe.dev login session, or one that started "
-            "before ~/.profile recorded it (#946) — reconnect to measure"
+            f"no {LOGIN_ADJ_VAR}: this process doesn't descend from a login shell exe.dev "
+            "spawned since ~/.profile records it (#946). Measure from a fresh "
+            "`ssh power-map.exe.xyz` login; a VS Code reconnect can reuse its server's "
+            "original environment"
         )
     assert adj == OOM_FLOOR, (
         f"exe.dev started this session at oom_score_adj={adj}, not {OOM_FLOOR}: it no "
