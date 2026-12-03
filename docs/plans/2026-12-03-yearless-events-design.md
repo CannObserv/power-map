@@ -82,15 +82,15 @@ The current template nests everything under `{% if ev.event_year is not none %}`
   - yearless events sort after dated ones.
 - **API:** an observation of `birth` with `event_month` and `event_day` and no year comes back `new`, and reads back with `date.year: null`. A refine that removes a `birth` year is accepted. `GET /entity-event-types` shows `birth` with `requires_year: false`.
 - **Existing tests that assume the old rules** (found by the builder check):
-  - `test_org_events_observations_db_constraint_isolated` (`test_observation_events.py:942`) and `…_refine_constraint_isolated` (`:1007`) use month-without-year only to trip *a* database check. Their subject is per-event isolation. Repoint both to `event_day` without `event_month`, which `chk_day_requires_month` still refuses. This happens in PR 1 (§ 6).
+  - `test_org_events_observations_db_constraint_isolated` (`test_observation_events.py:942`), `…_constraint_isolated_bad_first` (`:975`, found while building PR 1) and `…_refine_constraint_isolated` (`:1007`) use month-without-year only to trip *a* database check. Their subject is per-event isolation. Repoint all three to `event_day` without `event_month`, which `chk_day_requires_month` still refuses. This happens in PR 1 (§ 6).
   - `test_requires_year_missing_rejected` (`:294`) uses `birth` as the year-required type. Move it to `death`.
   - `test_event_with_month_but_no_year_is_rejected` (`:338`): its premise is reversed. It becomes the "birth with month and no year comes back `new`" case above. The chain is still covered by the repointed day-without-month tests.
   - `test_orgs_events.py:512`, a parametrized case expecting "year is required when a month": drop that case, and add the yearless-month save to the admin tests above.
 
 ### 6. Rollout
 
-- **Two PRs (my call, from the builder check).** `tests/conftest.py:150` applies the schema to the shared `TEST_DATABASE_URL` at the start of every test session. The first integration run on the relaxing branch drops `chk_month_requires_year` there, and main has no step that adds it back. Main's two isolation tests (`:942`, `:1007`) would then fail for every other worktree.
-  - **PR 1, tests only, to main first:** repoint those two tests to day-without-month. They pass on today's schema and on the relaxed one.
+- **Two PRs (my call, from the builder check).** `tests/conftest.py:150` applies the schema to the shared `TEST_DATABASE_URL` at the start of every test session. The first integration run on the relaxing branch drops `chk_month_requires_year` there, and main has no step that adds it back. Main's three isolation tests (`:942`, `:975`, `:1007`) would then fail for every other worktree.
+  - **PR 1, tests only, to main first:** repoint those three tests to day-without-month. They pass on today's schema and on the relaxed one.
   - **PR 2:** everything else.
   - With PR 1 merged, main's tests no longer depend on the constraint. Another session's run re-applies main's seed, setting `birth.requires_year` back to TRUE, and that could flip it in the middle of PR 2's run. So PR 2's integration runs go alone, as is already the practice for the shared test DB.
 - Admin-visible, plus a public contract change. A minor bump, a regenerated client, and a release tag per #631.
