@@ -2641,7 +2641,8 @@ DROP TABLE IF EXISTS pg_temp._seed_entity_event_types;
 CREATE TEMP TABLE _seed_entity_event_types (LIKE entity_event_types INCLUDING ALL);
 
 INSERT INTO _seed_entity_event_types (id, slug, display_name, applies_to, requires_year, requires_linked_entity) VALUES
-    ('01KV0000000000000000000001', 'birth',           'Birth',        'person',       TRUE,  FALSE),
+    -- #947: a birth may carry a month and day without the year.
+    ('01KV0000000000000000000001', 'birth',           'Birth',        'person',       FALSE, FALSE),
     ('01KV0000000000000000000002', 'death',           'Death',        'person',       TRUE,  FALSE),
     ('01KV0000000000000000000003', 'marriage',        'Marriage',     'person',       FALSE, TRUE),
     ('01KV0000000000000000000004', 'divorce',         'Divorce',      'person',       FALSE, TRUE),
@@ -2850,7 +2851,8 @@ CREATE TABLE IF NOT EXISTS entity_events (
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    CONSTRAINT chk_month_requires_year    CHECK (event_month  IS NULL OR event_year   IS NOT NULL),
+    -- No month-requires-year link (#947): a birthday may be known without the
+    -- year. A type's own requires_year flag still demands one.
     CONSTRAINT chk_day_requires_month     CHECK (event_day    IS NULL OR event_month  IS NOT NULL),
     CONSTRAINT chk_hour_requires_day      CHECK (event_hour   IS NULL OR event_day    IS NOT NULL),
     CONSTRAINT chk_minute_requires_hour   CHECK (event_minute IS NULL OR event_hour   IS NOT NULL),
@@ -3131,6 +3133,10 @@ DO $$ BEGIN
             'chk_at_requires_year not added: rows with event_at but no '
             'event_year exist. Fix them, then re-apply schema.';
     END;
+    -- #947: retire the month-requires-year link on a DB that predates its
+    -- removal from the CREATE. A DROP backfills no rows, so this block's place
+    -- after trg_updated_at_entity_events is fine (docs/SCHEMA.md: inline drift).
+    ALTER TABLE entity_events DROP CONSTRAINT IF EXISTS chk_month_requires_year;
 END $$;
 
 -- Repair entity_events.event_place_address_id FK ON DELETE action (#315).
