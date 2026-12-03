@@ -34,7 +34,7 @@ def test_whole_numbers_parse():
 def test_unparseable_part_is_an_error_naming_it(index):
     parts, error = _parse_date_parts(*_with(index, " 1e3 "))
 
-    assert error == f"{LABELS[index]} must be a whole number."
+    assert error == f"{LABELS[index]} must be a whole number written in digits."
     expected: list[str | None] = [None] * 6
     expected[index] = "1e3"
     assert parts == tuple(expected)
@@ -43,7 +43,7 @@ def test_unparseable_part_is_an_error_naming_it(index):
 def test_first_unparseable_part_names_the_error_and_all_text_is_kept():
     parts, error = _parse_date_parts("1e3", "3", "x", "", "", "")
 
-    assert error == "Year must be a whole number."
+    assert error == "Year must be a whole number written in digits."
     assert parts == ("1e3", 3, "x", None, None, None)
 
 
@@ -56,11 +56,11 @@ def test_only_ascii_digits_with_an_optional_minus_parse(text):
     """CR 2: the rule is digits, not whatever int() accepts — ``1_000`` was 1000."""
     parts, error = _parse_date_parts(*_with(0, text))
 
-    assert error == "Year must be a whole number."
+    assert error == "Year must be a whole number written in digits."
     assert parts[0] == text
 
 
 def test_a_digit_string_too_long_for_int_is_an_error_not_a_crash():
     parts, error = _parse_date_parts(*_with(0, "9" * 5000))
 
-    assert error == "Year must be a whole number."
+    assert error == "Year must be a whole number written in digits."

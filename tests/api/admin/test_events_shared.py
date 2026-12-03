@@ -386,7 +386,7 @@ async def test_unparseable_date_part_error_keeps_input(client, db, case, part):
 
     r = await _post(client, case["kind"], case["subject"], case["event_id"], form)
 
-    assert f"{DATE_LABELS[part]} must be a whole number." in r.text
+    assert f"{DATE_LABELS[part]} must be a whole number written in digits." in r.text
     # The month is a select: a value it has no option for can't be shown again.
     unshown = ("event_month",) if part == "event_month" else ()
     _assert_kept(
@@ -422,7 +422,7 @@ async def test_unparseable_year_beside_month_on_birth(client, db, mode):
 
     r = await _post(client, "person", subject, event_id, form)
 
-    assert "Year must be a whole number." in r.text
+    assert "Year must be a whole number written in digits." in r.text
     _assert_kept(r, form, kind="person", event_id=event_id, label="")
     await _assert_nothing_written(db, case)
 

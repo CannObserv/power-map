@@ -244,7 +244,7 @@ def _parse_date_parts(*raw: str) -> tuple[tuple[int | str | None, ...], str | No
             parts.append(int(stripped))
         except ValueError:
             parts.append(stripped)
-            error = error or f"{label} must be a whole number."
+            error = error or f"{label} must be a whole number written in digits."
     return tuple(parts), error
 
 
