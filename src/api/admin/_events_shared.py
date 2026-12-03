@@ -334,6 +334,9 @@ def make_events_router(
         Callable accepting the entity id and returning the detail redirect URL.
     """
     router = APIRouter(prefix=prefix, tags=tags)
+    # The applies_to error names the entity type: an unnamed one fails here, at
+    # build, not as a 500 on the first mismatched POST (#952 CR 4).
+    entity_noun = _ENTITY_NOUN[entity_type]
 
     # ---- helpers ----------------------------------------------------------------
 
@@ -497,7 +500,7 @@ def make_events_router(
                 entity_id,
                 db,
                 typed,
-                f"This event type does not apply to {_ENTITY_NOUN[entity_type]}.",
+                f"This event type does not apply to {entity_noun}.",
             )
         if etype_row["requires_year"] and year_val is None:
             if not is_htmx(request):
@@ -700,7 +703,7 @@ def make_events_router(
                 entity_id,
                 db,
                 typed,
-                f"This event type does not apply to {_ENTITY_NOUN[entity_type]}.",
+                f"This event type does not apply to {entity_noun}.",
             )
         if etype_row["requires_year"] and year_val is None:
             if not is_htmx(request):
