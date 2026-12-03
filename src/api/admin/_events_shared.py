@@ -78,9 +78,8 @@ def _validate_date_time(
     if second is not None and not (0 <= second <= 59):
         return "Second must be between 0 and 59."
 
-    # Hierarchical presence checks (mirrors DB constraints)
-    if month is not None and year is None:
-        return "A year is required when a month is provided."
+    # Hierarchical presence checks (mirrors DB constraints). A month may stand
+    # without a year (#947); a type's own requires_year is checked by the route.
     if day is not None and month is None:
         return "A month is required when a day is provided."
     if hour is not None and day is None:
@@ -90,13 +89,15 @@ def _validate_date_time(
     if second is not None and minute is None:
         return "Minute is required when second is provided."
 
-    # Calendar accuracy — year is guaranteed non-None here (hierarchy check above)
+    # Calendar accuracy. With no year, February allows 29: a leap-day birthday
+    # with an unknown year is a real date (#947).
     if month is not None and day is not None:
         max_day = _MONTH_MAX_DAYS[month]
-        if month == 2 and _is_leap_year(year):  # type: ignore[arg-type]
+        if month == 2 and (year is None or _is_leap_year(year)):
             max_day = 29
         if day > max_day:
-            return f"Day {day} does not exist in {_MONTH_NAMES[month]} {year}."
+            when = _MONTH_NAMES[month] if year is None else f"{_MONTH_NAMES[month]} {year}"
+            return f"Day {day} does not exist in {when}."
 
     return None
 
@@ -116,7 +117,8 @@ JOIN entity_event_types eet ON eet.id = ee.event_type_id
 LEFT JOIN addresses pa ON pa.id = ee.event_place_address_id
 {citation_count_lateral("entity_event", "ee.id")}
 WHERE ee.entity_id = $1 AND ee.entity_type = $2
-ORDER BY ee.archived_at IS NOT NULL, ee.event_year DESC NULLS LAST, ee.created_at DESC
+ORDER BY ee.archived_at IS NOT NULL, ee.event_year DESC NULLS LAST,
+         ee.event_month DESC NULLS LAST, ee.event_day DESC NULLS LAST, ee.created_at DESC
 """
 
 _EVENT_SINGLE_QUERY = f"""

@@ -9,19 +9,20 @@
     {% endif %}
   </td>
   <td>
-    {% if ev.event_year is not none %}
-      {% if ev.event_month is not none %}
-        {% if ev.event_day is not none %}
-          {{ ev.event_day }} {{ month_names[ev.event_month - 1] }} {{ ev.event_year }}{% if ev.event_hour is not none %} {{ "%02d"|format(ev.event_hour) }}:{{ "%02d"|format(ev.event_minute) }}{% if ev.event_second is not none %}:{{ "%02d"|format(ev.event_second) }}{% endif %}{% endif %}
-        {% else %}
-          {{ month_names[ev.event_month - 1] }} {{ ev.event_year }}
-        {% endif %}
-      {% else %}
-        {{ ev.event_year }}
-      {% endif %}
-    {% else %}
-      —
-    {% endif %}
+    {#- Each part prints when present: a month and day may stand without a year
+        (#947), and an hour without a minute prints as "09h", never a made-up ":00". -#}
+    {%- set _date = [
+          ev.event_day,
+          month_names[ev.event_month - 1] if ev.event_month is not none else none,
+          ev.event_year,
+        ] | reject("none") | join(" ") -%}
+    {%- set _time = "" -%}
+    {%- if ev.event_hour is not none -%}
+      {%- set _time = "%02d"|format(ev.event_hour)
+            ~ (":%02d"|format(ev.event_minute) if ev.event_minute is not none else "h")
+            ~ (":%02d"|format(ev.event_second) if ev.event_second is not none else "") -%}
+    {%- endif %}
+    {{ [_date, _time] | select | join(" ") or "—" }}
   </td>
   <td>
     {{ (ev.event_place_text or '')[:40] }}{% if ev.event_place_text and ev.event_place_text|length > 40 %}…{% endif %}

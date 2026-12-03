@@ -334,3 +334,35 @@ async def test_apply_schema_admits_role_in_the_identifier_type_check(db_pool, st
             await conn.fetchval(_CONSTRAINT_COUNT_SQL, "entity_identifier_types", _EIT_CHECK) == 1
         )
         assert await conn.fetchval(oid_sql, "entity_identifier_types", _EIT_CHECK) == repaired_oid
+
+
+_BIRTH_REQUIRES_YEAR_SQL = "SELECT requires_year FROM entity_event_types WHERE slug = 'birth'"
+
+
+async def test_apply_schema_drops_retired_month_requires_year(db_pool):
+    """#947: a DB that still has chk_month_requires_year (prod) loses it on apply.
+
+    The inverse of the add-when-absent cases above. A fresh build has no inline
+    CHECK, and the shared test DB loses it on the first apply, so only re-adding
+    it first proves the reconciliation DROP. The seed flip is proved the same
+    way: set ``birth.requires_year`` back, then apply. Self-cleaning: the apply
+    leaves exactly the state the schema declares.
+    """
+    table, conname = "entity_events", "chk_month_requires_year"
+    async with db_pool.acquire() as conn:
+        await conn.execute(f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {conname}")
+        await conn.execute(
+            f"ALTER TABLE {table} ADD CONSTRAINT {conname}"
+            " CHECK (event_month IS NULL OR event_year IS NOT NULL) NOT VALID"
+        )
+        await conn.execute(
+            "UPDATE entity_event_types SET requires_year = TRUE WHERE slug = 'birth'"
+        )
+
+        await apply_schema(conn)
+        assert await conn.fetchval(_CONSTRAINT_COUNT_SQL, table, conname) == 0
+        assert await conn.fetchval(_BIRTH_REQUIRES_YEAR_SQL) is False
+
+        # Idempotent: a second apply on the relaxed DB changes nothing.
+        await apply_schema(conn)
+        assert await conn.fetchval(_CONSTRAINT_COUNT_SQL, table, conname) == 0
