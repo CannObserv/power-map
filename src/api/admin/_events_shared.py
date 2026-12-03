@@ -263,6 +263,24 @@ def _as_typed(base: dict | None, date_parts: tuple[int | str | None, ...], **fie
     }
 
 
+def _event_type_error(
+    etype_row, entity_type: str, year_val: int | None, linked_entity_id: str
+) -> str | None:
+    """The submitted event type's own rules, for create and edit alike (#952 CR 5).
+
+    Returns the form error, or None when the type may be saved as submitted.
+    """
+    if etype_row["applies_to"] not in ("both", entity_type):
+        # The dropdown offers only types that apply; a hand-built POST can name
+        # any (#952). The public path's APPLIES_TO_MISMATCH.
+        return f"This event type does not apply to {_ENTITY_NOUN[entity_type]}."
+    if etype_row["requires_year"] and year_val is None:
+        return "Year is required for this event type."
+    if etype_row["requires_linked_entity"] and not linked_entity_id.strip():
+        return "Linked entity is required for this event type."
+    return None
+
+
 async def _validate_linked_entity(
     db: asyncpg.Connection, linked_entity_type: str, linked_entity_id: str
 ) -> tuple[str | None, str | None, str | None]:
@@ -334,9 +352,10 @@ def make_events_router(
         Callable accepting the entity id and returning the detail redirect URL.
     """
     router = APIRouter(prefix=prefix, tags=tags)
-    # The applies_to error names the entity type: an unnamed one fails here, at
+    # _event_type_error names the entity type: one it can't name fails here, at
     # build, not as a 500 on the first mismatched POST (#952 CR 4).
-    entity_noun = _ENTITY_NOUN[entity_type]
+    if entity_type not in _ENTITY_NOUN:
+        raise KeyError(entity_type)
 
     # ---- helpers ----------------------------------------------------------------
 
@@ -488,36 +507,13 @@ def make_events_router(
         etype_row = await db.fetchrow(_EVENT_TYPE_QUERY, event_type_id)
         if not etype_row:
             raise HTTPException(status_code=400, detail="Unknown event type")
-        if etype_row["applies_to"] not in ("both", entity_type):
-            # #952: the dropdown offers only types that apply; a hand-built POST
-            # can name any. The public path's APPLIES_TO_MISMATCH.
+        type_error = _event_type_error(etype_row, entity_type, year_val, linked_entity_id)
+        if type_error:
             if not is_htmx(request):
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            return await _error_form(
-                request,
-                entity_id,
-                db,
-                typed,
-                f"This event type does not apply to {entity_noun}.",
-            )
-        if etype_row["requires_year"] and year_val is None:
-            if not is_htmx(request):
-                return RedirectResponse(
-                    with_flash(detail_url(entity_id), "invalid"), status_code=303
-                )
-            return await _error_form(
-                request, entity_id, db, typed, "Year is required for this event type."
-            )
-        if etype_row["requires_linked_entity"] and not linked_entity_id.strip():
-            if not is_htmx(request):
-                return RedirectResponse(
-                    with_flash(detail_url(entity_id), "invalid"), status_code=303
-                )
-            return await _error_form(
-                request, entity_id, db, typed, "Linked entity is required for this event type."
-            )
+            return await _error_form(request, entity_id, db, typed, type_error)
 
         linked_type, linked_id, linked_error = await _validate_linked_entity(
             db, linked_entity_type, linked_entity_id
@@ -691,36 +687,13 @@ def make_events_router(
         etype_row = await db.fetchrow(_EVENT_TYPE_QUERY, event_type_id)
         if not etype_row:
             raise HTTPException(status_code=400, detail="Unknown event type")
-        if etype_row["applies_to"] not in ("both", entity_type):
-            # #952: the dropdown offers only types that apply; a hand-built POST
-            # can name any. The public path's APPLIES_TO_MISMATCH.
+        type_error = _event_type_error(etype_row, entity_type, year_val, linked_entity_id)
+        if type_error:
             if not is_htmx(request):
                 return RedirectResponse(
                     with_flash(detail_url(entity_id), "invalid"), status_code=303
                 )
-            return await _error_form(
-                request,
-                entity_id,
-                db,
-                typed,
-                f"This event type does not apply to {entity_noun}.",
-            )
-        if etype_row["requires_year"] and year_val is None:
-            if not is_htmx(request):
-                return RedirectResponse(
-                    with_flash(detail_url(entity_id), "invalid"), status_code=303
-                )
-            return await _error_form(
-                request, entity_id, db, typed, "Year is required for this event type."
-            )
-        if etype_row["requires_linked_entity"] and not linked_entity_id.strip():
-            if not is_htmx(request):
-                return RedirectResponse(
-                    with_flash(detail_url(entity_id), "invalid"), status_code=303
-                )
-            return await _error_form(
-                request, entity_id, db, typed, "Linked entity is required for this event type."
-            )
+            return await _error_form(request, entity_id, db, typed, type_error)
 
         # Only re-validate the link when it actually changed. An existing link can
         # dangle (target hard-deleted or merged away — polymorphic ref, no FK), and

@@ -7,7 +7,11 @@ yearless event, so it is pinned here too, in the tier CI runs.
 
 import pytest
 
-from src.api.admin._events_shared import _parse_date_parts, make_events_router
+from src.api.admin._events_shared import (
+    _event_type_error,
+    _parse_date_parts,
+    make_events_router,
+)
 
 LABELS = ("Year", "Month", "Day", "Hour", "Minute", "Second")
 BLANK = ("",) * 6
@@ -83,3 +87,47 @@ def test_a_router_for_an_entity_type_without_a_noun_fails_at_build():
             row_prefix="jurisdiction-event-row",
             detail_url=lambda eid: f"/admin/jurisdictions/{eid}/",
         )
+
+
+def _etype(applies_to="both", requires_year=False, requires_linked=False) -> dict:
+    return {
+        "applies_to": applies_to,
+        "requires_year": requires_year,
+        "requires_linked_entity": requires_linked,
+    }
+
+
+@pytest.mark.parametrize(
+    ("entity_type", "applies_to", "noun"),
+    [("person", "organization", "a person"), ("organization", "person", "an organization")],
+)
+def test_a_type_for_the_other_entity_is_refused(entity_type, applies_to, noun):
+    """#952: the admin twin of the public path's APPLIES_TO_MISMATCH."""
+    error = _event_type_error(_etype(applies_to), entity_type, 1951, "01LINKED")
+
+    assert error == f"This event type does not apply to {noun}."
+
+
+@pytest.mark.parametrize("entity_type", ["person", "organization"])
+@pytest.mark.parametrize("applies_to", ["both", "same"])
+def test_a_type_that_applies_passes(entity_type, applies_to):
+    applies = entity_type if applies_to == "same" else "both"
+
+    assert _event_type_error(_etype(applies), entity_type, None, "") is None
+
+
+def test_applies_to_is_checked_before_the_type_requirements():
+    etype = _etype("organization", requires_year=True, requires_linked=True)
+
+    assert _event_type_error(etype, "person", None, "") == (
+        "This event type does not apply to a person."
+    )
+
+
+def test_a_type_requiring_a_year_or_a_link_says_so():
+    assert _event_type_error(_etype(requires_year=True), "person", None, "x") == (
+        "Year is required for this event type."
+    )
+    assert _event_type_error(_etype(requires_linked=True), "person", 1951, "  ") == (
+        "Linked entity is required for this event type."
+    )
