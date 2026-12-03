@@ -201,10 +201,9 @@ on 2026-09-29: the exedev `systemd --user` and `(sd-pam)` (`oom_score_adj` 100),
 `tailscaled` (`-950`).
 
 That order leaves sessions out, and since 2026-09-29 a login-shell session no longer is (#586):
-the top of `~/.profile` raises the shell's own `oom_score_adj` from -1000 to 0, which needs no
-privilege and which its children inherit. VS Code's remote session is a login `bash`, so its
-server and `claude` now rank first, the order #588 wanted. It lives in the home directory, not
-this repo, so a rebuilt VM re-adds it by hand, verbatim (revert: `~/.profile.pre-586`):
+`~/.profile` raises the shell's `oom_score_adj` from -1000 to 0 (no privilege needed; children
+inherit it), so VS Code's server and `claude` rank first, as #588 wanted. It is home-directory
+state: a rebuilt VM re-adds this block verbatim (revert: `~/.profile.pre-586`):
 
 ```sh
 # CannObserv/power-map#586/#946: docs/COMMANDS.md § Service Management.
@@ -218,12 +217,12 @@ if [ "$(cat /proc/$$/oom_score_adj 2>/dev/null)" = -1000 ]; then
 fi
 ```
 
-Since the 2026-12-02 reboot exe.dev spawns the login shell straight from `exe-init`
-(no `sshd`), so after the raise no process in a session shows exe.dev's value; the
-recorded `POWER_MAP_LOGIN_OOM_ADJ` is what `tests/test_infra_host_memory.py` pins to
--1000, and the test pins the block above against the live `~/.profile`. Measure it from a
-fresh `ssh power-map.exe.xyz` login (`echo $POWER_MAP_LOGIN_OOM_ADJ`): a VS Code reconnect can
-reuse its server, whose environment dates from the session that started it. Read the live order from `/proc` (`comm` only, never the cmdline):
+It first records exe.dev's value in `POWER_MAP_LOGIN_OOM_ADJ` (#946), only in a shell exe.dev
+spawned; after the raise nothing else shows it. `tests/test_infra_host_memory.py` pins the record
+to -1000 and the block to the live file. Measure from a fresh `ssh power-map.exe.xyz` login: a VS
+Code reconnect can reuse a server started long before.
+
+Read the live order from `/proc` (`comm` only, never the cmdline):
 `for d in /proc/[0-9]*; do a=$(cat $d/oom_score_adj 2>/dev/null) && [ "$a" != -1000 ] && echo "$(cat $d/oom_score) $a $(cat $d/comm)"; done 2>/dev/null | sort -rn | head`
 
 ### Tailnet (#568)
