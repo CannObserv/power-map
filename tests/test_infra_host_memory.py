@@ -150,14 +150,25 @@ def _login_adj(env: dict[str, str]) -> int | None:
     return int(raw) if re.fullmatch(r"-?\d+", raw) else None
 
 
-def _run_block(adj: int | None, env: dict[str, str] | None = None) -> tuple[str, str]:
-    """Source the block in a shell (born at `adj` via choom, when given); (recorded, now)."""
-    script = _profile_block() + f'printf "%s %s" "${LOGIN_ADJ_VAR}" "$(cat /proc/$$/oom_score_adj)"'
-    cmd = ["sh", "-c", script]
-    if adj is not None:
-        cmd = ["choom", "-n", str(adj), "--", *cmd]
+def _block_probe() -> str:
+    """The tracked block, then a line printing (recorded, current adj) for the test."""
+    return _profile_block() + f'printf "%s %s" "${LOGIN_ADJ_VAR}" "$(cat /proc/$$/oom_score_adj)"'
+
+
+def _run_block(prefix: list[str], env: dict[str, str] | None = None) -> tuple[str, str]:
+    """Run the probe in `sh`, behind `prefix` (choom, sudo, a named parent); (recorded, now).
+
+    Starts from this environment minus any inherited record, plus `env`; fails loudly
+    (`check=True`) if the wrapper or the shell does, rather than in the parsing.
+    """
     clean = {k: v for k, v in os.environ.items() if k != LOGIN_ADJ_VAR}
-    out = subprocess.run(cmd, env={**clean, **(env or {})}, capture_output=True, text=True)
+    out = subprocess.run(
+        [*prefix, "sh", "-c", _block_probe()],
+        env={**clean, **(env or {})},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     recorded, now = out.stdout.split(" ")
     return recorded, now
 
@@ -172,37 +183,20 @@ def test_the_block_records_and_raises_a_session_born_at_the_floor():
     """Unprivileged choom can only raise, so run the floor case as root when we can."""
     if os.geteuid() != 0 and subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode:
         pytest.skip("needs root to start a shell at -1000")
-    script = _profile_block() + f'printf "%s %s" "${LOGIN_ADJ_VAR}" "$(cat /proc/$$/oom_score_adj)"'
-    out = subprocess.run(
-        [
-            "sudo",
-            "-n",
-            "choom",
-            "-n",
-            str(OOM_FLOOR),
-            "--",
-            "env",
-            f"-u{LOGIN_ADJ_VAR}",
-            "sh",
-            "-c",
-            script,
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert out.stdout == f"{OOM_FLOOR} 0"
+    # sudo resets the environment, so no inherited record reaches the shell.
+    prefix = ["sudo", "-n", "choom", "-n", str(OOM_FLOOR), "--"]
+    assert _run_block(prefix) == (str(OOM_FLOOR), "0")
 
 
 def test_the_block_keeps_the_outermost_record():
     """`.profile` runs again in a nested login shell, already raised: it must not
     overwrite exe.dev's value with its own 0."""
-    recorded, _ = _run_block(None, {LOGIN_ADJ_VAR: str(OOM_FLOOR)})
+    recorded, _ = _run_block([], {LOGIN_ADJ_VAR: str(OOM_FLOOR)})
     assert recorded == str(OOM_FLOOR)
 
 
 def test_the_block_leaves_a_session_above_the_floor_alone():
-    recorded, now = _run_block(500)
+    recorded, now = _run_block(["choom", "-n", "500", "--"])
     assert (recorded, now) == ("500", "500")
 
 
