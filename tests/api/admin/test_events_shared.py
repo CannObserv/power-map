@@ -192,12 +192,25 @@ def _form(etid: str, linked_id: str, **overrides) -> dict[str, str]:
     return form
 
 
-def _assert_kept(r, form: dict[str, str], *, kind: str, event_id: str | None, label: str | None):
-    """The answer is the form row again, holding every submitted value."""
+def _assert_kept(
+    r,
+    form: dict[str, str],
+    *,
+    kind: str,
+    event_id: str | None,
+    label: str | None,
+    unshown: tuple[str, ...] = (),
+):
+    """The answer is the form row again, holding every submitted value.
+
+    ``unshown`` names fields the form has no way to show — a select whose options
+    don't include the submitted value (#952); every other field must come back.
+    """
     assert r.status_code == 200, r.text
     assert "alert--error" in r.text
     got = _read_form(r.text)
-    assert {k: got.values.get(k) for k in form} == form
+    kept = {k: v for k, v in form.items() if k not in unshown}
+    assert {k: got.values.get(k) for k in kept} == kept
     assert got.search_label == (label if label is not None else form["linked_entity_id"])
     key = event_id or "new"
     assert got.row_id == f"{ROW_PREFIX[kind]}-{key}"
@@ -330,3 +343,131 @@ async def test_dataset_locked_error_keeps_input(client, db, lock_mode):
 
     assert "org_lineage" in r.text
     _assert_kept(r, form, kind="organization", event_id=event_id, label=LINKED_NAME)
+
+
+# --- #952: date parts that won't parse, and event types that don't apply ---------
+
+DATE_LABELS = {
+    "event_year": "Year",
+    "event_month": "Month",
+    "event_day": "Day",
+    "event_hour": "Hour",
+    "event_minute": "Minute",
+    "event_second": "Second",
+}
+
+
+async def _assert_nothing_written(db, case):
+    """A refused save leaves no new event, and an edited one as it was stored."""
+    if case["event_id"] is None:
+        count = await db.fetchval(
+            "SELECT count(*) FROM entity_events WHERE entity_type = $1 AND entity_id = $2",
+            case["kind"],
+            case["subject"],
+        )
+        assert count == 0
+    else:
+        row = await db.fetchrow(
+            "SELECT event_type_id, event_year, event_month, notes FROM entity_events WHERE id = $1",
+            case["event_id"],
+        )
+        assert dict(row) == {
+            "event_type_id": case["etid"],
+            "event_year": 2020,
+            "event_month": None,
+            "notes": STORED_NOTE,
+        }
+
+
+@pytest.mark.parametrize("part", list(DATE_LABELS))
+async def test_unparseable_date_part_error_keeps_input(client, db, case, part):
+    """``1e3`` passes a number input's step=1 check but not int(): an error, not a blank."""
+    form = _form(case["etid"], case["linked"], **{part: "1e3"})
+
+    r = await _post(client, case["kind"], case["subject"], case["event_id"], form)
+
+    assert f"{DATE_LABELS[part]} must be a whole number." in r.text
+    # The month is a select: a value it has no option for can't be shown again.
+    unshown = ("event_month",) if part == "event_month" else ()
+    _assert_kept(
+        r,
+        form,
+        kind=case["kind"],
+        event_id=case["event_id"],
+        label=LINKED_NAME,
+        unshown=unshown,
+    )
+    await _assert_nothing_written(db, case)
+
+
+@pytest.mark.parametrize("mode", MODES)
+async def test_unparseable_year_beside_month_on_birth(client, db, mode):
+    """Since #947 a birth may stand without a year: a dropped year saved one silently."""
+    subject = await _subject(db, "person")
+    birth = await db.fetchval("SELECT id FROM entity_event_types WHERE slug = 'birth'")
+    etid = await _event_type(db)
+    event_id = await _stored_event(db, "person", subject, etid) if mode == "edit" else None
+    case = {"kind": "person", "subject": subject, "etid": etid, "event_id": event_id}
+    form = _form(
+        birth,
+        "",
+        event_year="1e3",
+        event_month="3",
+        event_day="14",
+        event_hour="",
+        event_minute="",
+        event_second="",
+        linked_entity_type="",
+    )
+
+    r = await _post(client, "person", subject, event_id, form)
+
+    assert "Year must be a whole number." in r.text
+    _assert_kept(r, form, kind="person", event_id=event_id, label="")
+    await _assert_nothing_written(db, case)
+
+
+MISMATCHED_SLUG = {"person": "dissolved", "organization": "birth"}
+ENTITY_NOUN = {"person": "a person", "organization": "an organization"}
+
+
+async def test_applies_to_mismatch_error_keeps_input(client, db, case):
+    """A hand-built POST of a type the dropdown would not offer: an org-only type on a
+    person, a person-only one on an org. The public path's APPLIES_TO_MISMATCH."""
+    slug = MISMATCHED_SLUG[case["kind"]]
+    etid = await db.fetchval("SELECT id FROM entity_event_types WHERE slug = $1", slug)
+    form = _form(etid, case["linked"])
+
+    r = await _post(client, case["kind"], case["subject"], case["event_id"], form)
+
+    assert f"This event type does not apply to {ENTITY_NOUN[case['kind']]}." in r.text
+    # The dropdown lists only the types that apply, so it can't show this one.
+    _assert_kept(
+        r,
+        form,
+        kind=case["kind"],
+        event_id=case["event_id"],
+        label=LINKED_NAME,
+        unshown=("event_type_id",),
+    )
+    await _assert_nothing_written(db, case)
+
+
+@pytest.mark.parametrize("error", ["unparseable", "applies_to"])
+async def test_new_errors_fall_back_without_htmx(client, db, case, error):
+    """The non-HTMX answer to either error is the usual ``invalid`` redirect."""
+    if error == "unparseable":
+        form = _form(case["etid"], case["linked"], event_year="1e3")
+    else:
+        slug = MISMATCHED_SLUG[case["kind"]]
+        etid = await db.fetchval("SELECT id FROM entity_event_types WHERE slug = $1", slug)
+        form = _form(etid, case["linked"])
+    url = f"{URL_BASE[case['kind']]}/{case['subject']}/events/"
+    if case["event_id"]:
+        url += f"{case['event_id']}/edit-row/"
+
+    r = await client.post(url, headers=AUTH_HEADERS, data=form)
+
+    assert r.status_code == 303
+    assert r.headers["location"].endswith(f"/{case['subject']}/?flash=invalid")
+    await _assert_nothing_written(db, case)
