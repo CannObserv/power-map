@@ -85,6 +85,7 @@ def test_app_derives_read_paths_from_route_metadata():
         "/api/v1/people/embeddings/presence",
         "/api/v1/orgs/batch-get",
         "/api/v1/citations/lookup",
+        "/api/v1/people/lookup-by-email",
     }
     assert rl._post_read_paths == marked
 

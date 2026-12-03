@@ -14,6 +14,7 @@ from pydantic import (
 )
 
 from src.core.citations import CITABLE_ENTITY_TYPES, CITABLE_FIELDS
+from src.core.normalizers.email import EmailNormalizer
 from src.core.record_ownership import Ownership
 from src.core.refusals import ObservationReasonCode
 
@@ -225,6 +226,55 @@ class PersonSearchResponse(BaseModel):
 
     data: list[PersonSearchResult]
     meta: SearchMeta
+
+
+_email_normalizer = EmailNormalizer()
+
+#: The most holders one lookup answers; ``has_more`` says when there are more.
+EMAIL_LOOKUP_MAX_HOLDERS = 50
+
+
+class PersonEmailLookupRequest(BaseModel):
+    """Body of ``POST /api/v1/people/lookup-by-email`` (#875).
+
+    A body, never a query string: the access log writes the request line to the
+    journal. ``email`` is normalised as storage normalises it; an invalid address
+    is a 422, answered only to the caller who sent it.
+    """
+
+    email: str = Field(min_length=1, max_length=320)
+
+    @field_validator("email")
+    @classmethod
+    def _normalise(cls, v: str) -> str:
+        normalized = _email_normalizer.normalize(v).value
+        if normalized is None:
+            raise ValueError("email is empty")
+        return normalized
+
+
+class PersonEmailHolder(BaseModel):
+    """One active Person holding the address: its id and displayed name, never the address."""
+
+    id: str
+    display_name: str | None = None
+
+
+class PersonEmailLookupMeta(BaseModel):
+    """Holder count; ``has_more`` when more than ``EMAIL_LOOKUP_MAX_HOLDERS`` hold it."""
+
+    count: int
+    has_more: bool
+
+
+class PersonEmailLookupResponse(BaseModel):
+    """Every active holder of one email address, ordered by id (#875).
+
+    More than one holder is a duplicate Person: ``count > 1``.
+    """
+
+    data: list[PersonEmailHolder]
+    meta: PersonEmailLookupMeta
 
 
 class PersonName(BaseModel):

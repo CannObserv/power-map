@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "power-map",
-    "version": "0.91.1"
+    "version": "0.92.0"
   },
   "paths": {
     "/health": {
@@ -4042,6 +4042,85 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/people/lookup-by-email": {
+      "post": {
+        "tags": [
+          "public-api",
+          "public-api"
+        ],
+        "summary": "Lookup People By Email",
+        "description": "Every active Person holding ``email`` as an email contact method (#875).\n\nCase-insensitive on the whole address; each Person once, ordered by id, with\nonly its id and displayed name. A Person's addresses are served nowhere, so\nthe scope is its own grant. An archived holder is left out. A merged-away\nPerson holds nothing: the merge re-homed its addresses to the survivor.\nNever log the address.",
+        "operationId": "lookupPeopleByEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonEmailLookupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonEmailLookupResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No X-API-Key header, or the key lacks the route's scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — back off for Retry-After seconds. See PUBLIC_API.md § Rate Limits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "x-rate-limit-bucket": "read"
       }
     },
     "/api/v1/people/{person_id}": {
@@ -9565,6 +9644,87 @@
         ],
         "title": "PersonDetail",
         "description": "Full person record including public name variants and identifiers."
+      },
+      "PersonEmailHolder": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "PersonEmailHolder",
+        "description": "One active Person holding the address: its id and displayed name, never the address."
+      },
+      "PersonEmailLookupMeta": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "has_more"
+        ],
+        "title": "PersonEmailLookupMeta",
+        "description": "Holder count; ``has_more`` when more than ``EMAIL_LOOKUP_MAX_HOLDERS`` hold it."
+      },
+      "PersonEmailLookupRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320,
+            "minLength": 1,
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "PersonEmailLookupRequest",
+        "description": "Body of ``POST /api/v1/people/lookup-by-email`` (#875).\n\nA body, never a query string: the access log writes the request line to the\njournal. ``email`` is normalised as storage normalises it; an invalid address\nis a 422, answered only to the caller who sent it."
+      },
+      "PersonEmailLookupResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PersonEmailHolder"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PersonEmailLookupMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "PersonEmailLookupResponse",
+        "description": "Every active holder of one email address, ordered by id (#875).\n\nMore than one holder is a duplicate Person: ``count > 1``."
       },
       "PersonIdentifier": {
         "properties": {

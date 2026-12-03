@@ -124,3 +124,20 @@ async def test_subscription_table_is_dropped(db_pool):
     """``api_key_entity_subscriptions`` fed only ``/changes`` (#502)."""
     async with db_pool.acquire() as conn:
         assert await conn.fetchval("SELECT to_regclass('api_key_entity_subscriptions')") is None
+
+
+@pytest.mark.integration
+async def test_email_lookup_scope_is_seeded_and_names_its_route(db_pool):
+    """#875: the lookup's own read scope, granted per key; its description is
+    what the admin key UI shows, so it names the one route it opens."""
+    async with db_pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT display_name, description FROM api_key_scope_types"
+            " WHERE id = 'email_lookup:read'"
+        )
+    assert row is not None
+    assert row["display_name"] == "Email Lookup: Read"
+    gated = _routes_gated_on("email_lookup:read")
+    assert gated == {"POST /api/v1/people/lookup-by-email"}
+    for route in gated:
+        assert route in row["description"]

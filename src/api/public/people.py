@@ -20,14 +20,18 @@ from src.api.public.events import (
 )
 from src.api.public.gone import DETAIL_RESPONSES, not_found_or_gone
 from src.api.public.identifier_reads import identifier_holders
+from src.api.public.ratelimit import BUCKET_EXTRA_KEY
 from src.api.public.responses import NOT_MODIFIED_OR_NOT_FOUND
 from src.api.public.schemas import (
+    EMAIL_LOOKUP_MAX_HOLDERS,
     EntityEventsResponse,
     EventObservationResult,
     NameObservationResult,
     ObservationResponse,
     PeopleObservationRequest,
     PersonDetail,
+    PersonEmailLookupRequest,
+    PersonEmailLookupResponse,
     PersonSearchResponse,
 )
 from src.core.citations import write_citations
@@ -224,6 +228,50 @@ async def search_people(
     )
 
     return _person_search_page(rows, limit, offset)
+
+
+# The partial predicate is repeated word for word from
+# idx_contact_methods_person_email_lower, so the planner can use the index.
+_EMAIL_HOLDERS_SQL = """
+    SELECT p.id, v.display_name
+    FROM people p
+    LEFT JOIN v_person_display_names v ON v.person_id = p.id
+    WHERE p.archived_at IS NULL
+      AND p.id IN (
+          SELECT cm.entity_id FROM contact_methods cm
+          WHERE cm.entity_type = 'person' AND cm.contact_type = 'email'
+            AND lower(cm.value) = lower($1)
+      )
+    ORDER BY p.id  -- unique (#297)
+    LIMIT $2
+"""
+
+
+@router.post(
+    "/lookup-by-email",
+    response_model=PersonEmailLookupResponse,
+    operation_id="lookupPeopleByEmail",
+    openapi_extra={BUCKET_EXTRA_KEY: "read"},
+)
+async def lookup_people_by_email(
+    body: PersonEmailLookupRequest,
+    _: AuthedKey = Depends(require_scope("email_lookup:read")),
+    db=Depends(get_db),
+) -> PersonEmailLookupResponse:
+    """Every active Person holding ``email`` as an email contact method (#875).
+
+    Case-insensitive on the whole address; each Person once, ordered by id, with
+    only its id and displayed name. A Person's addresses are served nowhere, so
+    the scope is its own grant. An archived holder is left out. A merged-away
+    Person holds nothing: the merge re-homed its addresses to the survivor.
+    Never log the address.
+    """
+    rows = await db.fetch(_EMAIL_HOLDERS_SQL, body.email, EMAIL_LOOKUP_MAX_HOLDERS + 1)
+    page = rows[:EMAIL_LOOKUP_MAX_HOLDERS]
+    return PersonEmailLookupResponse(
+        data=[{"id": r["id"], "display_name": r["display_name"]} for r in page],
+        meta={"count": len(page), "has_more": len(rows) > EMAIL_LOOKUP_MAX_HOLDERS},
+    )
 
 
 def _person_search_page(rows: list, limit: int, offset: int) -> dict:

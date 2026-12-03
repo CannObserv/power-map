@@ -15,6 +15,7 @@ implicit rules this collection follows. Auth, pagination and conditional request
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | `GET` | `/api/v1/people/search` | API key | Search by display name or identifier. Params: `q`, `identifier_type` + `identifier_value` (takes precedence over `q`; returns every holder, ordered by `id`, #811), `include_archived`, `limit`, `offset`. Each row: `id`, `display_name`, `personal_pronouns`, `archived_at` (#880). |
+| `POST` | `/api/v1/people/lookup-by-email` | `email_lookup:read` scope | Every active Person holding an email contact method (#875). Body `{email}`; answers `id` + `display_name` only, never the address. See **Lookup by email** below. |
 | `GET` | `/api/v1/people/{id}` | API key | Detail by ULID. Returns public names, each with its `name_type` (a `misspelling` is a search key: never display it), identifiers, `personal_pronouns` (`null` = PM holds none, #880; no visibility tier, unlike names: served as stored to every key), `voice_embeddings_count`, `created_at`, and `updated_at`. ETag caching — see `docs/PUBLIC_API.md` § Caching — detail endpoints. Merged/deleted id → `410` + `merged_into` (§ Retired ids). |
 | `GET` | `/api/v1/people/{id}/events` | API key | Paginated lifecycle events for a person. Params: `limit` (default 20, max 100), `offset`. Public-visibility and active events only. ETag caching — see the events response-shape section. |
 | `POST` | `/api/v1/people/observations` | `observations:write` scope | Submit a person identity observation. |
@@ -111,3 +112,13 @@ identifier is created by a producer-minted `person_co_operator` value (#879,
 Not built: a retract for org names, and a native (partial-success) transport.
 
 **When to include `display_label`:** Add a label when the contact method serves a specific named function — e.g. `"Scheduler"`, `"Committee Office"`, `"Main Switchboard"`. Omit it for generic personal numbers where the value alone is self-explanatory.
+
+### Lookup by email — `POST /people/lookup-by-email` (#875)
+
+A Person's contact methods are served nowhere: not in detail, search, exports, or Role/Assignment details (those carry their own rows). This route only answers which Persons hold an address. Design: `docs/plans/2026-12-02-person-email-lookup-design.md`.
+
+- **Body, not query string.** The access log writes request lines, query included, to the journal. The request log keeps no body outside `*/observations`, so a lookup leaves no copy. Read bucket.
+- **Gate.** `email_lookup:read`, granted per key — a lookup confirms whether an address belongs to a Person, so not every read key holds it.
+- **Match.** `email` is normalised as storage normalises it (invalid → 422), then compared `lower()` on both sides; storage keeps the local part's case. Each Person once (it may hold two case variants), ordered by `id`, capped at 50 with `has_more`. `count > 1` is a duplicate Person.
+- **Archived** holders are left out; an address held only by one answers `data: []`, as no holder does. **Merged:** the merge re-homes the loser's addresses, so only the survivor answers.
+- **Attaching.** Add the address on the Person's admin page (Contacts → Email). A people observation with `contact_methods` also attaches it, but its body — address included — stays in the request log until the 90-day prune.
