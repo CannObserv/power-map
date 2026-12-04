@@ -27,8 +27,8 @@ too. No rule touches a jurisdictional role.
    in no match key, so this rule reaches typed roles too; jurisdictional roles,
    whose titles are structural, stay out of every rule.
 
-Each title action says whether a producer anchors the role (``anchored``): the
-producer owns that title, so the dry run shows it before anyone passes --execute.
+Each action says whether a producer anchors the role (``anchored``): the producer
+owns that role, so the dry run shows it before anyone passes --execute.
 
 Scope intentionally excludes the judgment calls surfaced in #304 — ``Participant``
 disposition, bare ``Chairman`` normalization, and the ``Ranking Democratic Member``
@@ -112,6 +112,7 @@ class ArchiveAction(TypedDict):
     title: str
     active_assignments: int
     status: ArchiveStatus
+    anchored: bool  # a producer anchor holds the role in scope (#919)
 
 
 class RenameAction(TypedDict):
@@ -136,23 +137,24 @@ class Report(TypedDict):
 
 # Plain free-text roles only: (org, lower(title)) is the match key exactly when
 # both structural fields are NULL, so uq_role_org_title governs collisions here.
-_ARTIFACT_ROLES_SQL = """
-SELECT r.id, r.organization_id, r.title,
-       count(ra.id) FILTER (WHERE ra.archived_at IS NULL) AS active_assignments
-FROM roles r
-LEFT JOIN role_assignments ra ON ra.role_id = r.id
-WHERE r.archived_at IS NULL
-  AND r.role_type_id IS NULL AND r.jurisdiction_id IS NULL
-  AND lower(r.title) = ANY($1)
-GROUP BY r.id, r.organization_id, r.title
-ORDER BY r.title, r.id
-"""
-
 # Whether a producer anchor holds the role in its scope (#919).
 _ANCHORED = """EXISTS (
     SELECT 1 FROM producer_crosswalk x
      WHERE x.kind = 'role' AND x.pm_id = r.id AND x.resolution = ANY($1)
 ) AS anchored"""
+
+_ARTIFACT_ROLES_SQL = f"""
+SELECT r.id, r.organization_id, r.title,
+       count(ra.id) FILTER (WHERE ra.archived_at IS NULL) AS active_assignments,
+       {_ANCHORED}
+FROM roles r
+LEFT JOIN role_assignments ra ON ra.role_id = r.id
+WHERE r.archived_at IS NULL
+  AND r.role_type_id IS NULL AND r.jurisdiction_id IS NULL
+  AND lower(r.title) = ANY($2)
+GROUP BY r.id, r.organization_id, r.title
+ORDER BY r.title, r.id
+"""
 
 _TYPO_ROLES_SQL = f"""
 SELECT r.id, r.organization_id, r.title, {_ANCHORED}
@@ -203,13 +205,14 @@ _APPEND_WINNER_NOTES_SQL = "UPDATE roles SET notes = $2 WHERE id = $1"
 async def _archive_artifacts(conn: asyncpg.Connection, *, execute: bool) -> list[ArchiveAction]:
     """Archive artifact roles (Guest / Visitor or Guest) and their active assignments."""
     actions: list[ArchiveAction] = []
-    for row in await conn.fetch(_ARTIFACT_ROLES_SQL, list(ARCHIVE_TITLES)):
+    for row in await conn.fetch(_ARTIFACT_ROLES_SQL, list(IN_SCOPE), list(ARCHIVE_TITLES)):
         action: ArchiveAction = {
             "role_id": row["id"],
             "organization_id": row["organization_id"],
             "title": row["title"],
             "active_assignments": row["active_assignments"],
             "status": "planned",
+            "anchored": row["anchored"],
         }
         actions.append(action)
         if not execute:
@@ -326,6 +329,7 @@ def format_report(report: Report) -> list[str]:
     lines = [
         f"archive {a['status']} {a['role_id']} {a['title']!r}"
         f" (org {a['organization_id']}, {a['active_assignments']} active assignment(s))"
+        + (" ANCHORED" if a["anchored"] else "")
         for a in report["archived"]
     ]
     for a in report["renamed"]:

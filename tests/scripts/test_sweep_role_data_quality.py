@@ -99,6 +99,7 @@ def test_format_report_lists_every_action_one_line_each() -> None:
                 "title": "Guest",
                 "active_assignments": 2,
                 "status": "planned",
+                "anchored": True,
             }
         ],
         "renamed": [
@@ -128,7 +129,7 @@ def test_format_report_lists_every_action_one_line_each() -> None:
     lines = format_report(report)
 
     assert lines == [
-        "archive planned 01A 'Guest' (org 01O, 2 active assignment(s))",
+        "archive planned 01A 'Guest' (org 01O, 2 active assignment(s)) ANCHORED",
         "line_break would_rename 01R 'Chair\\nTreasurer' -> 'Chair Treasurer' (org 01O)",
         "typo would_merge 01T 'Principle' -> 'Principal' into 01W (org 01P) ANCHORED",
     ]
@@ -489,6 +490,20 @@ async def test_a_dry_run_says_which_actions_touch_an_anchored_role(db):
     report = await sweep_role_data_quality(db, execute=False)
 
     by_id = {a["role_id"]: a for a in report["renamed"]}
+    assert by_id[anchored]["anchored"] is True
+    assert by_id[plain]["anchored"] is False
+
+
+@pytest.mark.integration
+async def test_a_dry_run_says_which_archives_touch_an_anchored_role(db):
+    """CR 5: archiving a role a producer holds is as much the producer's business."""
+    anchored = await _role(db, await _org(db), "Guest")
+    await _anchor(db, "role", anchored)
+    plain = await _role(db, await _org(db), "Guest")
+
+    report = await sweep_role_data_quality(db, execute=False)
+
+    by_id = {a["role_id"]: a for a in report["archived"]}
     assert by_id[anchored]["anchored"] is True
     assert by_id[plain]["anchored"] is False
 
