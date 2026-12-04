@@ -24,18 +24,16 @@ from src.api.admin.org_dups import (
 )
 from src.api.admin.orgs_queries import VALID_STATUSES, query_orgs_rows
 from src.core.ancillary_migrate import (
-    rehome_assignment_relationships,
     rehome_citations,
-    rehome_conflicting_assignment_ancillary,
     rehome_curation_overlay,
     rehome_entity_events,
-    rehome_role_ancillary,
 )
 from src.core.classification import carry_kind_on_merge
 from src.core.db import generate_id
+from src.core.ingestion.crosswalk import repoint_anchors
 from src.core.logging import get_logger
-from src.core.merge_signals import record_merge_tombstones
 from src.core.org_lifecycle import count_open_assignments, get_org_ended_on
+from src.core.role_merge import merge_role_into
 
 logger = get_logger(__name__)
 
@@ -166,66 +164,16 @@ async def _render_orgs_list_region(request: Request, db, user: AdminUser, flash_
 
 
 async def _absorb_role(db, winner_role_id: str, loser_role_id: str) -> int:
-    """Fold the loser role's assignments into the winner role, then drop the emptied role.
+    """Fold one role pair through :func:`src.core.role_merge.merge_role_into`.
 
-    Returns the number of assignments dropped as true duplicates.
-
-    **Identity-preserving (#467).** Every assignment with no winner-side twin is
-    *re-pointed* — `UPDATE ... SET role_id` — so it keeps its ULID, its
-    `source_key_id`, and its ancillary. This function replaces an
-    INSERT-a-copy-then-DELETE-the-original pass that reminted every id and
-    silently broke every `pm_assignment_id` anchor a producer held.
-
-    Only a genuine `(person_id, role_id, start_date)` collision is resolved by
-    deleting the loser row — that tuple is exactly what
-    `uq_role_assignment_person_role_start` refuses, so it is the one case
-    re-pointing cannot serve. Each such delete is announced (#467) with
-    `merged_into` naming the survivor, so a consumer reading the id gets
-    `410` + `merged_into` (#607) and can rebind rather than merely notice it
-    stopped resolving.
-
-    Both of `_execute_merge`'s conflict passes route through here: the explicit
-    `merge_role_pairs` one and the safeguard for pairs the form did not submit.
-    They were near-duplicate blocks, which is how the safeguard copy came to drop
-    `source_key_id` while the other preserved it (#324 CR3).
+    Returns the number of assignments dropped as same-(person, start) duplicates,
+    the count `_execute_merge` sums for its flash. Both of `_execute_merge`'s
+    conflict passes route through here: the explicit `merge_role_pairs` one and
+    the safeguard for pairs the form did not submit. The fold itself — ids kept,
+    duplicates tombstoned, ancillary, edges, overrides, type and anchors moved —
+    is documented, and owed once, in `merge_role_into` (#467, #919).
     """
-    conflicts = await db.fetch(
-        """SELECT l.id AS loser_ra, w.id AS winner_ra
-           FROM role_assignments l
-           JOIN role_assignments w
-             ON w.role_id = $2 AND w.archived_at IS NULL
-            AND w.person_id = l.person_id
-            AND w.start_date IS NOT DISTINCT FROM l.start_date
-           WHERE l.role_id = $1 AND l.archived_at IS NULL""",
-        loser_role_id,
-        winner_role_id,
-    )
-    pairs = [(r["loser_ra"], r["winner_ra"]) for r in conflicts]
-    # The colliding loser rows are about to be hard-deleted: their polymorphic
-    # ancillary (#324 / #319 citations) and their active relationship edges (#301,
-    # FK ON DELETE CASCADE) must reach the survivor first.
-    await rehome_conflicting_assignment_ancillary(db, pairs)
-    await rehome_assignment_relationships(db, pairs)
-    await rehome_curation_overlay(db, "assignment", pairs)  # #514
-    await db.execute(
-        "DELETE FROM role_assignments WHERE id = ANY($1::text[])",
-        [loser_ra for loser_ra, _ in pairs],
-    )
-    await record_merge_tombstones(db, "role_assignment", pairs)
-    # Everything left keeps its id. Archived rows re-point too: the unique index is
-    # partial on active rows, so a retracted tenure can never be the collision.
-    await db.execute(
-        "UPDATE role_assignments SET role_id=$1 WHERE role_id=$2",
-        winner_role_id,
-        loser_role_id,
-    )
-    # #326/#808: the loser role's own contacts/links/identifiers have no FK — re-home
-    # before the delete (trg_roles_identifiers refuses it while an identifier remains).
-    await rehome_role_ancillary(db, loser_role_id, winner_role_id)
-    await rehome_curation_overlay(db, "role", [(loser_role_id, winner_role_id)])  # #514
-    await db.execute("DELETE FROM roles WHERE id=$1", loser_role_id)
-    await record_merge_tombstones(db, "role", [(loser_role_id, winner_role_id)])
-    return len(pairs)
+    return len(await merge_role_into(db, winner_id=winner_role_id, loser_id=loser_role_id))
 
 
 async def _execute_merge(
@@ -551,6 +499,8 @@ async def _execute_merge(
             loser_id,
             winner_id,
         )
+        # #919: a producer anchor on the loser follows it, or reads `stale`.
+        await repoint_anchors(db, "organization", [(loser_id, winner_id)])
     await invalidate_dup_count_cache(db)
     return dropped_assignments
 
@@ -939,7 +889,8 @@ async def org_merge_preview(
     # in the flash afterwards. Every loser assignment moves; the subset that
     # collides with a winner row on (person, role, start_date) is the only part
     # that is destructive, and it is the number an admin needs before clicking.
-    # Mirrors `_absorb_role`'s conflict query, scoped across every colliding pair.
+    # Mirrors `src.core.role_merge._CONFLICT_PAIRS_SQL` (the fold `_absorb_role`
+    # delegates to), scoped across every colliding pair.
     assignments_count = await db.fetchval(
         """SELECT count(*) FROM role_assignments ra
            JOIN roles r ON r.id = ra.role_id

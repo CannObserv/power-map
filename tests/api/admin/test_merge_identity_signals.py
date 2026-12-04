@@ -10,7 +10,10 @@ The contract these tests pin:
 1. a non-colliding assignment keeps its **id** across every merge path;
 2. every role / role_assignment a merge hard-deletes gets a `deleted_entities`
    row carrying `merged_into` = the survivor, so its detail GET answers `410` +
-   `merged_into` (#607) — a rebind, not a bare drop.
+   `merged_into` (#607) — a rebind, not a bare drop;
+3. every producer anchor naming a row the merge deletes follows it to the
+   survivor (#919): the applier reads the live crosswalk, not the tombstones, so
+   an anchor left on the deleted id reads `stale` and blocks every `--execute`.
 
 (A third clause, "subscriptions follow the entity", retired with ``GET /changes``
 in #502.)
@@ -27,6 +30,7 @@ from httpx import ASGITransport, AsyncClient
 from src.api.admin.deps import get_db
 from src.api.main import app
 from src.core.db import generate_id
+from src.core.ingestion.crosswalk import IN_SCOPE, PRODUCER_SOURCE
 
 pytestmark = [
     pytest.mark.integration,
@@ -508,3 +512,137 @@ async def test_org_merge_repoints_a_childs_parent_pin_to_the_survivor(client, db
         child,
     )
     assert live == pinned == win_org
+
+
+# ---------------------------------------------------------------------------
+# 6. Producer anchors follow the survivor (#919)
+# ---------------------------------------------------------------------------
+
+_ANCHOR_TABLE = {
+    "person": "people",
+    "organization": "organizations",
+    "role": "roles",
+    "assignment": "role_assignments",
+}
+
+
+async def _anchor(db, kind, pm_id):
+    """A live producer anchor on ``pm_id``; returns its producer id."""
+    producer_id = generate_id()
+    await db.execute(
+        "INSERT INTO producer_crosswalk"
+        " (id, source, kind, producer_id, exported_pm_id, pm_id, resolution)"
+        " VALUES ($1, $2, $3, $4, $5, $5, 'live')",
+        generate_id(),
+        PRODUCER_SOURCE,
+        kind,
+        producer_id,
+        pm_id,
+    )
+    return producer_id
+
+
+async def _anchor_state(db, producer_id):
+    row = await db.fetchrow(
+        "SELECT exported_pm_id, pm_id, resolution FROM producer_crosswalk WHERE producer_id=$1",
+        producer_id,
+    )
+    return tuple(row)
+
+
+async def _dangling(db, producer_ids):
+    """Anchors in the applier's scope whose row is gone: what a dry run reads `stale`."""
+    out = []
+    for producer_id in producer_ids:
+        kind, pm_id, resolution = await db.fetchrow(
+            "SELECT kind, pm_id, resolution FROM producer_crosswalk WHERE producer_id=$1",
+            producer_id,
+        )
+        exists = await db.fetchval(
+            f"SELECT EXISTS (SELECT 1 FROM {_ANCHOR_TABLE[kind]} WHERE id=$1)", pm_id
+        )
+        if resolution in IN_SCOPE and not exists:
+            out.append((kind, pm_id))
+    return out
+
+
+async def test_role_merge_repoints_the_anchors_of_every_row_it_deletes(client, db):
+    org = await _org(db, "Anchor Role Merge Org")
+    win_role, lose_role = await _role(db, org, "Chair"), await _role(db, org, "Chairman")
+    person = await _person(db)
+    survivor = await _assign(db, person, win_role, "2020-01-01")
+    dropped = await _assign(db, person, lose_role, "2020-01-01")
+    role_anchor = await _anchor(db, "role", lose_role)
+    ra_anchor = await _anchor(db, "assignment", dropped)
+
+    response = await client.post(
+        f"/admin/orgs/{org}/roles/{win_role}/merge/{lose_role}/",
+        headers=AUTH_HEADERS,
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert await _anchor_state(db, role_anchor) == (lose_role, win_role, "merged")
+    assert await _anchor_state(db, ra_anchor) == (dropped, survivor, "merged")
+    assert await _dangling(db, [role_anchor, ra_anchor]) == []
+
+
+async def test_org_merge_repoints_the_anchors_of_every_row_it_deletes(client, db):
+    win_org, lose_org = await _org(db, "Anchor Win"), await _org(db, "Anchor Lose")
+    win_role, lose_role = await _role(db, win_org), await _role(db, lose_org)
+    person = await _person(db)
+    survivor = await _assign(db, person, win_role, "2020-01-01")
+    dropped = await _assign(db, person, lose_role, "2020-01-01")
+    org_anchor = await _anchor(db, "organization", lose_org)
+    role_anchor = await _anchor(db, "role", lose_role)
+    ra_anchor = await _anchor(db, "assignment", dropped)
+
+    response = await client.post(
+        f"/admin/orgs/{win_org}/merge-with/{lose_org}/",
+        data={"merge_role_pairs": f"{win_role}:{lose_role}"},
+        headers=AUTH_HEADERS,
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert await _anchor_state(db, org_anchor) == (lose_org, win_org, "merged")
+    assert await _anchor_state(db, role_anchor) == (lose_role, win_role, "merged")
+    assert await _anchor_state(db, ra_anchor) == (dropped, survivor, "merged")
+    assert await _dangling(db, [org_anchor, role_anchor, ra_anchor]) == []
+
+
+async def test_person_merge_repoints_the_anchors_of_every_row_it_deletes(client, db):
+    org = await _org(db, "Anchor Person Merge Org")
+    role = await _role(db, org)
+    winner, loser = await _person(db, "Anchor A Doe"), await _person(db, "Anchor Doe")
+    survivor = await _assign(db, winner, role, "2020-01-01")
+    dropped = await _assign(db, loser, role, "2020-01-01")
+    person_anchor = await _anchor(db, "person", loser)
+    ra_anchor = await _anchor(db, "assignment", dropped)
+
+    response = await client.post(
+        f"/admin/people/{winner}/merge-with/{loser}/",
+        headers=AUTH_HEADERS,
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert await _anchor_state(db, person_anchor) == (loser, winner, "merged")
+    assert await _anchor_state(db, ra_anchor) == (dropped, survivor, "merged")
+    assert await _dangling(db, [person_anchor, ra_anchor]) == []
+
+
+async def test_role_merge_into_itself_is_refused(client, db):
+    """CR 1: the merge POST refuses a self-merge, as its preview does."""
+    org = await _org(db, "Self Merge Org")
+    role = await _role(db, org, "Chair")
+    kept = await _assign(db, await _person(db), role, "2020-01-01")
+
+    response = await client.post(
+        f"/admin/orgs/{org}/roles/{role}/merge/{role}/",
+        headers=AUTH_HEADERS,
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 400
+    assert await db.fetchval("SELECT role_id FROM role_assignments WHERE id=$1", kept) == role

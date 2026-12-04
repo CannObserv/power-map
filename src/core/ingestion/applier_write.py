@@ -108,7 +108,10 @@ class ApplyResult:
     minted: dict[tuple[str, str], str]
     after: Diff
     merged: int = 0  # merge phase: merges folded through a primitive
-    anchors: int = 0  # merge phase: crosswalk anchors re-pointed at a survivor
+    # merge phase: anchors the applier itself re-pointed at a survivor — those of a
+    # pair PM merged before #919. A merge the primitive folds now re-points its own
+    # rows' anchors (#919), so the applier's calls after it move none.
+    anchors: int = 0
 
 
 _ident = sql_identifier
@@ -310,6 +313,8 @@ async def _apply_merges(
                 dropped = await primitive.merge(
                     conn, winner_id=survivor, loser_id=e.pm_id, actor_email=actor
                 )
+                # Kept beside the primitive's own re-point (#919): moves 0 after it,
+                # and stays correct for a primitive that does not re-point.
                 anchors += await repoint_anchors(conn, primitive.dropped_kind, dropped)
                 merged += 1
             anchors += await repoint_anchors(conn, spec.entity, [(e.pm_id, survivor)])

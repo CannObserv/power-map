@@ -121,7 +121,7 @@ orgs/people/jurisdictions:
   them. `src.core.ancillary_migrate` grew `rehome_role_ancillary` (merge: re-point + dedup
   onto the surviving role, its touch triggers bumping the survivor) and `delete_role_ancillary`
   (hard-delete: drop the rows; generalised to every entity type as `delete_entity_ancillary`, #605). Wired into all three role-deleting paths: `roles.py`
-  hard-delete, `orgs_roles.py::role_merge`, and both `orgs_merge.py` role-pair deletes.
+  hard-delete, and `role_merge.py::merge_role_into` (admin role merge, org-merge role pairs, sweep).
 - **Addresses deliberately excluded** — the address editor is hand-built per entity (not a
   shared factory) and semantically thin on a role/assignment; the public observation API
   still accepts them.

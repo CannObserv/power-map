@@ -13,16 +13,9 @@ from src.api.admin.deps import AdminUser, flash_trigger, get_admin_user, get_db,
 from src.api.admin.list_filters import parse_list_filters
 from src.api.admin.roles_queries import VALID_STATUSES, query_roles_rows
 from src.api.admin.roles_shared import double_role_nudge
-from src.core.ancillary_migrate import (
-    rehome_assignment_relationships,
-    rehome_conflicting_assignment_ancillary,
-    rehome_curation_overlay,
-    rehome_role_ancillary,
-)
 from src.core.classification_drainer import wake
 from src.core.db import generate_id
-from src.core.merge_signals import record_merge_tombstones
-from src.core.role_classification import carry_role_type_on_merge
+from src.core.role_merge import merge_role_into
 
 templates = Jinja2Templates(directory="src/templates")
 router = APIRouter(prefix="/orgs/{org_id}/roles", tags=["admin-org-roles"])
@@ -181,6 +174,8 @@ async def role_merge(
     db=Depends(get_db),
 ):
     """Merge loser role into winner: reassign assignments, hard-delete loser."""
+    if winner_id == loser_id:  # as the preview refuses it; the fold would empty the role
+        raise HTTPException(status_code=400, detail="Cannot merge a role with itself")
 
     async with db.transaction():
         winner = await db.fetchrow(
@@ -217,50 +212,9 @@ async def role_merge(
                 winner_id,
             )
 
-        # role_assignments: delete conflicts (same person+start_date), reassign rest.
-        # #324: re-home the conflict rows' polymorphic ancillary onto the surviving
-        # winner assignment before the hard-delete, else it orphans.
-        conflict_pairs = await db.fetch(
-            """SELECT l.id AS loser_ra, w.id AS winner_ra
-               FROM role_assignments l
-               JOIN role_assignments w
-                 ON w.role_id=$2 AND w.archived_at IS NULL
-                AND w.person_id = l.person_id
-                AND w.start_date IS NOT DISTINCT FROM l.start_date
-               WHERE l.role_id=$1 AND l.archived_at IS NULL""",
-            loser_id,
-            winner_id,
-        )
-        _conflict_pairs = [(r["loser_ra"], r["winner_ra"]) for r in conflict_pairs]
-        await rehome_conflicting_assignment_ancillary(db, _conflict_pairs)
-        # #301: re-point active relationship edges onto the winner before the
-        # hard-delete (FK ON DELETE CASCADE would otherwise drop them silently).
-        await rehome_assignment_relationships(db, _conflict_pairs)
-        await rehome_curation_overlay(db, "assignment", _conflict_pairs)  # #514
-        # Delete exactly the rows just re-homed, derived from the same pair list, so
-        # the re-homed set and the deleted set are provably identical (#324 CR2).
-        await db.execute(
-            "DELETE FROM role_assignments WHERE id = ANY($1::text[])",
-            [loser_ra for loser_ra, _ in _conflict_pairs],
-        )
-        # #467: each dropped duplicate is announced with the survivor it folded into.
-        await record_merge_tombstones(db, "role_assignment", _conflict_pairs)
-        await db.execute(
-            "UPDATE role_assignments SET role_id=$1 WHERE role_id=$2",
-            winner_id,
-            loser_id,
-        )
-
-        # #326/#808: re-home the loser role's own contacts/links/identifiers onto the
-        # winner before the hard-delete, else they orphan (no FK) — or, for
-        # identifiers, trg_roles_identifiers refuses the delete.
-        await rehome_role_ancillary(db, loser_id, winner_id)
-        await rehome_curation_overlay(db, "role", [(loser_id, winner_id)])  # #514
-        # #303: the loser's type decision carries; its derived suggestions go.
-        await carry_role_type_on_merge(db, loser_id=loser_id, survivor_id=winner_id)
-        await db.execute("DELETE FROM roles WHERE id=$1", loser_id)
-        # #467: the role id retires here — say so, and say what replaced it.
-        await record_merge_tombstones(db, "role", [(loser_id, winner_id)])
+        # #919: one fold for every role merge — re-homes, tombstones, type carry and
+        # producer anchors included (src/core/role_merge.py).
+        await merge_role_into(db, winner_id=winner_id, loser_id=loser_id)
 
     loser_title = loser["title"]
     winner_title = winner["title"]

@@ -16,6 +16,7 @@ from src.core.ancillary_migrate import (
     rehome_curation_overlay,
     rehome_entity_events,
 )
+from src.core.ingestion.crosswalk import repoint_anchors
 from src.core.merge_signals import record_merge_tombstones
 from src.core.name_types import MERGE_DISTINCT_NAME_TYPES
 from src.core.observation import heal_person_canonical
@@ -159,8 +160,8 @@ async def merge_person_into(
     Returns:
         The ``(loser_assignment_id, winner_assignment_id)`` pairs dropped as
         same-role, same-start duplicates. Each dropped assignment is tombstoned
-        into its survivor here; a caller holding its own anchors — the #514
-        applier re-pointing ``producer_crosswalk`` — needs the pairs too.
+        into its survivor here, and the producer anchors naming it or the loser
+        person are re-pointed there (#919): a caller has no anchor left to move.
 
     Raises:
         PersonNotFoundError: when either ``winner_id`` or ``loser_id``
@@ -390,6 +391,9 @@ async def merge_person_into(
     # so its own detail GET answers 410 + merged_into (#607). The person tombstone
     # below covers only the person id.
     await record_merge_tombstones(db, "role_assignment", _conflict_pairs)
+    # #919: and a producer anchor on each follows it, for every caller (the admin,
+    # the applier, the cleanup script) — or reads `stale` in every dry run after.
+    await repoint_anchors(db, "assignment", _conflict_pairs)
     await db.execute(
         "UPDATE role_assignments SET person_id=$1 WHERE person_id=$2",
         winner_id,
@@ -521,6 +525,7 @@ async def merge_person_into(
         loser_id,
         winner_id,
     )
+    await repoint_anchors(db, "person", [(loser_id, winner_id)])
     return _conflict_pairs
 
 
