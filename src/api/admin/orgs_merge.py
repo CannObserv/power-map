@@ -164,32 +164,15 @@ async def _render_orgs_list_region(request: Request, db, user: AdminUser, flash_
 
 
 async def _absorb_role(db, winner_role_id: str, loser_role_id: str) -> int:
-    """Fold the loser role's assignments into the winner role, then drop the emptied role.
+    """Fold one role pair through :func:`src.core.role_merge.merge_role_into`.
 
-    Returns the number of assignments dropped as true duplicates.
-
-    **Identity-preserving (#467).** Every assignment with no winner-side twin is
-    *re-pointed* — `UPDATE ... SET role_id` — so it keeps its ULID, its
-    `source_key_id`, and its ancillary. This function replaces an
-    INSERT-a-copy-then-DELETE-the-original pass that reminted every id and
-    silently broke every `pm_assignment_id` anchor a producer held.
-
-    Only a genuine `(person_id, role_id, start_date)` collision is resolved by
-    deleting the loser row — that tuple is exactly what
-    `uq_role_assignment_person_role_start` refuses, so it is the one case
-    re-pointing cannot serve. Each such delete is announced (#467) with
-    `merged_into` naming the survivor, so a consumer reading the id gets
-    `410` + `merged_into` (#607) and can rebind rather than merely notice it
-    stopped resolving.
-
-    Both of `_execute_merge`'s conflict passes route through here: the explicit
-    `merge_role_pairs` one and the safeguard for pairs the form did not submit.
-    They were near-duplicate blocks, which is how the safeguard copy came to drop
-    `source_key_id` while the other preserved it (#324 CR3).
+    Returns the number of assignments dropped as same-(person, start) duplicates,
+    the count `_execute_merge` sums for its flash. Both of `_execute_merge`'s
+    conflict passes route through here: the explicit `merge_role_pairs` one and
+    the safeguard for pairs the form did not submit. The fold itself — ids kept,
+    duplicates tombstoned, ancillary, edges, overrides, type and anchors moved —
+    is documented, and owed once, in `merge_role_into` (#467, #919).
     """
-    # #919: the one role fold every role merge shares (src/core/role_merge.py) —
-    # it re-points the producer anchors of each row it deletes, and carries the
-    # loser's role-type decision, which this copy of the fold used to skip.
     return len(await merge_role_into(db, winner_id=winner_role_id, loser_id=loser_role_id))
 
 
@@ -906,7 +889,8 @@ async def org_merge_preview(
     # in the flash afterwards. Every loser assignment moves; the subset that
     # collides with a winner row on (person, role, start_date) is the only part
     # that is destructive, and it is the number an admin needs before clicking.
-    # Mirrors `_absorb_role`'s conflict query, scoped across every colliding pair.
+    # Mirrors `src.core.role_merge._CONFLICT_PAIRS_SQL` (the fold `_absorb_role`
+    # delegates to), scoped across every colliding pair.
     assignments_count = await db.fetchval(
         """SELECT count(*) FROM role_assignments ra
            JOIN roles r ON r.id = ra.role_id
