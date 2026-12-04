@@ -77,6 +77,8 @@ def test_config_is_lowercased_and_disjoint() -> None:
         ),
         ("Chair\r\nTreasurer ", "Chair Treasurer"),
         ("Chair\r", "Chair"),
+        ("\n", None),  # CR 2: nothing left to rename to — never an empty title
+        (" \r\n ", None),
         ("Board  Member", None),  # no line break: not this rule's business
         ("Board Member", None),
     ],

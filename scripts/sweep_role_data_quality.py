@@ -87,11 +87,12 @@ def collapse_line_breaks(title: str) -> str | None:
 
     Only a title with ``\n`` or ``\r`` is this rule's business (#919); every
     whitespace run in it collapses to one space, so ``"Chair,\r\n Treasurer"``
-    becomes ``"Chair, Treasurer"``. None keeps re-runs idempotent.
+    becomes ``"Chair, Treasurer"``. None keeps re-runs idempotent, and is also
+    the answer for a title that is nothing but whitespace: never rename to ``""``.
     """
     if "\n" not in title and "\r" not in title:
         return None
-    return " ".join(title.split())
+    return " ".join(title.split()) or None
 
 
 ArchiveStatus = Literal["archived", "planned"]
