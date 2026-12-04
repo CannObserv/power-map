@@ -21,9 +21,12 @@ from scripts.sweep_role_data_quality import (
     ARCHIVE_TITLES,
     RENAME_MAP,
     canonical_rename,
+    collapse_line_breaks,
+    format_report,
     sweep_role_data_quality,
 )
 from src.core.db import generate_id
+from src.core.ingestion.crosswalk import PRODUCER_SOURCE
 
 # ---------------------------------------------------------------------------
 # Pure planners
@@ -54,6 +57,74 @@ def test_config_is_lowercased_and_disjoint() -> None:
     assert ARCHIVE_TITLES.isdisjoint(RENAME_MAP)
     # Canonical targets are never themselves typo sources (no rename chains).
     assert all(v.lower() not in RENAME_MAP for v in RENAME_MAP.values())
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        (
+            "Policy Adviser, LGBTQ Caucus\nLabor Affairs",
+            "Policy Adviser, LGBTQ Caucus Labor Affairs",
+        ),
+        (
+            "Lead Public Relations & \nMarketing Consultant",
+            "Lead Public Relations & Marketing Consultant",
+        ),
+        ("Chair\r\nTreasurer ", "Chair Treasurer"),
+        ("Chair\r", "Chair"),
+        ("Board  Member", None),  # no line break: not this rule's business
+        ("Board Member", None),
+    ],
+)
+def test_collapse_line_breaks(title: str, expected: str | None) -> None:
+    """#919: a title with a line break collapses to single spaces, trimmed."""
+    assert collapse_line_breaks(title) == expected
+
+
+def test_format_report_lists_every_action_one_line_each() -> None:
+    """#919: the dry run is what the operator reads before --execute, so each action
+    is a line, with the title's repr (a line break must show) and its anchor flag."""
+    report = {
+        "archived": [
+            {
+                "role_id": "01A",
+                "organization_id": "01O",
+                "title": "Guest",
+                "active_assignments": 2,
+                "status": "planned",
+            }
+        ],
+        "renamed": [
+            {
+                "role_id": "01R",
+                "organization_id": "01O",
+                "from_title": "Chair\nTreasurer",
+                "to_title": "Chair Treasurer",
+                "target_role_id": None,
+                "status": "would_rename",
+                "rule": "line_break",
+                "anchored": False,
+            },
+            {
+                "role_id": "01T",
+                "organization_id": "01P",
+                "from_title": "Principle",
+                "to_title": "Principal",
+                "target_role_id": "01W",
+                "status": "would_merge",
+                "rule": "typo",
+                "anchored": True,
+            },
+        ],
+    }
+
+    lines = format_report(report)
+
+    assert lines == [
+        "archive planned 01A 'Guest' (org 01O, 2 active assignment(s))",
+        "line_break would_rename 01R 'Chair\\nTreasurer' -> 'Chair Treasurer' (org 01O)",
+        "typo would_merge 01T 'Principle' -> 'Principal' into 01W (org 01P) ANCHORED",
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -341,3 +412,155 @@ async def test_typed_roles_never_swept(db):
     assert (await _role_state(db, guest))["archived_at"] is None
     typo_st = await _role_state(db, typo)
     assert typo_st["archived_at"] is None and typo_st["title"] == "Principle"
+
+
+# --- the merge's tombstones and anchors (#919) ------------------------------
+
+
+async def _anchor(db, kind: str, pm_id: str) -> str:
+    producer_id = generate_id()
+    await db.execute(
+        "INSERT INTO producer_crosswalk"
+        " (id, source, kind, producer_id, exported_pm_id, pm_id, resolution)"
+        " VALUES ($1, $2, $3, $4, $5, $5, 'live')",
+        generate_id(),
+        PRODUCER_SOURCE,
+        kind,
+        producer_id,
+        pm_id,
+    )
+    return producer_id
+
+
+async def _anchor_state(db, producer_id: str):
+    row = await db.fetchrow(
+        "SELECT exported_pm_id, pm_id, resolution FROM producer_crosswalk WHERE producer_id=$1",
+        producer_id,
+    )
+    return tuple(row)
+
+
+async def _merged_into(db, entity_type: str, entity_id: str):
+    return await db.fetchval(
+        "SELECT merged_into FROM deleted_entities WHERE entity_type=$1 AND entity_id=$2",
+        entity_type,
+        entity_id,
+    )
+
+
+@pytest.mark.integration
+async def test_merge_tombstones_and_repoints_the_anchors_of_every_row_it_deletes(db):
+    """#919: the fold is the admin role merge's, so a producer anchor on the typo role
+    or on a dropped duplicate follows it to the survivor, and both ids answer 410."""
+    org = await _org(db)
+    person = await _person(db)
+    canonical = await _role(db, org, "Principal")
+    survivor = await _assign(db, canonical, person, start=date(2020, 1, 1))
+    typo = await _role(db, org, "Principle")
+    dropped = await _assign(db, typo, person, start=date(2020, 1, 1))
+    role_anchor = await _anchor(db, "role", typo)
+    ra_anchor = await _anchor(db, "assignment", dropped)
+
+    report = await sweep_role_data_quality(db, execute=True)
+
+    action = {a["role_id"]: a for a in report["renamed"]}[typo]
+    assert action["status"] == "merged" and action["anchored"] is True
+    assert await _anchor_state(db, role_anchor) == (typo, canonical, "merged")
+    assert await _anchor_state(db, ra_anchor) == (dropped, survivor, "merged")
+    assert await _merged_into(db, "role", typo) == canonical
+    assert await _merged_into(db, "role_assignment", dropped) == survivor
+
+
+@pytest.mark.integration
+async def test_a_dry_run_says_which_actions_touch_an_anchored_role(db):
+    org = await _org(db)
+    anchored = await _role(db, org, "Principle")
+    await _anchor(db, "role", anchored)
+    plain = await _role(db, await _org(db), "Principle")
+
+    report = await sweep_role_data_quality(db, execute=False)
+
+    by_id = {a["role_id"]: a for a in report["renamed"]}
+    assert by_id[anchored]["anchored"] is True
+    assert by_id[plain]["anchored"] is False
+
+
+# --- line breaks (#919) -----------------------------------------------------
+
+
+@pytest.mark.integration
+async def test_a_title_with_a_line_break_is_collapsed_in_place(db):
+    org = await _org(db)
+    role = await _role(db, org, "Chair,\nVeterans Committee")
+
+    dry = await sweep_role_data_quality(db, execute=False)
+    planned = {a["role_id"]: a for a in dry["renamed"]}[role]
+    assert (planned["rule"], planned["status"]) == ("line_break", "would_rename")
+    assert planned["to_title"] == "Chair, Veterans Committee"
+    assert (await _role_state(db, role))["title"] == "Chair,\nVeterans Committee"
+
+    await sweep_role_data_quality(db, execute=True)
+
+    assert (await _role_state(db, role))["title"] == "Chair, Veterans Committee"
+
+
+@pytest.mark.integration
+async def test_a_typed_roles_line_break_is_collapsed_too(db):
+    """A line break is in no match key, typed or not: the rule reaches typed roles."""
+    org = await _org(db)
+    rid = generate_id()
+    await db.execute(
+        "INSERT INTO roles (id, organization_id, title, role_type_id)"
+        " VALUES ($1, $2, 'Lead Public Relations & \nMarketing Consultant',"
+        " (SELECT id FROM role_types WHERE slug = 'org_staff'))",
+        rid,
+        org,
+    )
+
+    await sweep_role_data_quality(db, execute=True)
+
+    assert (await _role_state(db, rid))["title"] == "Lead Public Relations & Marketing Consultant"
+
+
+@pytest.mark.integration
+async def test_a_jurisdictional_roles_line_break_is_left(db):
+    org, rid, jid = await _org(db), generate_id(), generate_id()
+    await db.execute(
+        "INSERT INTO jurisdictions (id, slug, name, type_id) VALUES ($1, $2, 'Sweep County',"
+        " (SELECT id FROM jurisdiction_types WHERE slug = 'county'))",
+        jid,
+        f"sweep-{jid.lower()}",
+    )
+    await db.execute(
+        "INSERT INTO roles (id, organization_id, title, jurisdiction_id, role_type_id, qualifier)"
+        " VALUES ($1, $2, 'Seat\nOne', $3,"
+        " (SELECT id FROM role_types WHERE slug = 'state_representative'), 'Position 1')",
+        rid,
+        org,
+        jid,
+    )
+
+    await sweep_role_data_quality(db, execute=True)
+
+    assert (await _role_state(db, rid))["title"] == "Seat\nOne"
+
+
+@pytest.mark.integration
+async def test_a_collapsed_title_that_collides_merges_into_its_peer(db):
+    org = await _org(db)
+    p1, p2 = await _person(db), await _person(db)
+    peer = await _role(db, org, "Board Chair")
+    await _assign(db, peer, p1)
+    broken = await _role(db, org, "Board\nChair")
+    await _assign(db, broken, p2)
+
+    report = await sweep_role_data_quality(db, execute=True)
+
+    action = {a["role_id"]: a for a in report["renamed"]}[broken]
+    assert (action["rule"], action["status"], action["target_role_id"]) == (
+        "line_break",
+        "merged",
+        peer,
+    )
+    assert await _role_state(db, broken) is None
+    assert await _active_assign_count(db, peer) == 2

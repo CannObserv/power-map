@@ -195,7 +195,8 @@ async def run(
                 result = await apply_diff(diff, manifest, conn, source=SOURCE, rediff=rediff)
                 if verdict.phase == "merge":
                     logger.info(
-                        "merge phase: folded %d merge(s), re-pointed %d anchor(s);"
+                        "merge phase: folded %d merge(s), each re-pointing its own rows'"
+                        " anchors; re-pointed %d left on a pair merged earlier;"
                         " verified in-transaction — the rows wait for the next diff",
                         result.merged,
                         result.anchors,

@@ -553,13 +553,35 @@ async def test_the_heck_tombstone_applied_twice_is_a_noop(db, tmp_path):
         assert summary["entries"] == 0, summary["by_table"]
 
 
-async def test_a_pair_a_curator_merged_first_repoints_only_the_anchor(db, tmp_path):
-    """The admin merged the pair before the tombstone was applied: the merge is done
-    and PM's tombstone says so, only the loser's anchor still names the retired row.
-    Proves the asyncpg store's tombstone read, which the Heck path never needs."""
+async def test_a_curator_merge_leaves_the_tombstone_nothing_to_do(db, tmp_path):
+    """#919: the admin's merge re-points the loser's anchor itself, so the producer's
+    tombstone finds its pair already resolved and the mart drops it: no merge entry."""
     h = await _heck(db, tmp_path)
     _write_heck(h)
     await merge_person_into(db, winner_id=h["s"], loser_id=h["l"], actor_email="curator")
+
+    anchor = await db.fetchrow(
+        "SELECT pm_id, resolution FROM producer_crosswalk WHERE producer_id = $1", h["x_l"]
+    )
+    assert tuple(anchor) == (h["s"], "merged")
+    assert await _run(h, execute=False) == 0
+    assert _summary(h)["merges"] == []
+
+
+async def test_a_pair_a_curator_merged_first_repoints_only_the_anchor(db, tmp_path):
+    """The admin merged the pair before the tombstone was applied, and before #919
+    made a merge re-point its own anchors: the merge is done and PM's tombstone says
+    so, only the loser's anchor still names the retired row. Proves the asyncpg
+    store's tombstone read, which the Heck path never needs."""
+    h = await _heck(db, tmp_path)
+    _write_heck(h)
+    await merge_person_into(db, winner_id=h["s"], loser_id=h["l"], actor_email="curator")
+    # A pre-#919 merge left the loser's anchor where it was.
+    await db.execute(
+        "UPDATE producer_crosswalk SET pm_id = $2, resolution = 'live' WHERE producer_id = $1",
+        h["x_l"],
+        h["l"],
+    )
 
     assert await _run(h, execute=False) == 0
     (merge,) = _summary(h)["merges"]

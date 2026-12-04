@@ -62,16 +62,18 @@ its consumers once it does. All five paths share it: org merge
 ([person_merge.py](../src/core/person_merge.py) `merge_person_into` — in core since
 #514 so the desired-state applier runs the admin's own merge; the routes in
 [people_merge.py](../src/api/admin/people_merge.py) call it), and role merge
-([orgs_roles.py](../src/api/admin/orgs_roles.py) `role_merge`).
+([role_merge.py](../src/core/role_merge.py) `merge_role_into`, #919: the admin's
+`role_merge`, org merge's role pairs and the role sweep all fold through it).
 
 **Identity is preserved, not re-minted.** Migrating a role assignment onto the
 surviving role or person is an `UPDATE ... SET role_id` / `SET person_id`. The row
 keeps its ULID, its `source_key_id`, and every ancillary row hanging off its
 `entity_id`. Org merge used to migrate the loser role's assignments by inserting
 copies and deleting the originals; the data survived and every producer-held
-`pm_assignment_id` anchor broke silently. `_absorb_role` is the single primitive
-now, shared by both of `_execute_merge`'s conflict passes — they were near-identical
-blocks, which is how one came to drop `source_key_id` while the other preserved it.
+`pm_assignment_id` anchor broke silently. `merge_role_into` is the single role fold
+now, shared by both of `_execute_merge`'s conflict passes (via `_absorb_role`), the
+admin role merge and the sweep — near-identical copies drifted: one dropped
+`source_key_id` (#324), the sweep's skipped tombstones, and the org one the type carry.
 Guard: `test_merge_identity_sweep.py` fails any merge module containing an
 `INSERT INTO role_assignments`.
 
@@ -113,6 +115,14 @@ reads that id, not its parent's. Merge tombstones never expire. Guard:
 `test_merge_identity_sweep.py` fails any admin module that hard-deletes a role or
 role_assignment without tombstone machinery. (The subscription mirror that sat
 beside each tombstone retired with the change feed, #502.)
+
+**Producer anchors follow the survivor (#919).** Beside each tombstone, the merge
+calls [`repoint_anchors`](../src/core/ingestion/crosswalk.py) for the same pairs, so
+a `producer_crosswalk` anchor on a deleted row names its survivor (`merged`). The
+applier reads the live crosswalk, not tombstones: an anchor left on a deleted id reads
+`stale` and blocks every `--execute`. Guard: the anchor ratchet in
+`test_merge_identity_sweep.py` (tombstones == re-points per module; no script deletes
+an anchored row itself).
 
 **Curator overrides follow the entity (#514).** `curation_overlay` rows are keyed
 on an id with no FK, and the mapping layer joins them on the *surviving* `pm_id`,

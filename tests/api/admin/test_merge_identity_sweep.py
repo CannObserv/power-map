@@ -22,13 +22,22 @@ paths, so they are enforced structurally instead:
    org, it re-homes the events naming the loser first. ``entity_events`` names
    an entity as owner and as link target, neither with an FK, so a merge that
    skips the step leaves both kinds of row naming a deleted id.
+5. **Anchor ratchet (#919).** Wherever a merge path tombstones a loser, it
+   re-points the producer anchors naming it (`repoint_anchors`). The applier
+   reads the live crosswalk, not the tombstones, so an anchor left on a deleted
+   id reads `stale` in every dry run after and blocks every `--execute`.
+6. **Scripts fold through the primitives (#919).** No operational script
+   hard-deletes a person, org, role or assignment itself: it calls a merge
+   primitive, which owes every step above, or the hard delete's ancillary sweep.
 """
 
 import ast
 import re
 from pathlib import Path
 
-SRC_DIR = Path(__file__).resolve().parents[3] / "src"
+REPO_DIR = Path(__file__).resolve().parents[3]
+SRC_DIR = REPO_DIR / "src"
+SCRIPTS_DIR = REPO_DIR / "scripts"
 ADMIN_DIR = SRC_DIR / "api" / "admin"
 
 #: Every path that folds one entity into another, relative to `src/`. Named
@@ -40,6 +49,7 @@ MERGE_MODULES = (
     "api/admin/people_merge.py",
     "api/admin/orgs_roles.py",
     "core/person_merge.py",
+    "core/role_merge.py",
 )
 
 #: Modules the tombstone ratchet reads: every admin module, plus the merge
@@ -151,4 +161,37 @@ def test_every_person_or_org_merge_delete_rehomes_its_events():
         f"{offenders} (person/org DELETEs, rehome_entity_events calls): a merge that"
         " hard-deletes a person or org must re-home the events naming it first, or"
         " they name a deleted id (#611)."
+    )
+
+
+def test_every_merge_tombstone_repoints_the_producer_anchors():
+    """#919: a merge step that retires a loser re-points the anchors naming it."""
+    offenders = {
+        name: (tombstones, repoints)
+        for name in MERGE_MODULES
+        if (tombstones := _merge_tombstones(SRC_DIR / name))
+        != (repoints := _calls(SRC_DIR / name, "repoint_anchors"))
+    }
+    assert not offenders, (
+        f"{offenders} (merge tombstones, repoint_anchors calls) differ. Each merge"
+        " step that tombstones a loser must re-point the producer anchors naming it,"
+        " or the applier reads them stale (#919)."
+    )
+
+
+#: A hard delete of a table the producer crosswalk anchors.
+_ANCHORED_DELETE = re.compile(r"DELETE FROM (people|organizations|roles|role_assignments)\b")
+
+
+def test_no_script_hard_deletes_an_anchored_entity_itself():
+    """#919: the role sweep's own fold skipped tombstones, overlay, edges and anchors."""
+    offenders = sorted(
+        path.name
+        for path in SCRIPTS_DIR.rglob("*.py")
+        if any(_ANCHORED_DELETE.search(s) for s in _string_constants(path))
+    )
+    assert not offenders, (
+        f"{offenders} hard-delete a person, org, role or assignment directly. Fold"
+        " through merge_person_into / merge_role_into, which tombstone, re-home and"
+        " re-point anchors (#919)."
     )

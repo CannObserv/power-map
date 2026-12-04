@@ -24,18 +24,16 @@ from src.api.admin.org_dups import (
 )
 from src.api.admin.orgs_queries import VALID_STATUSES, query_orgs_rows
 from src.core.ancillary_migrate import (
-    rehome_assignment_relationships,
     rehome_citations,
-    rehome_conflicting_assignment_ancillary,
     rehome_curation_overlay,
     rehome_entity_events,
-    rehome_role_ancillary,
 )
 from src.core.classification import carry_kind_on_merge
 from src.core.db import generate_id
+from src.core.ingestion.crosswalk import repoint_anchors
 from src.core.logging import get_logger
-from src.core.merge_signals import record_merge_tombstones
 from src.core.org_lifecycle import count_open_assignments, get_org_ended_on
+from src.core.role_merge import merge_role_into
 
 logger = get_logger(__name__)
 
@@ -189,43 +187,10 @@ async def _absorb_role(db, winner_role_id: str, loser_role_id: str) -> int:
     They were near-duplicate blocks, which is how the safeguard copy came to drop
     `source_key_id` while the other preserved it (#324 CR3).
     """
-    conflicts = await db.fetch(
-        """SELECT l.id AS loser_ra, w.id AS winner_ra
-           FROM role_assignments l
-           JOIN role_assignments w
-             ON w.role_id = $2 AND w.archived_at IS NULL
-            AND w.person_id = l.person_id
-            AND w.start_date IS NOT DISTINCT FROM l.start_date
-           WHERE l.role_id = $1 AND l.archived_at IS NULL""",
-        loser_role_id,
-        winner_role_id,
-    )
-    pairs = [(r["loser_ra"], r["winner_ra"]) for r in conflicts]
-    # The colliding loser rows are about to be hard-deleted: their polymorphic
-    # ancillary (#324 / #319 citations) and their active relationship edges (#301,
-    # FK ON DELETE CASCADE) must reach the survivor first.
-    await rehome_conflicting_assignment_ancillary(db, pairs)
-    await rehome_assignment_relationships(db, pairs)
-    await rehome_curation_overlay(db, "assignment", pairs)  # #514
-    await db.execute(
-        "DELETE FROM role_assignments WHERE id = ANY($1::text[])",
-        [loser_ra for loser_ra, _ in pairs],
-    )
-    await record_merge_tombstones(db, "role_assignment", pairs)
-    # Everything left keeps its id. Archived rows re-point too: the unique index is
-    # partial on active rows, so a retracted tenure can never be the collision.
-    await db.execute(
-        "UPDATE role_assignments SET role_id=$1 WHERE role_id=$2",
-        winner_role_id,
-        loser_role_id,
-    )
-    # #326/#808: the loser role's own contacts/links/identifiers have no FK — re-home
-    # before the delete (trg_roles_identifiers refuses it while an identifier remains).
-    await rehome_role_ancillary(db, loser_role_id, winner_role_id)
-    await rehome_curation_overlay(db, "role", [(loser_role_id, winner_role_id)])  # #514
-    await db.execute("DELETE FROM roles WHERE id=$1", loser_role_id)
-    await record_merge_tombstones(db, "role", [(loser_role_id, winner_role_id)])
-    return len(pairs)
+    # #919: the one role fold every role merge shares (src/core/role_merge.py) —
+    # it re-points the producer anchors of each row it deletes, and carries the
+    # loser's role-type decision, which this copy of the fold used to skip.
+    return len(await merge_role_into(db, winner_id=winner_role_id, loser_id=loser_role_id))
 
 
 async def _execute_merge(
@@ -551,6 +516,8 @@ async def _execute_merge(
             loser_id,
             winner_id,
         )
+        # #919: a producer anchor on the loser follows it, or reads `stale`.
+        await repoint_anchors(db, "organization", [(loser_id, winner_id)])
     await invalidate_dup_count_cache(db)
     return dropped_assignments
 

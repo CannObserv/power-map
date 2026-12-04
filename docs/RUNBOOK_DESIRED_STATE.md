@@ -259,9 +259,8 @@ versions are the ones it offered (`currency`, #535).
   **A diff holding an actionable merge is a merge phase:** only the merges,
   conflicts and stale thresholds decide its verdict, every other count is
   reported as *deferred*, and its execute folds the merges through
-  `merge_person_into` — the admin's own merge — then re-points every anchor
-  naming a retired row (`repoint_anchors`: the loser, and each assignment
-  dropped as a duplicate), and writes **no row entry**. Those were computed
+  `merge_person_into` — the admin's own merge, which re-points the anchors of
+  every row it retires (#919) — and writes **no row entry**. Those were computed
   against the pre-merge state and wait for the next diff. It commits only if
   every merge it acted on is a noop in the re-diff and nothing new appeared; a
   merge may only make entries go away. The Heck tombstone (#515) is the case

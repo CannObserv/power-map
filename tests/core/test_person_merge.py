@@ -12,6 +12,7 @@ import pytest
 import pytest_asyncio
 
 from src.core.db import generate_id
+from src.core.ingestion.crosswalk import PRODUCER_SOURCE, repoint_anchors
 from src.core.person_merge import PersonNotFoundError, merge_person_into, preview_person_merge
 
 pytestmark = [pytest.mark.integration]
@@ -74,6 +75,40 @@ async def test_returns_the_assignments_dropped_as_duplicates(db):
 
     assert pairs == [(dropped, survivor)]
     assert await db.fetchval("SELECT person_id FROM role_assignments WHERE id=$1", moved) == winner
+
+
+async def _anchor(db, kind, pm_id):
+    producer_id = generate_id()
+    await db.execute(
+        "INSERT INTO producer_crosswalk"
+        " (id, source, kind, producer_id, exported_pm_id, pm_id, resolution)"
+        " VALUES ($1, $2, $3, $4, $5, $5, 'live')",
+        generate_id(),
+        PRODUCER_SOURCE,
+        kind,
+        producer_id,
+        pm_id,
+    )
+    return producer_id
+
+
+async def test_an_anchored_loser_and_dropped_duplicate_follow_the_survivor(db):
+    """#919: the merge re-points the anchors of every row it deletes, for every
+    caller; the applier's own re-point after it then finds nothing to move."""
+    role = await _role(db)
+    winner, loser = await _person(db, "Anchor Merge A"), await _person(db, "Anchor Merge B")
+    survivor = await _assign(db, winner, role, "2020-01-01")
+    dropped = await _assign(db, loser, role, "2020-01-01")
+    person_anchor = await _anchor(db, "person", loser)
+    ra_anchor = await _anchor(db, "assignment", dropped)
+
+    pairs = await merge_person_into(db, winner_id=winner, loser_id=loser, actor_email=ACTOR)
+
+    state = "SELECT pm_id, resolution FROM producer_crosswalk WHERE producer_id=$1"
+    assert tuple(await db.fetchrow(state, person_anchor)) == (winner, "merged")
+    assert tuple(await db.fetchrow(state, ra_anchor)) == (survivor, "merged")
+    assert await repoint_anchors(db, "person", [(loser, winner)]) == 0
+    assert await repoint_anchors(db, "assignment", pairs) == 0
 
 
 async def test_returns_no_pairs_when_nothing_collides(db):

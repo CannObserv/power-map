@@ -113,3 +113,42 @@ async def test_a_producers_type_on_the_survivor_is_never_overwritten(client, db)
 
     assert await _type(db, winner) == "party_member"
     assert await _rows(db, loser) == []
+
+
+async def _named_org(db, name) -> str:
+    org = generate_id()
+    await db.execute("INSERT INTO organizations (id) VALUES ($1)", org)
+    await db.execute(
+        "INSERT INTO organization_names (id, organization_id, name, is_canonical)"
+        " VALUES ($1, $2, $3, TRUE)",
+        generate_id(),
+        org,
+        name,
+    )
+    return org
+
+
+async def test_an_org_merge_carries_an_absorbed_roles_decision(client, db):
+    """#919: the org merge folds a role pair through the same role merge, type carry
+    included; before, the loser role's suggestion rows stayed on a deleted id."""
+    win_org, lose_org = await _named_org(db, "Type Carry Win"), await _named_org(db, "Type Lose")
+    winner, loser = generate_id(), generate_id()
+    await db.execute(
+        "INSERT INTO roles (id, organization_id, title)"
+        " VALUES ($1, $2, 'Owner'), ($3, $4, 'Owner')",
+        winner,
+        win_org,
+        loser,
+        lose_org,
+    )
+    await rc.record_role_decision(db, role_id=loser, action="set", role_type="org_owner")
+
+    r = await client.post(
+        f"/admin/orgs/{win_org}/merge-with/{lose_org}/",
+        data={"merge_role_pairs": f"{winner}:{loser}"},
+        headers=AUTH,
+    )
+
+    assert r.status_code == 303, r.text
+    assert await _type(db, winner) == "org_owner"
+    assert await _rows(db, loser) == []
