@@ -1,9 +1,10 @@
-"""Data-only sweep of non-role observation artifacts + typo'd role titles (#304, #919).
+"""Data-only sweep of role artifacts, typo'd titles and line breaks (#304, #919).
 
-Follow-on to #266. Two mechanical fixes over **plain free-text roles** — those
-with ``role_type_id IS NULL AND jurisdiction_id IS NULL``, whose match key is
-``(organization_id, lower(title))`` (``uq_role_org_title``). Typed / jurisdictional
-roles match structurally and are never touched.
+Follow-on to #266. Three mechanical rules. The first two act only on **plain
+free-text roles** — ``role_type_id IS NULL AND jurisdiction_id IS NULL``, whose
+match key is ``(organization_id, lower(title))`` (``uq_role_org_title``); a typed
+role matches structurally, so they leave it be. The third reaches typed roles
+too. No rule touches a jurisdictional role.
 
 1. **Archive non-role artifacts** — ``Guest`` / ``Visitor or Guest``: attendance
    noise, not offices, that leaks into "membership" queries. Their active

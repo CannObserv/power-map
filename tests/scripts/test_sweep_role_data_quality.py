@@ -389,8 +389,9 @@ async def test_merge_dedups_same_person_same_start(db):
 
 
 @pytest.mark.integration
-async def test_typed_roles_never_swept(db):
-    """Only plain free-text roles are in scope — a typed role matches structurally.
+async def test_typed_roles_never_archived_or_renamed_as_typos(db):
+    """The archive and typo rules act on plain free-text roles only — a typed role
+    matches structurally. (The line-break rule reaches typed roles: see below.)
 
     A typed role titled 'Guest' (an artifact key) or 'Principle' (a typo key) must
     be left untouched: its match key is ``role_type_id`` + structure, not
