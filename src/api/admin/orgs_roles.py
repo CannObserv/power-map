@@ -174,6 +174,8 @@ async def role_merge(
     db=Depends(get_db),
 ):
     """Merge loser role into winner: reassign assignments, hard-delete loser."""
+    if winner_id == loser_id:  # as the preview refuses it; the fold would empty the role
+        raise HTTPException(status_code=400, detail="Cannot merge a role with itself")
 
     async with db.transaction():
         winner = await db.fetchrow(

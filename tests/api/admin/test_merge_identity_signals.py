@@ -630,3 +630,19 @@ async def test_person_merge_repoints_the_anchors_of_every_row_it_deletes(client,
     assert await _anchor_state(db, person_anchor) == (loser, winner, "merged")
     assert await _anchor_state(db, ra_anchor) == (dropped, survivor, "merged")
     assert await _dangling(db, [person_anchor, ra_anchor]) == []
+
+
+async def test_role_merge_into_itself_is_refused(client, db):
+    """CR 1: the merge POST refuses a self-merge, as its preview does."""
+    org = await _org(db, "Self Merge Org")
+    role = await _role(db, org, "Chair")
+    kept = await _assign(db, await _person(db), role, "2020-01-01")
+
+    response = await client.post(
+        f"/admin/orgs/{org}/roles/{role}/merge/{role}/",
+        headers=AUTH_HEADERS,
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 400
+    assert await db.fetchval("SELECT role_id FROM role_assignments WHERE id=$1", kept) == role

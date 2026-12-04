@@ -57,7 +57,13 @@ async def merge_role_into(
     re-pointed there (#919). The loser's role-type decision carries (#303).
 
     Returns the ``(loser_assignment_id, winner_assignment_id)`` pairs dropped.
+
+    Raises:
+        ValueError: ``winner_id == loser_id``. Every assignment would pair with
+            itself as a duplicate, and the fold would delete them all, then the role.
     """
+    if winner_id == loser_id:
+        raise ValueError(f"cannot merge role {winner_id} into itself")
     pairs = [
         (r["loser_ra"], r["winner_ra"])
         for r in await db.fetch(_CONFLICT_PAIRS_SQL, loser_id, winner_id)

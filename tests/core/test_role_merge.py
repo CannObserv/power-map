@@ -147,3 +147,16 @@ async def test_a_dropped_duplicates_relationship_edge_moves_to_its_survivor(db):
         )
         == survivor
     )
+
+
+async def test_a_role_merged_into_itself_is_refused_before_any_write(db):
+    """CR 1: winner == loser pairs every assignment with itself as a "conflict";
+    the fold would delete them all, then the role."""
+    org = await _org(db)
+    role = await _role(db, org, "Chair")
+    kept = await _assign(db, await _person(db), role, "2020-01-01")
+
+    with pytest.raises(ValueError, match="itself"):
+        await merge_role_into(db, winner_id=role, loser_id=role)
+
+    assert await db.fetchval("SELECT role_id FROM role_assignments WHERE id=$1", kept) == role
