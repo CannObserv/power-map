@@ -40,6 +40,11 @@ from src.core.ingestion.crosswalk import PRODUCER_SOURCE
         ("principle", "Principal"),  # case-insensitive match key
         ("  Principle  ", "Principal"),  # whitespace tolerant
         ("Principal", None),  # already canonical — no-op (idempotent)
+        # #919: the misspellings measured in production, 2026-12-04 (operator's word)
+        ("Board Memeber", "Board Member"),
+        ("Epidimeologist", "Epidemiologist"),
+        ("Principle Officer", "Principal Officer"),
+        ("Board Member", None),
         ("Guest", None),  # archive candidate, not a rename
         ("Research Analyst", None),  # not in the typo map
         ("", None),

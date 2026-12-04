@@ -9,7 +9,8 @@ roles match structurally and are never touched.
    noise, not offices, that leaks into "membership" queries. Their active
    assignments are archived, then the role is archived (never hard-deleted).
 
-2. **Normalize typo'd titles** — ``Principle`` → ``Principal``: a misspelling is
+2. **Normalize typo'd titles** — ``Principle`` → ``Principal`` and the rest of
+   ``RENAME_MAP`` (#919 added three measured misspellings): a misspelling is
    an orphan ``(org, lower(title))`` match key, so a fresh observation of the
    correct spelling mints a *second* role instead of matching. The fix normally
    renames in place; when the same org **already** carries the canonical role, it
@@ -61,7 +62,15 @@ ARCHIVE_TITLES: frozenset[str] = frozenset({"guest", "visitor or guest"})
 
 # Typo'd title (lowercased) → canonical display spelling (#304). Keys must be
 # lowercase; values must not themselves be typo keys (no rename chains).
-RENAME_MAP: dict[str, str] = {"principle": "Principal"}
+RENAME_MAP: dict[str, str] = {
+    "principle": "Principal",
+    # #919: measured in production 2026-12-04 (edit distance 1-2 from a title in
+    # wider use) and approved by the operator; the near-misses that are style or
+    # vocabulary variants (adviser/advisor, programs/program) were left out.
+    "board memeber": "Board Member",
+    "epidimeologist": "Epidemiologist",
+    "principle officer": "Principal Officer",
+}
 
 
 def canonical_rename(title: str) -> str | None:

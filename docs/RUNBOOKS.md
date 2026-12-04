@@ -145,9 +145,10 @@ AND jurisdiction_id IS NULL`; match key `(org, lower(title))` = `uq_role_org_tit
 
 - **Archive non-role artifacts** — `Guest` / `Visitor or Guest`: assignments, then the
   role (never hard-deleted).
-- **Normalize typo'd titles** — `Principle` → `Principal`. Renames in place, or on a
-  `uq_role_org_title` collision **merges** through `merge_role_into`, the admin's own
-  fold (#919: tombstones, re-homes, anchors re-pointed; loser notes carry).
+- **Normalize typo'd titles** — `RENAME_MAP` (`Principle` → `Principal`, +3 in #919).
+  Renames in place, or on a `uq_role_org_title` collision **merges** through
+  `merge_role_into`, the admin's own fold (#919: tombstones, re-homes, anchors
+  re-pointed; loser notes carry).
 - **Collapse line breaks** (#919) — as above; typed roles too, never jurisdictional.
 
 Vocabulary calls (`Participant`, bare `Chairman`, `Ranking Democratic Member`) are out of
