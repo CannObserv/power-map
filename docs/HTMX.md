@@ -15,10 +15,15 @@ Canonical implementation in `src/api/admin/deps.py`:
 
 ```python
 def is_htmx(request: Request) -> bool:
-    return bool(request.headers.get("HX-Request") and not request.headers.get("HX-Boosted"))
+    h = request.headers
+    return bool(
+        h.get("HX-Request") and not h.get("HX-Boosted") and not h.get("HX-History-Restore-Request")
+    )
 ```
 
 **Why the `HX-Boosted` guard:** `hx-boost="true"` on `admin-layout` means boosted navigation sends both `HX-Request` and `HX-Boosted` headers. Without the guard, boosted sidebar clicks receive bare fragments instead of full-page layouts.
+
+**Why the `HX-History-Restore-Request` guard (#970):** Back to a URL that has left htmx's history cache (10 entries) re-fetches it with `HX-Request` *and* `HX-History-Restore-Request`, then swaps the answer into `<body>`. Without the guard a list answers with its `_region.html` and the page loses its header and controls. Routes never read `HX-Request` themselves: `test_is_htmx_sweep.py` fails on any read outside `is_htmx` (allow-list: `dup_badges.py`, never a pushed URL).
 
 ### Flash from HTMX mutation routes
 

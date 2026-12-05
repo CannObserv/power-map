@@ -98,11 +98,7 @@ async def roles_list(
         "flash_msg": flash_msg,
         **pctx,
     }
-    template = (
-        "admin/roles/_region.html"
-        if request.headers.get("HX-Request") and not request.headers.get("HX-Boosted")
-        else "admin/roles/list.html"
-    )
+    template = "admin/roles/_region.html" if is_htmx(request) else "admin/roles/list.html"
     return templates.TemplateResponse(request, template, ctx, headers=resp_headers)
 
 

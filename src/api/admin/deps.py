@@ -36,8 +36,16 @@ async def get_admin_user(request: Request) -> AdminUser:
 
 
 def is_htmx(request: Request) -> bool:
-    """Return True for HTMX non-boosted requests (for partial template selection)."""
-    return bool(request.headers.get("HX-Request") and not request.headers.get("HX-Boosted"))
+    """Return True when an HTMX request wants a partial (template selection).
+
+    False for a boosted navigation (``HX-Boosted``) and for a history-cache-miss
+    restore (``HX-History-Restore-Request``, #970): both carry ``HX-Request`` but
+    swap the answer into ``<body>``, so they need the full page.
+    """
+    h = request.headers
+    return bool(
+        h.get("HX-Request") and not h.get("HX-Boosted") and not h.get("HX-History-Restore-Request")
+    )
 
 
 def parse_validity_fields(valid_from: str, valid_until: str, errors: dict) -> tuple:
