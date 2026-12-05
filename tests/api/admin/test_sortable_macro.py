@@ -61,3 +61,13 @@ def test_server_sort_script_loads_site_wide_from_base():
     """#237: boosted navigation strips <head>, so list scripts load from base."""
     base = Path("src/templates/admin/base.html").read_text()
     assert 'src="/static/admin/server-sort.js?v={{ asset_version }}" defer' in base
+
+
+def test_th_class_sets_the_heading_class_and_defaults_to_none():
+    tpl = _ENV.from_string(
+        '{% from "admin/macros/sortable.html" import sort_th %}'
+        '{{ sort_th("start", "Start", "date", state, server=server, th_class=cls) }}'
+    )
+    th = tpl.render(state=[("start", "asc")], server=_SERVER, cls="col--date")
+    assert th.startswith('<th scope="col" class="col--date" data-sort-key="start"')
+    assert " class=" not in _th([("start", "asc")], _SERVER).split("><button")[0]

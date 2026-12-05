@@ -231,3 +231,8 @@ def test_empty_state_spans_every_column():
         **list_sort_context(state, q="", status="active", page_size=50),
     )
     assert '<td colspan="8"' in html
+
+
+@pytest.mark.parametrize("key", ["start", "end", "created"])
+def test_date_headings_keep_the_date_column_width(key):
+    assert 'class="col--date"' in _th(_region(), key)
