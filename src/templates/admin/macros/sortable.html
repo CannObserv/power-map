@@ -5,13 +5,19 @@
 
    `state` is the active sort: a list of (key, dir) pairs, dir "asc" | "desc".
    aria-sort goes on the primary key's <th> only; every key's state is spoken
-   through its button's name (visible label + .sr-only state). #}
+   through its button's name (visible label + .sr-only state).
 
-{% macro sort_th(key, label, type, state) -%}
+   `server` (#936): on a server-sorted list, {"id", "get", "shift", "target"}.
+   The button gains the id (htmx restores focus to it after the region swap),
+   hx-get = the plain-click URL, data-sort-shift-url = the Shift-click URL
+   (server-sort.js swaps it in), hx-target and hx-push-url. Without it the
+   output is unchanged. `th_class` sets the <th>'s class (e.g. col--date). #}
+
+{% macro sort_th(key, label, type, state, server=none, th_class="") -%}
 {%- set ns = namespace(idx=-1, dir="") -%}
 {%- for k, d in state -%}{%- if k == key -%}{%- set ns.idx = loop.index0 -%}{%- set ns.dir = d -%}{%- endif -%}{%- endfor -%}
 {%- set word = "ascending" if ns.dir == "asc" else "descending" -%}
-<th scope="col" data-sort-key="{{ key }}" data-sort-type="{{ type }}"{% if ns.idx == 0 %} aria-sort="{{ word }}"{% endif %}><button type="button" class="th-sort"><span class="th-sort__label">{{ label }}</span><span class="th-sort__state sr-only">{% if ns.idx >= 0 %}, sorted {{ word }}{% if state | length > 1 %}, priority {{ ns.idx + 1 }}{% endif %}{% endif %}</span><span class="th-sort__icon" aria-hidden="true">{% if ns.idx < 0 %}⇅{% elif ns.dir == "asc" %}▲{% else %}▼{% endif %}</span><span class="th-sort__priority" aria-hidden="true">{% if ns.idx >= 0 and state | length > 1 %}{{ ns.idx + 1 }}{% endif %}</span></button></th>
+<th scope="col"{% if th_class %} class="{{ th_class }}"{% endif %} data-sort-key="{{ key }}" data-sort-type="{{ type }}"{% if ns.idx == 0 %} aria-sort="{{ word }}"{% endif %}><button type="button" class="th-sort"{% if server %} id="{{ server["id"] }}" hx-get="{{ server["get"] }}" data-sort-shift-url="{{ server["shift"] }}" hx-target="{{ server["target"] }}" hx-push-url="true"{% endif %}><span class="th-sort__label">{{ label }}</span><span class="th-sort__state sr-only">{% if ns.idx >= 0 %}, sorted {{ word }}{% if state | length > 1 %}, priority {{ ns.idx + 1 }}{% endif %}{% endif %}</span><span class="th-sort__icon" aria-hidden="true">{% if ns.idx < 0 %}⇅{% elif ns.dir == "asc" %}▲{% else %}▼{% endif %}</span><span class="th-sort__priority" aria-hidden="true">{% if ns.idx >= 0 and state | length > 1 %}{{ ns.idx + 1 }}{% endif %}</span></button></th>
 {%- endmacro %}
 
 {# The status line's text: "Sorted by A (ascending), then B (descending). Shift-click …" #}

@@ -1,17 +1,27 @@
+{# Role Assignments list region — swapped whole by every list control (#936).
+   Sort: server-side, ?sort=key:dir,… (list_sort.py; design
+   docs/plans/2026-12-05-role-assignments-list-sort-design.md). The default
+   sort is never written to a URL; a chosen one rides _qs, show_all_url and the
+   hidden input the filter controls hx-include. No data-sortable: the rows are
+   one page of a server order, so sortable-table.js must not touch them. #}
 {% from "admin/macros/pagination.html" import controls as pagination %}
-{% set _qs = "q=" ~ q|urlencode ~ "&status=" ~ status|urlencode ~ "&page_size=" ~ page_size %}
-{% set show_all_url = "/admin/role-assignments/?q=" ~ q|urlencode ~ "&status=all&page_size=" ~ page_size %}
+{% from "admin/macros/sortable.html" import sort_th, sort_status_text %}
+{# sort_param holds only allow-listed keys, asc/desc, ":" and ",": no encoding, so
+   every control pushes the same spelling as the heading URLs (CR 3). #}
+{% set _sort_qs = ("&sort=" ~ sort_param) if sort_param else "" %}
+{% set _qs = "q=" ~ q|urlencode ~ "&status=" ~ status|urlencode ~ "&page_size=" ~ page_size ~ _sort_qs %}
+{% set show_all_url = "/admin/role-assignments/?q=" ~ q|urlencode ~ "&status=all&page_size=" ~ page_size ~ _sort_qs %}
 {% include "admin/_hidden_matches.html" %}
+{% if sort_param %}<input type="hidden" name="sort" value="{{ sort_param }}">{% endif %}
 <div class="table-wrapper">
   <table class="data-table" id="ra-table">
     <caption>Role Assignments — {{ total }} record{{ 's' if total != 1 else '' }}</caption>
     <thead>
       <tr>
-        <th scope="col">Assignment</th>
-        <th scope="col">Status</th>
-        <th scope="col" class="col--date">Start</th>
-        <th scope="col" class="col--date">End</th>
-        <th scope="col" class="col--date">Created</th>
+        {% for key, type in [("person", "text"), ("role", "text"), ("org", "text"), ("status", "rank"), ("start", "date"), ("end", "date"), ("created", "date")] %}
+        {{ sort_th(key, sort_labels[key], type, sort_state, server=sort_headings[key],
+                   th_class="col--date" if type == "date" else "") }}
+        {% endfor %}
         <th scope="col"><span class="sr-only">Actions</span></th>
       </tr>
     </thead>
@@ -22,3 +32,4 @@
   {{ pagination(page, total_pages, showing_from, showing_to, total, page_range,
                "/admin/role-assignments/", "#ra-list-region", _qs) }}
 </div>
+{% if sort_oob %}<span hx-swap-oob="innerHTML:#ra-sort-status">{{ sort_status_text(sort_state, sort_labels) }}</span>{% endif %}

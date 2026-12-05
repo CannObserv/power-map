@@ -135,3 +135,21 @@ async def test_admin_route_renders_accessible_dom(path, client, seed):
     if is_full_document(html):
         dangling = dangling_id_refs(html)
         assert not dangling, f"{url}: unresolved id references:\n  " + "\n  ".join(dangling)
+
+
+# The swept list renders its default sort; a chosen multi-key sort renders
+# different heading state (aria-sort, priorities, hidden input), full page and
+# HTMX region alike (#936).
+@pytest.mark.parametrize("htmx", [False, True], ids=["full", "region"])
+async def test_sorted_role_assignments_list_renders_accessible_dom(htmx, client, seed):
+    url = "/admin/role-assignments/?status=all&sort=org:desc,start:asc"
+    headers = AUTH_HEADERS | ({"HX-Request": "true"} if htmx else {})
+    resp = await client.get(url, headers=headers)
+    assert resp.status_code == 200
+    html = resp.text
+    assert 'aria-sort="descending"' in html
+    missing = controls_missing_accessible_name(html)
+    assert not missing, f"{url}: controls missing accessible name:\n  " + "\n  ".join(missing)
+    if is_full_document(html):
+        dangling = dangling_id_refs(html)
+        assert not dangling, f"{url}: unresolved id references:\n  " + "\n  ".join(dangling)
