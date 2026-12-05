@@ -1,5 +1,6 @@
 {% extends "admin/base.html" %}
 {% from "admin/macros/flash.html" import message %}
+{% from "admin/macros/sortable.html" import sort_status_text %}
 {% block title %}Role Assignments{% endblock %}
 {% block breadcrumb %}
   <a href="/admin/">Dashboard</a><span class="breadcrumb__sep">›</span><span>Role Assignments</span>
@@ -14,13 +15,13 @@
   <input type="search" name="q" value="{{ q }}" placeholder="Search by person, role, or org…"
          aria-label="Search assignments" class="filter-card__search"
          hx-get="/admin/role-assignments/" hx-trigger="input delay:300ms, search"
-         hx-target="#ra-list-region" hx-include="[name='status'],[name='page_size']" hx-push-url="true">
+         hx-target="#ra-list-region" hx-include="[name='status'],[name='page_size'],[name='sort']" hx-push-url="true">
   <div class="filter-card__controls">
     <div class="filter-card__field">
       <label for="ra-status-filter">Status</label>
       <select id="ra-status-filter" name="status"
               hx-get="/admin/role-assignments/" hx-trigger="change"
-              hx-target="#ra-list-region" hx-include="[name='q'],[name='page_size']" hx-push-url="true">
+              hx-target="#ra-list-region" hx-include="[name='q'],[name='page_size'],[name='sort']" hx-push-url="true">
         <option value="active"   {% if status=='active'   %}selected{% endif %}>Active</option>
         <option value="archived" {% if status=='archived' %}selected{% endif %}>Archived</option>
         <option value="all"      {% if status=='all'      %}selected{% endif %}>All</option>
@@ -31,7 +32,7 @@
       <select id="ra-page-size" name="page_size"
               hx-get="/admin/role-assignments/" hx-trigger="change"
               hx-target="#ra-list-region"
-              hx-include="[name='q'],[name='status']"
+              hx-include="[name='q'],[name='status'],[name='sort']"
               hx-vals='{"page": 1}'
               hx-push-url="true">
         <option value="25"  {% if page_size==25  %}selected{% endif %}>25</option>
@@ -42,6 +43,9 @@
     </div>
   </div>
 </div>
+{# The sort status line lives outside the swapped region so screen readers
+   announce its change; each HTMX region response updates its text out of band (#936). #}
+<p id="ra-sort-status" class="sort-status" role="status">{{ sort_status_text(sort_state, sort_labels) }}</p>
 <div id="ra-list-region" aria-live="polite" aria-atomic="false">
   {% include "admin/role_assignments/_region.html" %}
 </div>

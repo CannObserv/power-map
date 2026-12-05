@@ -105,7 +105,7 @@ This is the first admin list sorted on the server, so it sets the pattern for Pe
 - **Buttons, not links.** The heading's job matches #895's, and Shift-click on a link belongs to the browser: it opens a new window.
   - The URL is still pushed, so the address bar can be copied, bookmarked and reloaded.
   - The admin requires JS (#287), so a button without an `href` is within policy.
-- **The status line:** `<p id="ra-sort-status" role="status" class="sr-only">` sits **outside** the swapped region, so it lives for the whole page.
+- **The status line:** `<p id="ra-sort-status" class="sort-status" role="status">`, visible like the person and role tables' line, sits **outside** the swapped region, so it lives for the whole page.
   - Each region response updates its text through `hx-swap-oob="innerHTML:#ra-sort-status"`, an existing htmx feature already used by `_api_key_new_key_modal.html`. The element stays and only its text changes, so screen readers announce it.
   - A full page load renders the text on the server.
 - **Focus survives the swap.** The activated button is replaced along with the region. htmx 2.0.8 then focuses the new element with the same `id` (read from the vendored build), so a keyboard user stays on the heading, ready for another Shift-click. The browser test asserts this.

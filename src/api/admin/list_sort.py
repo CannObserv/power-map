@@ -15,12 +15,16 @@ labels, default state and unique final column) and gets:
   tests/fixtures/sort_cycle_cases.json.
 * `sort_param` — the URL value of a state; `""` for the default, which is never
   written to a URL.
+* `heading_links` — each heading's plain-click and Shift-click URLs, for
+  `sort_th(..., server=…)` in admin/macros/sortable.html. A new sort starts on
+  page 1, so no URL carries `page`.
 
 Design: docs/plans/2026-12-05-role-assignments-list-sort-design.md.
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from urllib.parse import urlencode
 
 SortState = tuple[tuple[str, str], ...]
 
@@ -99,3 +103,34 @@ def order_by(state: SortState, spec: SortSpec) -> str:
     chain = [*state, *((k, d) for k, d in spec.default if k not in used)]
     terms = [f"{spec.terms[k]} {_DIRECTIONS[d]} NULLS LAST" for k, d in chain]
     return "ORDER BY " + ", ".join([*terms, spec.unique])
+
+
+def _sort_url(base_url: str, query: Mapping[str, str], state: SortState, spec: SortSpec) -> str:
+    param = sort_param(state, spec)
+    pairs = [*query.items(), *([("sort", param)] if param else [])]
+    return f"{base_url}?{urlencode(pairs, safe=':,')}"
+
+
+def heading_links(
+    state: SortState,
+    spec: SortSpec,
+    *,
+    base_url: str,
+    query: Mapping[str, str],
+    id_prefix: str,
+    target: str,
+) -> dict[str, dict[str, str]]:
+    """Per key: ``{"id", "get", "shift", "target"}`` for a server-sorted heading.
+
+    ``query`` is the list's other state (search, filter, page size), carried
+    unchanged; ``page`` is never carried, so every new sort lands on page 1.
+    """
+    return {
+        key: {
+            "id": f"{id_prefix}{key}",
+            "get": _sort_url(base_url, query, next_state(state, key, False, spec.default), spec),
+            "shift": _sort_url(base_url, query, next_state(state, key, True, spec.default), spec),
+            "target": target,
+        }
+        for key in spec.terms
+    }

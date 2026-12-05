@@ -21,9 +21,15 @@ from src.api.admin.deps import (
     resolve_query_flash,
     with_flash,
 )
+from src.api.admin.list_sort import parse_sort
 from src.api.admin.overlay_slots import flash_key, overlay_refresh, pinned_note, tracked
 from src.api.admin.pagination import PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX, PAGE_SIZE_MIN
-from src.api.admin.role_assignments_queries import VALID_STATUSES, query_role_assignments_rows
+from src.api.admin.role_assignments_queries import (
+    SORT_SPEC,
+    VALID_STATUSES,
+    list_sort_context,
+    query_role_assignments_rows,
+)
 from src.api.admin.role_assignments_relationships import fetch_panel_rows
 from src.core.ancillary_migrate import delete_entity_ancillary
 from src.core.citations import CITABLE_FIELDS
@@ -94,15 +100,21 @@ async def ra_list(
     status: str = "active",
     page: int = Query(1, ge=1),
     page_size: int = Query(PAGE_SIZE_DEFAULT, ge=PAGE_SIZE_MIN, le=PAGE_SIZE_MAX),
+    sort: str = "",
     flash: str | None = Query(None),
     user: AdminUser = Depends(get_admin_user),
     db=Depends(get_db),
 ):
-    """List role assignments with search and status filter."""
+    """List role assignments with search, status filter and a server-side sort (#936).
+
+    ``sort`` is ``key:dir,key:dir``; an invalid value falls back to the default,
+    never a 422.
+    """
     if status not in VALID_STATUSES:
         status = "active"
+    sort_state = parse_sort(sort, SORT_SPEC)
     rows, count, pctx, hidden_matches = await query_role_assignments_rows(
-        db, q=q, status=status, page=page, page_size=page_size
+        db, q=q, status=status, page=page, page_size=page_size, sort=sort_state
     )
 
     flash_msg, resp_headers = resolve_query_flash(request, _FLASH_MESSAGES, flash)
@@ -117,6 +129,8 @@ async def ra_list(
         "total": count,
         "hidden_matches": hidden_matches,
         "flash_msg": flash_msg,
+        "sort_oob": is_htmx(request),
+        **list_sort_context(sort_state, q=q, status=status, page_size=page_size),
         **pctx,
     }
     template = (

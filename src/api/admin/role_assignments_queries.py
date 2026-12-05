@@ -8,6 +8,7 @@ missed by the original #306 parity pass.
 """
 
 from src.api.admin._citations_shared import citation_count_lateral
+from src.api.admin.list_sort import SortSpec, SortState, heading_links, order_by, sort_param
 from src.api.admin.list_status import count_with_hidden_matches
 from src.api.admin.pagination import pagination_context
 
@@ -36,10 +37,52 @@ _LIST_SELECT = f"""
     {citation_count_lateral("role_assignment", "ra.id")}
 """
 
-# ra.id: unique tiebreaker for stable offset pagination under the non-unique sort keys (#297)
-_LIST_ORDER = (
-    "ORDER BY ra.is_current DESC, person_name NULLS LAST, ra.start_date DESC NULLS LAST, ra.id"
+# Server-side sort (#936; design docs/plans/2026-12-05-role-assignments-list-sort-design.md).
+# Names sort like the People list (sort_key + ICU, #123); Status ranks Current,
+# Former, Archived (#895/#935); a current row's End is "present" (infinity).
+# order_by() adds NULLS LAST to every term and ends on ra.id (#297).
+SORT_SPEC = SortSpec(
+    terms={
+        "person": 'pn.sort_key COLLATE "und-x-icu"',
+        "role": 'r.title COLLATE "und-x-icu"',
+        "org": 'dn.display_name COLLATE "und-x-icu"',
+        "status": (
+            "CASE WHEN ra.archived_at IS NOT NULL THEN 2 WHEN ra.is_current THEN 0 ELSE 1 END"
+        ),
+        "start": "ra.start_date",
+        "end": "CASE WHEN ra.is_current THEN 'infinity'::date ELSE ra.end_date END",
+        "created": "ra.created_at",
+    },
+    labels={
+        "person": "Person",
+        "role": "Role",
+        "org": "Organization",
+        "status": "Status",
+        "start": "Start",
+        "end": "End",
+        "created": "Created",
+    },
+    default=(("status", "asc"), ("person", "asc"), ("start", "desc")),
+    unique="ra.id",
 )
+
+
+def list_sort_context(state: SortState, *, q: str, status: str, page_size: int) -> dict:
+    """The sort keys the list templates read: state, URL value, labels, heading links."""
+    return {
+        "sort_state": state,
+        "sort_param": sort_param(state, SORT_SPEC),
+        "sort_labels": dict(SORT_SPEC.labels),
+        "sort_headings": heading_links(
+            state,
+            SORT_SPEC,
+            base_url="/admin/role-assignments/",
+            query={"q": q, "status": status, "page_size": str(page_size)},
+            id_prefix="ra-sort-",
+            target="#ra-list-region",
+        ),
+    }
+
 
 # Count queries need the searchable joins (person / role / org tsv) but not
 # the display-name views.
@@ -50,7 +93,7 @@ _COUNT_FROM = """role_assignments ra
 
 
 async def query_role_assignments_rows(
-    db, *, q: str, status: str, page: int, page_size: int
+    db, *, q: str, status: str, page: int, page_size: int, sort: SortState = SORT_SPEC.default
 ) -> tuple[list, int, dict, list[dict]]:
     """Run the role-assignments list query under the given filter state.
 
@@ -62,6 +105,7 @@ async def query_role_assignments_rows(
     or organization ``search_tsv``.
 
     An unknown ``status`` falls back to ``active`` — never to no-filter.
+    ``sort`` is a state from ``parse_sort(raw, SORT_SPEC)`` (#936).
     """
     if status not in VALID_STATUSES:
         status = "active"
@@ -102,7 +146,7 @@ async def query_role_assignments_rows(
     rows = await db.fetch(
         f"""{_LIST_SELECT}
             {where}
-            {_LIST_ORDER}
+            {order_by(sort, SORT_SPEC)}
             LIMIT ${len(list_params) - 1} OFFSET ${len(list_params)}""",
         *list_params,
     )

@@ -13,6 +13,7 @@ import pytest
 
 from src.api.admin.list_sort import (
     SortSpec,
+    heading_links,
     next_state,
     order_by,
     parse_sort,
@@ -142,3 +143,47 @@ def test_order_by_never_carries_request_text():
     hostile = "start:desc;DROP TABLE people,person:asc) --"
     sql = order_by(parse_sort(hostile, SPEC), SPEC)
     assert "DROP" not in sql and "--" not in sql and ";" not in sql
+
+
+# ---------------------------------------------------------------------------
+# heading_links
+# ---------------------------------------------------------------------------
+
+
+def _links(state):
+    return heading_links(
+        state,
+        SPEC,
+        base_url="/admin/role-assignments/",
+        query={"q": "a b", "status": "all", "page_size": "50"},
+        id_prefix="ra-sort-",
+        target="#ra-list-region",
+    )
+
+
+def test_heading_links_cover_every_key_with_id_and_target():
+    links = _links(SPEC.default)
+    assert set(links) == set(SPEC.terms)
+    assert links["end"]["id"] == "ra-sort-end"
+    assert links["end"]["target"] == "#ra-list-region"
+
+
+def test_heading_link_urls_carry_the_query_and_the_next_state():
+    links = _links(SPEC.default)
+    assert links["end"]["get"] == (
+        "/admin/role-assignments/?q=a+b&status=all&page_size=50&sort=end:asc"
+    )
+    assert links["end"]["shift"] == (
+        "/admin/role-assignments/?q=a+b&status=all&page_size=50"
+        "&sort=status:asc,person:asc,start:desc,end:asc"
+    )
+
+
+def test_heading_link_back_to_the_default_omits_sort():
+    links = _links((("start", "desc"),))
+    assert links["start"]["get"] == "/admin/role-assignments/?q=a+b&status=all&page_size=50"
+
+
+def test_heading_links_never_carry_a_page():
+    links = _links((("end", "asc"),))
+    assert all("page=" not in v["get"].replace("page_size", "") for v in links.values())

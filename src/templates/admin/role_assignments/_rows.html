@@ -1,11 +1,11 @@
 {% from "admin/macros/citation_indicator.html" import citation_indicator %}
 {% for ra in assignments %}
+{% set _person = ra.person_name or '(unnamed)' %}
+{% set _org = ra.org_name or '(unnamed)' %}
 <tr class="{% if ra.archived_at %}is-archived{% endif %}">
-  <td>
-    <a href="/admin/role-assignments/{{ ra.id }}/">
-      {{ ra.person_name or '(unnamed)' }} – {{ ra.role_title }} @ {{ ra.org_name or '(unnamed)' }}
-    </a>
-  </td>
+  <td><a href="/admin/people/{{ ra.person_id }}/">{{ _person }}</a></td>
+  <td><a href="/admin/roles/{{ ra.role_id }}/">{{ ra.role_title }}</a></td>
+  <td><a href="/admin/orgs/{{ ra.org_id }}/">{{ _org }}</a></td>
   <td>
     {% if ra.archived_at %}<span class="badge badge--archived">Archived</span>
     {% elif ra.is_current %}<span class="badge badge--active">Current</span>
@@ -15,8 +15,8 @@
   <td>{{ ra.start_date or '—' }}</td>
   <td>{{ ra.end_date or '—' }}</td>
   <td>{{ ra.created_at.strftime('%Y-%m-%d') }}</td>
-  <td><a href="/admin/role-assignments/{{ ra.id }}/edit/" class="btn btn--ghost btn--sm" aria-label="Edit {{ ra.person_name or '(unnamed)' }} at {{ ra.org_name or '(unnamed)' }}">Edit</a></td>
+  <td><a href="/admin/role-assignments/{{ ra.id }}/" class="btn btn--ghost btn--sm" aria-label="Open assignment: {{ _person }} – {{ ra.role_title }} @ {{ _org }}">Open</a></td>
 </tr>
 {% else %}
-<tr data-empty-row><td colspan="6" style="text-align:center;color:var(--color-text-muted)">No results</td></tr>
+<tr data-empty-row><td colspan="8" style="text-align:center;color:var(--color-text-muted)">No results</td></tr>
 {% endfor %}

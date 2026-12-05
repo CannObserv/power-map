@@ -15,9 +15,10 @@ from httpx import ASGITransport, AsyncClient
 
 from src.api.admin.deps import get_db
 from src.api.admin.imports import _PROVENANCE_LIST_SQL
+from src.api.admin.list_sort import order_by
 from src.api.admin.orgs_queries import query_orgs_rows
 from src.api.admin.people_queries import query_people_rows
-from src.api.admin.role_assignments_queries import _LIST_ORDER, _LIST_SELECT
+from src.api.admin.role_assignments_queries import _LIST_SELECT, SORT_SPEC
 from src.api.admin.roles_queries import query_roles_rows
 from src.api.main import app
 from src.core.db import generate_id
@@ -153,8 +154,10 @@ async def test_admin_roles_list_stable_under_tied_org_and_title(db):
     assert collected == sorted(role_ids)  # tied (name, title) → r.id ascending
 
 
-async def test_admin_role_assignments_list_stable_under_tied_sort_key(db):
-    """_LIST_SELECT + _LIST_ORDER: archived assignments tying on (is_current, name, start_date)."""
+@pytest.mark.parametrize("direction", ["asc", "desc"])
+@pytest.mark.parametrize("key", sorted(SORT_SPEC.terms))
+async def test_admin_role_assignments_list_stable_under_tied_sort_key(db, key, direction):
+    """_LIST_SELECT + every #936 sort key and direction: archived assignments tying on all keys."""
     person_id = generate_id()
     org_id = generate_id()
     role_id = generate_id()
@@ -175,7 +178,8 @@ async def test_admin_role_assignments_list_stable_under_tied_sort_key(db):
             role_id,
         )
 
-    sql = f"{_LIST_SELECT} WHERE ra.person_id = $1 {_LIST_ORDER} LIMIT $2 OFFSET $3"
+    order = order_by(((key, direction),), SORT_SPEC)
+    sql = f"{_LIST_SELECT} WHERE ra.person_id = $1 {order} LIMIT $2 OFFSET $3"
     page_size = 3
     collected: list[str] = []
     offset = 0
