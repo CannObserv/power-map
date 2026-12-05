@@ -6,7 +6,9 @@
    one page of a server order, so sortable-table.js must not touch them. #}
 {% from "admin/macros/pagination.html" import controls as pagination %}
 {% from "admin/macros/sortable.html" import sort_th, sort_status_text %}
-{% set _sort_qs = ("&sort=" ~ sort_param|urlencode) if sort_param else "" %}
+{# sort_param holds only allow-listed keys, asc/desc, ":" and ",": no encoding, so
+   every control pushes the same spelling as the heading URLs (CR 3). #}
+{% set _sort_qs = ("&sort=" ~ sort_param) if sort_param else "" %}
 {% set _qs = "q=" ~ q|urlencode ~ "&status=" ~ status|urlencode ~ "&page_size=" ~ page_size ~ _sort_qs %}
 {% set show_all_url = "/admin/role-assignments/?q=" ~ q|urlencode ~ "&status=all&page_size=" ~ page_size ~ _sort_qs %}
 {% include "admin/_hidden_matches.html" %}
