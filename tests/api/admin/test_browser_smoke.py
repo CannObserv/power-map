@@ -1106,9 +1106,12 @@ async def test_back_past_the_history_cache_restores_the_full_page(
     await page.wait_for_url(lambda u: _sort_of(u) is None, timeout=10_000)
     await page.wait_for_function("() => window.__raRestored", timeout=10_000)
 
-    assert await page.inner_text("h1") == "Role Assignments"
+    # htmx:historyRestore fires after the swap: the DOM is final, so count (no
+    # auto-wait) and fail fast if the body holds only the region partial.
+    assert await page.locator("h1").count() == 1
     assert await page.locator("header.admin-topbar").count() == 1
     assert await page.locator("#ra-list-region").count() == 1
+    assert await page.inner_text("h1") == "Role Assignments"
     assert await page.inner_text("#ra-sort-status") == (
         "Sorted by Status (ascending), then Person (ascending), then Start (descending)."
         " Shift-click a heading to add it to the sort."
