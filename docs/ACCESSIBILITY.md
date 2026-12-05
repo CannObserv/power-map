@@ -131,7 +131,15 @@ orgs/people/jurisdictions:
 
 ## HTMX live regions
 
-All swap targets: `aria-live="polite" aria-atomic="false"`.
+A list region is **not** a live region (#971): a swap would hand a screen reader the
+whole table. Each list page renders one `role="status"` line just before its region
+(`list_status`, `admin/macros/list_status.html`: "Showing 26–50 of 120.", "No matches.",
+plus hidden matches; Role Assignments adds its sort), and every region template rewrites
+it out of band (`list_status_oob`, on an `is_htmx` request only). Mutations announce
+through flash. Live regions whose whole content is the message stay live: `#flash-region`,
+the name-parts status, `#split-preview`, the relationship phrase. Guards:
+`test_list_status.py`, `test_browser_smoke.py::test_list_swaps_announce_one_sentence`.
+Design: `docs/plans/2026-12-05-list-region-announcements-design.md`.
 
 During requests, `aria-busy="true"` is automatically set on the swap target via global
 `htmx:beforeRequest` / `htmx:afterSettle` listeners in `base.html`. No per-form work needed.
@@ -292,8 +300,8 @@ changes that touch **forms, tables/rows, modals, badges, or live regions** befor
 - **Table cells** — no information is mouse-hover-only (no `title`-only expansions).
 - **Modals** — focus moves in on open, is trapped, and returns to the trigger on close
   (Esc + button); the modal exposes an accessible name.
-- **Live regions** — HTMX swaps (flash messages, inline saves) are announced via the
-  `aria-live="polite"` target without stealing focus.
+- **Live regions** — flash messages and list status lines are announced without stealing
+  focus; a list swap says one sentence, not the table (#971).
 - **Skip link** — the first Tab from page load reveals "Skip to main content" and jumps to
   `#main-content`.
 

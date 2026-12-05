@@ -129,7 +129,6 @@ async def ra_list(
         "total": count,
         "hidden_matches": hidden_matches,
         "flash_msg": flash_msg,
-        "sort_oob": is_htmx(request),
         **list_sort_context(sort_state, q=q, status=status, page_size=page_size),
         **pctx,
     }

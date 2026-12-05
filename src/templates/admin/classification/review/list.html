@@ -1,4 +1,5 @@
 {% extends "admin/base.html" %}
+{% from "admin/macros/list_status.html" import list_status with context %}
 {% from "admin/macros/flash.html" import message %}
 {% set roles = field == "role_type" %}
 {% set heading = "Type review" if roles else "Kind review" %}
@@ -29,7 +30,8 @@
     </div>
   </div>
 </div>
-<div id="review-region" aria-live="polite" aria-atomic="false">
+{{ list_status("review-list-status") }}
+<div id="review-region">
   {% include "admin/classification/review/_role_region.html" if roles else "admin/classification/review/_region.html" %}
 </div>
 {% endblock %}

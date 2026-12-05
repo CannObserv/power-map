@@ -2,6 +2,7 @@
    swapped on each filter change. A non-public row arrives with name and
    name_type NULL (the SQL withholds them) and says so instead. #}
 {% from "admin/macros/pagination.html" import controls as pagination %}
+{% from "admin/macros/list_status.html" import list_status_oob with context %}
 {% set _qs = "key=" ~ key|urlencode ~ "&page_size=" ~ page_size %}
 <div class="table-wrapper">
   <table class="data-table" id="key-names-table">
@@ -42,3 +43,4 @@
   {{ pagination(page, total_pages, showing_from, showing_to, total, page_range,
                "/admin/activity/names/", "#key-names-list-region", _qs) }}
 </div>
+{{ list_status_oob("key-names-list-status") }}

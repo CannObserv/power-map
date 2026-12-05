@@ -1,6 +1,7 @@
 {# admin/classification/review/_role_region.html — the role-type review queue
    (#303 step 3), swapped on paging and after each decision. #}
 {% from "admin/macros/pagination.html" import controls as pagination %}
+{% from "admin/macros/list_status.html" import list_status_oob with context %}
 <div class="table-wrapper">
   <table class="data-table" id="review-table">
     <caption>Type review — {{ total }} role{{ "s" if total != 1 else "" }}{% if ready %}; {{ ready }} more ready for the bulk accept{% endif %}</caption>
@@ -24,3 +25,4 @@
                "/admin/classification/review/", "#review-region",
                "page_size=" ~ page_size ~ "&field=role_type") }}
 </div>
+{{ list_status_oob("review-list-status") }}

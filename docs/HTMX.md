@@ -111,13 +111,8 @@ HTMX overrides the client-side `hx-target` / `hx-swap` with the header values. T
 
 ### Live regions
 
-All HTMX swap targets for list content must include:
-
-```html
-aria-live="polite" aria-atomic="false"
-```
-
-The `#flash-region` already has these attributes in `base.html`.
+List regions are not live regions: a list announces each swap through its status line
+(#971) → `docs/ACCESSIBILITY.md` § HTMX live regions. `#flash-region` (`base.html`) is live.
 
 ---
 

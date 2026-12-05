@@ -1,4 +1,5 @@
 {% extends "admin/base.html" %}
+{% from "admin/macros/list_status.html" import list_status with context %}
 {% from "admin/macros/flash.html" import message %}
 {% block title %}People{% endblock %}
 {% block flash %}{% if flash_msg %}{{ message(flash_msg.level, flash_msg.body) }}{% endif %}{% endblock %}
@@ -46,7 +47,8 @@
     </div>
   </div>
 </div>
-<div id="people-list-region" aria-live="polite" aria-atomic="false">
+{{ list_status("people-list-status") }}
+<div id="people-list-region">
   {% include "admin/people/_region.html" %}
 </div>
 {% endblock %}

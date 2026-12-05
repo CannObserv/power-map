@@ -39,6 +39,7 @@ import time
 
 from fastapi.templating import Jinja2Templates
 
+from src.api.admin.deps import is_htmx
 from src.api.admin.people_name_parts import ARRAY_CAP
 from src.core.jurisdictions import relationship_category_label
 from src.core.logging import get_logger
@@ -159,3 +160,20 @@ def inject_rel_category_label_into_admin_templates() -> None:
     """
     for templates in _walk_admin_jinja_templates():
         register_rel_category_label_filter(templates)
+
+
+def register_is_htmx_global(templates: Jinja2Templates) -> None:
+    """Inject ``is_htmx`` into a Jinja2Templates instance's globals (#971).
+
+    A list's region template calls ``list_status_oob`` on every render; the
+    macro asks ``is_htmx(request)`` whether this answer is a region swap (send
+    the status line out of band) or a full page (don't), whichever route
+    rendered it — list, merge or review decision.
+    """
+    templates.env.globals["is_htmx"] = is_htmx
+
+
+def inject_is_htmx_into_admin_templates() -> None:
+    """Set ``is_htmx`` on every admin Jinja2Templates instance; called once from main."""
+    for templates in _walk_admin_jinja_templates():
+        register_is_htmx_global(templates)

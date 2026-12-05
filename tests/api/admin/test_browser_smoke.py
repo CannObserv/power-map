@@ -50,6 +50,9 @@ production role's size (2,133 rows).
 list's server-side sort: click, Shift-click and Shift+Enter push the sort into
 the URL, focus stays on the heading across the region swap, a new sort lands on
 page 1, and search, Back and reload keep it.
+``test_list_swaps_announce_one_sentence`` (#971) records what lands in live
+regions while Role Assignments sorts and pages and People searches: the one
+status sentence, never the table.
 ``test_back_past_the_history_cache_restores_the_full_page`` (#970) empties
 htmx's history cache and goes Back: the restore request carries HX-Request, and
 the list must still answer with the whole page, not its region partial.
@@ -1025,7 +1028,7 @@ async def test_role_assignments_list_sorts_on_the_server(live_server, list_sort_
     reload restore it; axe-clean."""
     start = "#ra-sort-start"
     start_th = '#ra-table th[data-sort-key="start"]'
-    status_line = "#ra-sort-status"
+    status_line = "#ra-list-status"
     page, _ = await goto_with_retry(page, f"{live_server}{_LIST_SORT_URL}")
 
     # Default: Status ↑, Person ↑, Start ↓ — all Former, so by name.
@@ -1043,8 +1046,8 @@ async def test_role_assignments_list_sorts_on_the_server(live_server, list_sort_
     assert await page.get_attribute(start_th, "aria-sort") == "ascending"
     assert (await _list_people(page))[0] == "Listsort P01"
     assert await page.evaluate("() => document.activeElement.id") == "ra-sort-start"
-    assert await page.inner_text(status_line) == (
-        "Sorted by Start (ascending). Shift-click a heading to add it to the sort."
+    assert await page.text_content(status_line) == (
+        "Showing 1–25 of 30. Sorted by Start (ascending)."
     )
 
     # Shift-click (mouse) adds Person as key 2; Start stays primary.
@@ -1112,8 +1115,54 @@ async def test_back_past_the_history_cache_restores_the_full_page(
     assert await page.locator("header.admin-topbar").count() == 1
     assert await page.locator("#ra-list-region").count() == 1
     assert await page.inner_text("h1") == "Role Assignments"
-    assert await page.inner_text("#ra-sort-status") == (
-        "Sorted by Status (ascending), then Person (ascending), then Start (descending)."
-        " Shift-click a heading to add it to the sort."
+    assert await page.text_content("#ra-list-status") == (
+        "Showing 1–25 of 30. Sorted by Status (ascending), then Person (ascending),"
+        " then Start (descending)."
     )
     assert (await _list_people(page))[0] == "Listsort P01"
+
+
+# Every live region whose content changes during a swap — what a screen reader
+# is handed. role=status/alert/log are live by role; aria-live="off" is not.
+_RECORD_LIVE = """() => {
+  window.__liveTouched = new Set();
+  const live = '[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"]';
+  window.__liveObserver = new MutationObserver((records) => {
+    for (const r of records) {
+      const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+      const region = el && el.closest(live);
+      if (region) window.__liveTouched.add(region);
+    }
+  });
+  window.__liveObserver.observe(document.body,
+    { subtree: true, childList: true, characterData: true });
+}"""
+
+_ANNOUNCED = """() => { window.__liveObserver.disconnect();
+  return [...window.__liveTouched].map((el) => el.textContent.replace(/\\s+/g, ' ').trim()); }"""
+
+
+async def _announced(page, action, url_test) -> list[str]:
+    await page.evaluate(_RECORD_LIVE)
+    await _swap(page, action, url_test)
+    return await page.evaluate(_ANNOUNCED)
+
+
+async def test_list_swaps_announce_one_sentence(live_server, list_sort_rows, page):
+    """#971: a list swap hands screen readers its status sentence, not the table."""
+    page, _ = await goto_with_retry(page, f"{live_server}{_LIST_SORT_URL}")
+    said = await _announced(
+        page, lambda: page.click("#ra-sort-start"), lambda u: _sort_of(u) == "start:asc"
+    )
+    assert said == ["Showing 1–25 of 30. Sorted by Start (ascending)."]
+
+    said = await _announced(
+        page, lambda: page.click('.pagination a:has-text("Next")'), re.compile(r"[?&]page=2")
+    )
+    assert said == ["Showing 26–30 of 30. Sorted by Start (ascending)."]
+
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/people/?q=Listsort")
+    said = await _announced(
+        page, lambda: page.fill('input[name="q"]', "Listsort P1"), lambda u: "P1" in u
+    )
+    assert said == ["Showing 1–10 of 10."]

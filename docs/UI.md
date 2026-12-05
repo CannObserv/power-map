@@ -354,7 +354,7 @@ All list-view search inputs and filter selects include `hx-push-url="true"` so t
 
 - Each filter `hx-include`s the other active filters so the URL reflects the full combined state.
 - Page-size selects add `hx-vals='{"page": 1}'` to reset pagination on page-size change.
-- The partial region (`#orgs-list-region`) must include `aria-live="polite" aria-atomic="false"` (`docs/HTMX.md` § HTMX Patterns).
+- No `aria-live` on the region: its status line announces each swap (#971, `docs/ACCESSIBILITY.md`).
 
 ---
 

@@ -1,4 +1,5 @@
 {% extends "admin/base.html" %}
+{% from "admin/macros/list_status.html" import list_status with context %}
 {% from "admin/macros/flash.html" import message %}
 {% block title %}Pins{% endblock %}
 {% block breadcrumb %}
@@ -50,7 +51,8 @@
     </div>
   </div>
 </div>
-<div id="pins-list-region" aria-live="polite" aria-atomic="false">
+{{ list_status("pins-list-status") }}
+<div id="pins-list-region">
   {% include "admin/pins/_region.html" %}
 </div>
 {% endblock %}

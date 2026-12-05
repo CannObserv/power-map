@@ -8,14 +8,17 @@ SQL order and the route are covered by test_role_assignments_list_sort.py.
 import datetime
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from jinja2 import Environment, FileSystemLoader
 
+from src.api.admin.deps import is_htmx
 from src.api.admin.list_sort import parse_sort
 from src.api.admin.role_assignments_queries import SORT_SPEC, list_sort_context
 
 _ENV = Environment(loader=FileSystemLoader("src/templates"), autoescape=True)
+_ENV.globals["is_htmx"] = is_htmx
 _REGION = "admin/role_assignments/_region.html"
 _KEYS = ["person", "role", "org", "status", "start", "end", "created"]
 
@@ -53,7 +56,7 @@ def _region(sort="", *, oob=False, hidden_matches=(), total_pages=3, q="a b") ->
         "showing_from": 51,
         "showing_to": 100,
         "page_range": list(range(1, total_pages + 1)),
-        "sort_oob": oob,
+        "request": SimpleNamespace(headers={"HX-Request": "true"} if oob else {}),
         **list_sort_context(state, q=q, status="active", page_size=50),
     }
     return _ENV.get_template(_REGION).render(**ctx)
@@ -169,13 +172,11 @@ def test_show_all_link_carries_a_chosen_sort():
 
 
 def test_htmx_region_updates_the_status_line_out_of_band():
-    span = _tag(
-        _region("org:asc", oob=True), r'<span hx-swap-oob="innerHTML:#ra-sort-status">.*?</span>'
-    )
+    """#971: the count (sr-only) and the sort, one status line, no Shift-click hint."""
     assert (
-        ">Sorted by Organization (ascending). Shift-click a heading to add it to the sort.</span>"
-        in span
-    )
+        '<span hx-swap-oob="innerHTML:#ra-list-status"><span class="sr-only">Showing 51–100 of'
+        " 120. </span>Sorted by Organization (ascending).</span>"
+    ) in _region("org:asc", oob=True)
 
 
 def test_full_page_region_has_no_oob_status():
@@ -183,9 +184,13 @@ def test_full_page_region_has_no_oob_status():
 
 
 def test_list_page_status_line_sits_outside_the_region():
+    """#971: the hint is a static note beside the status line, not announced."""
     src = Path("src/templates/admin/role_assignments/list.html").read_text()
-    status_at = src.index('<p id="ra-sort-status" class="sort-status" role="status">')
-    assert status_at < src.index('<div id="ra-list-region"')
+    line = _tag(src, r'<p class="sort-status">.*?</p>')
+    call = 'list_status("ra-list-status", sort_status_text(sort_state, sort_labels, hint=false))'
+    assert call in line
+    assert line.endswith(" Shift-click a heading to add it to the sort.</p>")
+    assert src.index(line) < src.index('<div id="ra-list-region"')
 
 
 @pytest.mark.parametrize("control", ["q", "status", "page_size"])
@@ -227,7 +232,7 @@ def test_empty_state_spans_every_column():
         showing_from=0,
         showing_to=0,
         page_range=[],
-        sort_oob=False,
+        request=SimpleNamespace(headers={}),
         **list_sort_context(state, q="", status="active", page_size=50),
     )
     assert '<td colspan="8"' in html

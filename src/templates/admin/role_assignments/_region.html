@@ -5,6 +5,7 @@
    hidden input the filter controls hx-include. No data-sortable: the rows are
    one page of a server order, so sortable-table.js must not touch them. #}
 {% from "admin/macros/pagination.html" import controls as pagination %}
+{% from "admin/macros/list_status.html" import list_status_oob with context %}
 {% from "admin/macros/sortable.html" import sort_th, sort_status_text %}
 {# sort_param holds only allow-listed keys, asc/desc, ":" and ",": no encoding, so
    every control pushes the same spelling as the heading URLs (CR 3). #}
@@ -32,4 +33,4 @@
   {{ pagination(page, total_pages, showing_from, showing_to, total, page_range,
                "/admin/role-assignments/", "#ra-list-region", _qs) }}
 </div>
-{% if sort_oob %}<span hx-swap-oob="innerHTML:#ra-sort-status">{{ sort_status_text(sort_state, sort_labels) }}</span>{% endif %}
+{{ list_status_oob("ra-list-status", sort_status_text(sort_state, sort_labels, hint=false)) }}
