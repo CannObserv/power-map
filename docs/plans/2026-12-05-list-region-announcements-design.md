@@ -49,8 +49,13 @@ short announcement of its own.
    region (outside it: a live region swapped in with new content is not
    reliably announced — the reason #936 put `#ra-sort-status` outside), and
    updated out of band by every region response, the way #936 updates
-   `#ra-sort-status`. A full-page render carries no OOB copy (the
-   `sort_oob = is_htmx(request)` pattern, generalised to `status_oob`).
+   `#ra-sort-status`. A full-page render carries no OOB copy. As built, the
+   macro decides that itself by calling `is_htmx(request)`, a Jinja global
+   on every admin env (`inject_is_htmx_into_admin_templates`), rather than a
+   per-route `status_oob` flag: merge, roles-of-an-org and review-decision
+   routes render regions too, and a flag each must remember is a flag one
+   will forget. #936's `sort_oob` goes; boosted navigation and history
+   restores (#970) render the line fresh.
 3. **Text:** one sentence from data the region already renders:
    - `Showing 26–50 of 13552.` (the pagination's own numbers)
    - `No matches.` when the total is 0
