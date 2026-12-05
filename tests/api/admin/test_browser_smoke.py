@@ -50,6 +50,9 @@ production role's size (2,133 rows).
 list's server-side sort: click, Shift-click and Shift+Enter push the sort into
 the URL, focus stays on the heading across the region swap, a new sort lands on
 page 1, and search, Back and reload keep it.
+``test_back_past_the_history_cache_restores_the_full_page`` (#970) empties
+htmx's history cache and goes Back: the restore request carries HX-Request, and
+the list must still answer with the whole page, not its region partial.
 
 Every navigation goes through ``goto_with_retry`` (#436) — a bounded retry on
 Chromium renderer crashes, which this VM produces on ~1% of navigations.
@@ -1080,3 +1083,37 @@ async def test_role_assignments_list_sorts_on_the_server(live_server, list_sort_
     await page.wait_for_selector(start_th, timeout=10_000)
     assert await page.get_attribute(start_th, "aria-sort") == "descending"
     assert (await _list_people(page))[0] == "Listsort P30"
+
+
+async def test_back_past_the_history_cache_restores_the_full_page(
+    live_server, list_sort_rows, page
+):
+    """#970: a Back that misses htmx's history cache re-fetches the URL with
+    HX-Request + HX-History-Restore-Request and swaps the answer into <body>; the
+    list must answer with the whole page, not its region partial."""
+    page, _ = await goto_with_retry(page, f"{live_server}{_LIST_SORT_URL}")
+    await _swap(page, lambda: page.click("#ra-sort-start"), lambda u: _sort_of(u) == "start:asc")
+
+    # Empty the cache (as 10+ later navigations would), then go Back.
+    await page.evaluate(
+        """() => { sessionStorage.removeItem('htmx-history-cache');
+                   window.__raRestored = false;
+                   document.addEventListener('htmx:historyRestore',
+                     (e) => { window.__raRestored = e.detail.cacheMiss === true; },
+                     { once: true }); }"""
+    )
+    await page.go_back()
+    await page.wait_for_url(lambda u: _sort_of(u) is None, timeout=10_000)
+    await page.wait_for_function("() => window.__raRestored", timeout=10_000)
+
+    # htmx:historyRestore fires after the swap: the DOM is final, so count (no
+    # auto-wait) and fail fast if the body holds only the region partial.
+    assert await page.locator("h1").count() == 1
+    assert await page.locator("header.admin-topbar").count() == 1
+    assert await page.locator("#ra-list-region").count() == 1
+    assert await page.inner_text("h1") == "Role Assignments"
+    assert await page.inner_text("#ra-sort-status") == (
+        "Sorted by Status (ascending), then Person (ascending), then Start (descending)."
+        " Shift-click a heading to add it to the sort."
+    )
+    assert (await _list_people(page))[0] == "Listsort P01"

@@ -20,7 +20,7 @@ subsection of this same section.
 - **JavaScript is required to edit (#287)** — the admin is an HTMX application, not a progressively-enhanced one. Browsing degrades (hx-boost over real links); editing does not. The 303 fallbacks serve non-HTMX **clients**, not JS-disabled browsers. Full rules → `§ JavaScript is required`
 - Auth: `user: AdminUser = Depends(get_admin_user)` on every route — raises `HTTPException(307)` redirect when exe.dev headers absent
 - Archive model: `archived_at TIMESTAMPTZ` — NULL = active, non-NULL = archived; hard delete requires archived (409 otherwise); archive/unarchive both return 409 if already in that state
-- HTMX partials: `is_htmx(request)` from `src.api.admin.deps` (checks `HX-Request and not HX-Boosted`); always include `RedirectResponse` fallback, wrapped with `with_flash(url, key)` (`saved`/`removed`/`invalid`/`exists`) so non-HTMX mutations confirm on the target page (#351); CI-enforced by `test_mutation_fallback_sweep.py`
+- HTMX partials: `is_htmx(request)` from `src.api.admin.deps` (header rules: `docs/HTMX.md`); always include `RedirectResponse` fallback, wrapped with `with_flash(url, key)` (`saved`/`removed`/`invalid`/`exists`) so non-HTMX mutations confirm on the target page (#351); CI-enforced by `test_mutation_fallback_sweep.py`
 - Flash: `flash_trigger(level, body, extra=None)` on mutation routes; always `markupsafe.escape()` DB-derived values; a refusal → `htmx_refusal(body)` (#684)
 - Dup counts: `await invalidate_dup_count_cache(db)` (from `org_dups` or `people_dups`) after any merge or dismiss; `db` must be the route's connection
 - List status filters (#306): each `*_queries.py` declares `STATUS_PREDICATES` + `VALID_STATUSES` (incl. first-class `all`); unknown status → `active`, never no-filter. A search must never silently hide other-status matches — `query_*_rows` returns `hidden_matches` (grouped `count(*) FILTER` pass via `list_status.count_with_hidden_matches`) rendered as the "N more matches — Show all" affordance (`admin/_hidden_matches.html`; plain link, not hx-get). Full rules → `§ Admin Server Conventions
@@ -112,7 +112,7 @@ Deliberate exception: the public API `/search` endpoints (orgs, people) filter a
 
 ### HTMX partial responses
 
-`is_htmx(request)` from `src.api.admin.deps` — checks `HX-Request and not HX-Boosted`. Boost sends both headers; omitting the `not HX-Boosted` guard causes boosted sidebar nav to receive bare fragments instead of full page layouts.
+`is_htmx(request)` from `src.api.admin.deps` is the only reader of `HX-Request` (sweep: `test_is_htmx_sweep.py`, #970). Boosted navigation and history-miss restores send it too and need full pages → `docs/HTMX.md`.
 
 Always include a `RedirectResponse` fallback on mutation routes. It exists for non-HTMX **clients** — the public API, tests, `curl` — and as the substrate the #280 / #349 / #351 correctness rules are written against. It is **not** graceful degradation for JS-disabled browsers: the controls that call these routes are bare HTMX buttons and are inert without JS (see `§ JavaScript is required`, #287).
 
