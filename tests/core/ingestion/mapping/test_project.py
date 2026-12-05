@@ -10,6 +10,7 @@ import pytest
 pytest.importorskip("dbt.adapters.duckdb")
 
 import duckdb  # noqa: E402
+from dbt import tracking  # noqa: E402
 
 from src.core.ingestion.datasets import load_subscription  # noqa: E402
 from src.core.ingestion.mapping import (  # noqa: E402
@@ -40,6 +41,23 @@ def test_the_project_parses_without_a_single_warning(tmp_path):
     result = run_dbt(["parse", "--warn-error"], snapshot_root=tmp_path, duckdb_path=":memory:")
 
     assert result.success, result.exception
+
+
+def test_a_run_dbt_invocation_leaves_dbt_tracking_off(tmp_path, monkeypatch):
+    """#961: through the real door, dbt's tracker ends up as "do not track".
+
+    `initialize_from_flags` builds a cookie-less `User(None)` only when the
+    resolved flag is off. Any other user writes `.user.yml` into the profiles dir
+    and sends events to dbt Labs.
+    """
+    for var in ("DO_NOT_TRACK", "DBT_SEND_ANONYMOUS_USAGE_STATS"):
+        monkeypatch.delenv(var, raising=False)
+
+    result = run_dbt(["parse"], snapshot_root=tmp_path, duckdb_path=":memory:")
+
+    assert result.success, result.exception
+    assert tracking.active_user.do_not_track
+    assert tracking.active_user.cookie_dir is None
 
 
 def test_every_registered_source_is_declared_and_vice_versa(tmp_path):

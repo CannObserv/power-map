@@ -76,5 +76,5 @@ data/split-876/
 src/core/ingestion/mapping/target
 src/core/ingestion/mapping/logs
 src/core/ingestion/mapping/dbt_packages
-# dbt writes a per-user cookie into the project directory on first run
+# dbt's anonymous-ID cookie: written only if tracking is re-enabled by env/CLI (#961 turns it off)
 src/core/ingestion/mapping/.user.yml

@@ -14,6 +14,14 @@ test-paths: ["tests"]
 seed-paths: ["seeds"]
 macro-paths: ["macros"]
 
+# #961: dbt sends anonymous usage events to dbt Labs and writes a `.user.yml`
+# cookie into the profiles dir (this directory) unless told not to. Here, not an
+# env var, so every invoker gets it: the nightly, the `dbt`-marked tests and the
+# commit hook all go through `run_dbt`. A `DBT_SEND_ANONYMOUS_USAGE_STATS` env
+# var or CLI flag would still override it; nothing here sets either.
+flags:
+  send_anonymous_usage_stats: false
+
 models:
   pm_mapping:
     +materialized: table
