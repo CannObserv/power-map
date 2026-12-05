@@ -150,7 +150,7 @@ def test_hidden_sort_input_holds_a_chosen_sort():
 def test_pagination_carries_a_chosen_sort():
     html = _region("end:desc")
     hrefs = re.findall(r'class="pagination".*', html, re.S)[0]
-    assert "?page=3&q=a%20b&amp;status=active&amp;page_size=50&amp;sort=end%3Adesc" in hrefs
+    assert "?page=3&q=a%20b&amp;status=active&amp;page_size=50&amp;sort=end:desc" in hrefs
 
 
 def test_pagination_omits_the_default_sort():
@@ -160,7 +160,7 @@ def test_pagination_omits_the_default_sort():
 def test_show_all_link_carries_a_chosen_sort():
     html = _region("end:desc", hidden_matches=[{"status": "archived", "count": 2}])
     link = _tag(html, r'<a href="[^"]*">Show all</a>')
-    assert "status=all" in link and "sort=end%3Adesc" in link
+    assert "status=all" in link and "sort=end:desc" in link
 
 
 # ---------------------------------------------------------------------------
@@ -236,3 +236,9 @@ def test_empty_state_spans_every_column():
 @pytest.mark.parametrize("key", ["start", "end", "created"])
 def test_date_headings_keep_the_date_column_width(key):
     assert 'class="col--date"' in _th(_region(), key)
+
+
+def test_pagination_spells_a_multi_key_sort_like_the_headings():
+    """CR 3: one spelling of a sort in the address bar, whichever control pushed it."""
+    html = _region("end:desc,person:asc")
+    assert "sort=end:desc,person:asc" in re.findall(r'class="pagination".*', html, re.S)[0]
