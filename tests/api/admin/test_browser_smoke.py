@@ -50,6 +50,9 @@ production role's size (2,133 rows).
 list's server-side sort: click, Shift-click and Shift+Enter push the sort into
 the URL, focus stays on the heading across the region swap, a new sort lands on
 page 1, and search, Back and reload keep it.
+``test_back_past_the_history_cache_restores_the_full_page`` (#970) empties
+htmx's history cache and goes Back: the restore request carries HX-Request, and
+the list must still answer with the whole page, not its region partial.
 
 Every navigation goes through ``goto_with_retry`` (#436) — a bounded retry on
 Chromium renderer crashes, which this VM produces on ~1% of navigations.
