@@ -175,7 +175,10 @@ async def test_route_sorts_the_list(client, seeded):
     )
     assert r.status_code == 200
     assert _letters(seeded, _OPEN.findall(r.text)) == "FEBADC"
-    assert ">Sorted by Start (ascending). Shift-click a heading" in r.text
+    assert (
+        '<span id="ra-list-status" role="status"><span class="sr-only">Showing 1–6 of 6. </span>'
+        "Sorted by Start (ascending).</span> Shift-click a heading to add it to the sort.</p>"
+    ) in r.text
     assert '<input type="hidden" name="sort" value="start:asc">' in r.text
 
 
@@ -202,8 +205,8 @@ async def test_htmx_region_carries_the_status_line_out_of_band(client, seeded):
     assert r.status_code == 200
     assert "<html" not in r.text
     assert (
-        '<span hx-swap-oob="innerHTML:#ra-sort-status">Sorted by Organization (ascending).'
-        in r.text
+        '<span hx-swap-oob="innerHTML:#ra-list-status"><span class="sr-only">Showing 1–6 of 6.'
+        " </span>Sorted by Organization (ascending).</span>" in r.text
     )
     assert _letters(seeded, _OPEN.findall(r.text)) == "FAEBCD"
 
@@ -213,6 +216,8 @@ async def test_full_page_has_no_oob_status(client, seeded):
         "/admin/role-assignments/", params={"q": TOKEN, "sort": "org:asc"}, headers=AUTH_HEADERS
     )
     assert "hx-swap-oob" not in r.text
-    assert '<p id="ra-sort-status" class="sort-status" role="status">Sorted by Organization' in (
-        r.text
-    )
+    # status=active by default: D is archived, so it is counted as hidden (#971).
+    assert (
+        '<span id="ra-list-status" role="status"><span class="sr-only">Showing 1–5 of 5. 1 more'
+        " outside the current status filter. </span>Sorted by Organization (ascending).</span>"
+    ) in r.text

@@ -71,3 +71,15 @@ def test_th_class_sets_the_heading_class_and_defaults_to_none():
     th = tpl.render(state=[("start", "asc")], server=_SERVER, cls="col--date")
     assert th.startswith('<th scope="col" class="col--date" data-sort-key="start"')
     assert " class=" not in _th([("start", "asc")], _SERVER).split("><button")[0]
+
+
+def test_sort_status_text_can_leave_out_the_shift_click_hint():
+    """#971: the Role Assignments list announces its sort with each swap, so the
+    hint is a static note there, not part of the status line."""
+    tpl = _ENV.from_string(
+        '{% from "admin/macros/sortable.html" import sort_status_text %}'
+        "{{ sort_status_text(state, labels) }}|{{ sort_status_text(state, labels, hint=false) }}"
+    )
+    full, bare = tpl.render(state=[("start", "asc")], labels={"start": "Start"}).split("|")
+    assert full == "Sorted by Start (ascending). Shift-click a heading to add it to the sort."
+    assert bare == "Sorted by Start (ascending)."
