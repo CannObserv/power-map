@@ -1,6 +1,6 @@
 # Role Assignments list: server-side sortable headings (design for #936)
 
-Status: **awaiting approval**. Brief: #936 comment 7437298531; pre-flight corrections in comment 7437394200.
+Status: **revised 2026-12-05, awaiting approval.** The operator approved D1 (Open replaces Edit) and asked for multi-sort, to match the person and role tables. Q2, Q4, Q8 and Q9 are revised. Brief: #936 comment 7437298531; pre-flight corrections in comment 7437394200.
 
 ## Goal
 
@@ -43,14 +43,14 @@ This is the first admin list sorted on the server, so it sets the pattern for Pe
 
 ### Q1. Parameter shape and URL: `?sort=<key>:<dir>`
 
-- **Grammar:** `sort=start:desc`. This is the same `key:dir` form as #895's `data-sort-state`, so one vocabulary serves both kinds of table.
+- **Grammar:** `sort=org:asc,start:desc`, an ordered list of `key:dir` pairs. This is the same form as #895's `data-sort-state`, so one vocabulary serves both kinds of table.
   - Keys: `person`, `role`, `org`, `status`, `start`, `end`, `created`.
   - Directions: `asc`, `desc`.
 - **Validation never fails the request.** `sort` is a plain `str` query parameter, not a `Literal` or a `Query(pattern=…)`, so a bad value is never a 422.
-  - The parser splits on `,`, then takes the **first** pair whose key is in the allow-list. A missing or unknown direction reads as `asc`.
+  - The parser splits on `,` and keeps each pair whose key is in the allow-list, in order. A missing or unknown direction reads as `asc`.
+  - A repeated key keeps its first occurrence, so the list never holds more than the 7 keys.
   - Keys and directions match lowercase only, so `Start` is an unknown key.
-  - Unknown keys are ignored. If nothing valid remains, the list uses the default.
-  - A URL written by a later multi-key version therefore still works here.
+  - Unknown keys are dropped. If nothing valid remains, the list uses the default.
 - **Canonical form:** the default sort is **never written** to a URL. No `sort` parameter means the default. Existing bookmarks, the pagination URLs of the default view, and the redirects that land on the list are all unchanged.
 - **Where it is carried** (only when not the default):
   - `_qs`, so pagination carries it;
@@ -59,15 +59,15 @@ This is the first admin list sorted on the server, so it sets the pattern for Pe
   - With the default sort the input is absent, so nothing is sent and the pushed URL stays clean.
   - `hx-push-url="true"` on every control puts the sort in the address bar.
 
-### Q2. A single key, plus a fixed tie-break chain
+### Q2. Multi-sort, with the same gestures as the person and role tables
 
-- One key at a time. Ties then fall through a **fixed chain**, the default order with the chosen key removed: **Status ↑ → Person ↑ → Start ↓ → `ra.id`**.
-- **Why not Shift-click multi-sort here:**
-  - The controls are links (Q4), and Shift-click on a link belongs to the browser: it opens a new window. Taking it over would need JavaScript on every heading and would break a gesture people already know.
-  - On a 13.5k-row list, a second key mostly decides the order of ties, and the fixed chain already does that predictably.
-  - One key keeps the URL, the parser and the ARIA simple: one `aria-sort`, no priority numbers.
-  - #895 is multi-key because its table holds at most 34 rows and re-sorts at no cost. That reason doesn't carry over.
-- **The status line** (Q4) says `Sorted by Start (descending).`, without #895's Shift-click hint.
+- **The same model as #895/#935:**
+  - **Click** makes a column the only key. The primary key advances ascending → descending → the default.
+  - **Shift-click** (or Shift+Enter / Shift+Space) advances a column in place. A new column is added at the lowest priority, and a column that passes descending drops out.
+  - Once the curator's keys are used up, ties fall through the default chain, then `ra.id`, just as #895's comparator falls back to its default chain.
+- **Why:** curators get the same interaction on every assignment table. A second key the curator chooses, such as Organization ↑ then Start ↓, gives an order across 13.5k rows that no fixed chain can.
+- **The cycle is ported, not reinvented.** A Python `next_state(state, key, shift, default)` mirrors `sortable-table.js`'s `nextState` rule for rule. A shared fixture, `tests/fixtures/sort_cycle_cases.json` with columns `state`, `key`, `shift`, `default` and `next`, is read by both pytest and Vitest, so the two can't drift.
+- **The status line and its hint are #895's, word for word:** `Sorted by Organization (ascending), then Start (descending). Shift-click a heading to add it to the sort.`
 
 ### Q3. The composite Assignment column splits into Person, Role and Organization
 
@@ -78,7 +78,7 @@ This is the first admin list sorted on the server, so it sets the pattern for Pe
 - **Links follow the person page's table:** Person → `/admin/people/{id}/`, Role → `/admin/roles/{id}/`, Organization → `/admin/orgs/{id}/`.
   - The link to the assignment itself moves to an **Open** button in Actions, labelled `Open assignment: <person> – <role> @ <org>`.
   - Open **replaces the broken Edit button**. Editing happens inline on the detail page, so Open is where Edit was meant to go.
-  - *Operator call:* this fixes the 404 here rather than in a separate issue, because the split rewrites that cell anyway.
+  - **Approved (D1, 2026-12-05):** this fixes the 404 here rather than in a separate issue, because the split rewrites that cell anyway.
 - **Sort expressions:**
 
   | Key | ORDER BY term |
@@ -89,27 +89,26 @@ This is the first admin list sorted on the server, so it sets the pattern for Pe
 
 - **Width:** eight columns sit inside the existing `.table-wrapper`, which scrolls sideways on narrow screens. The browser axe sweep checks the new layout.
 
-### Q4. Controls: links styled as the #895 buttons, with the #895 ARIA
+### Q4. Controls: the #895 heading buttons, which load the region from the server
 
-- Each sortable heading is `<th scope="col" [aria-sort]>` holding `<a class="th-sort" id="ra-sort-<key>" href="…" hx-get="…" hx-target="#ra-list-region" hx-push-url="true">`. The thead sets `hx-boost="false"`, as pagination does.
-- **Why links, not buttons:**
-  - Activating a heading moves to a new URL that can be shared, bookmarked and opened in a new tab. That is a link's role, and the pagination macro already uses this form on this page.
-  - #895 used buttons because its sort never left the page.
-  - The `href` also serves a non-HTMX client (#287): a full page render.
-- **Same look and the same ARIA** as `sortable.html`:
-  - the `.th-sort__label` / `.th-sort__state` (sr-only) / `.th-sort__icon` spans;
-  - `aria-sort` only on the active key's `<th>`, never `none`;
-  - an accessible name that starts with the visible label, e.g. `Start, sorted descending` (2.5.3).
-  - CSS gains `a.th-sort { text-decoration: none; }`. Colour is already `inherit`.
+- Each sortable heading is rendered by `sortable.html`'s `sort_th`, the macro #895 and #935 already use, so the markup, look and ARIA are the same:
+  - `<button type="button" class="th-sort">` with the label / sr-only state / icon / priority spans;
+  - `aria-sort` only on the primary key's `<th>`, never `none`;
+  - each key's state and priority in its accessible name, after the visible label (2.5.3).
+- **New, server mode:** the button also carries `id="ra-sort-<key>"`, `hx-get="<click URL>"`, `data-sort-shift-url="<Shift-click URL>"`, `hx-target="#ra-list-region"` and `hx-push-url="true"`.
+  - The server computes both URLs per heading with `next_state` (Q2).
+  - The table does **not** carry `data-sortable`, so `sortable-table.js` never touches it.
+- **Shift-click** needs a few lines of script, because a heading can't tell the two clicks apart without JavaScript.
+  - A new document-delegated `htmx:configRequest` listener, in `server-sort.js` and loaded from `base.html` like the others (#237), reads `triggeringEvent.shiftKey`. When it is set, the listener sets `detail.path` to the button's `data-sort-shift-url`.
+  - In htmx 2.0.8 both the request and the pushed URL are built from that path after the event (read from the vendored build), so the address bar shows the multi-key sort.
+  - A plain click needs no script.
+- **Buttons, not links.** The heading's job matches #895's, and Shift-click on a link belongs to the browser: it opens a new window.
+  - The URL is still pushed, so the address bar can be copied, bookmarked and reloaded.
+  - The admin requires JS (#287), so a button without an `href` is within policy.
 - **The status line:** `<p id="ra-sort-status" role="status" class="sr-only">` sits **outside** the swapped region, so it lives for the whole page.
   - Each region response updates its text through `hx-swap-oob="innerHTML:#ra-sort-status"`, an existing htmx feature already used by `_api_key_new_key_modal.html`. The element stays and only its text changes, so screen readers announce it.
   - A full page load renders the text on the server.
-- **Focus survives the swap.** The activated link is replaced along with the region. htmx 2.0.8 then focuses the new element with the same `id` (read from the vendored build), so a keyboard user stays on the heading. The browser test asserts this.
-- **The click cycle mirrors #895's plain click:**
-  - another column → ascending;
-  - the active column, ascending → descending;
-  - the active column, descending → back to the default.
-  - The server computes each heading's `href` from that cycle.
+- **Focus survives the swap.** The activated button is replaced along with the region. htmx 2.0.8 then focuses the new element with the same `id` (read from the vendored build), so a keyboard user stays on the heading, ready for another Shift-click. The browser test asserts this.
 
 ### Q5. NULLs and "present"
 
@@ -128,9 +127,9 @@ Every term carries an explicit `NULLS LAST`, because PostgreSQL's own default fo
 
 ### Q6. Stable pagination (#297)
 
-- `ORDER BY` is the chosen term, then the chain terms with that key removed, then **`ra.id`**. A builder, `list_order(state)`, replaces the `_LIST_ORDER` constant.
+- `ORDER BY` is the curator's terms in priority order, then the default keys not already used, then **`ra.id`**. A builder, `order_by(state, spec)` (Q8), replaces the `_LIST_ORDER` constant.
 - `test_list_pagination_stable.py` imports `_LIST_ORDER` today. It moves to the builder and is **parametrized over every key × direction**, seeding ties on each key.
-- A unit test with no database asserts three things for every key and direction:
+- A unit test with no database asserts three things for every key, every direction and a sample of multi-key states:
   - every built `ORDER BY` ends in `ra.id`;
   - every nullable term carries `NULLS LAST`;
   - no request text reaches the SQL.
@@ -152,46 +151,47 @@ A sort that stayed on page 12 would show rows unrelated to the ones the curator 
 
 - **`src/api/admin/list_sort.py`** (new, beside `list_status.py` and `pagination.py`):
   - `SortSpec`: the allow-list mapping each key to its code-supplied term, its labels, the default, the tie-break chain and the unique final column.
-  - `parse_sort(raw, spec)`, `order_by(state, spec)`, `next_state(state, key, spec)` (the Q4 cycle) and `sort_param(state, spec)` (`""` when the state is the default).
+  - `parse_sort(raw, spec)`, `order_by(state, spec)`, `next_state(state, key, shift, spec)` (the Q2 cycle) and `sort_param(state, spec)` (`""` when the state is the default).
   - Pure functions, unit-tested without a database.
 - **`macros/sortable.html`:**
-  - The inner spans move into a private macro, shared by `sort_th` (#895's buttons, output unchanged) and a new `sort_link_th(key, label, state, href, id)`.
-  - `sort_status_text` gains `hint=true`. The server-sorted list passes `hint=false`.
+  - `sort_th` gains one optional argument, `server=None`. When given (`{"id", "get", "shift"}`), it adds the `id`, `hx-*` and `data-sort-shift-url` attributes from Q4. Without it, the output is byte-identical to today's.
+  - `sort_status_text` is reused unchanged.
+  - **`server-sort.js`:** the Shift-click path swap, generic over any `[data-sort-shift-url]`.
   - Existing pins stay green: `test_people_assignments_templates.py` and the Vitest markup parity.
 - **What stays per list:** each list declares its own `SortSpec`, meaning its keys, SQL terms, default and chain, in its `*_queries.py`. People, Orgs and Roles adopt the pattern in later issues.
 
-### Q9. The `is_current DESC` prefix is removed, and Status becomes the visible default key
+### Q9. The `is_current DESC` prefix is removed; the default becomes #935's Status ↑ ①, Person ↑ ②
 
-- **No hidden first key.** Under the old prefix, choosing Start ↓ would show page 1 as current rows only, while the status line read "Sorted by Start (descending)". That is the same false impression the issue gives as its reason not to sort in the DOM.
-- **The default is Status ↑, then the chain (Person ↑, Start ↓, `ra.id`),** with `aria-sort="ascending"` on Status.
-  - This matches #935's operator decision for the role page (Status ↑, Person ↑).
+- **No hidden first key.** Under a hidden prefix, choosing Start ↓ would show page 1 as current rows only, while the status line read "Sorted by Start (descending)". That is the same false impression the issue gives as its reason not to sort in the DOM.
+- **The default is Status ↑ ①, Person ↑ ②,** shown as two active keys with `aria-sort="ascending"` on Status, then `ra.id`.
+  - This is #935's operator-approved default for the role page, rendered the same way.
   - It keeps #895's use of Status as a **visible** key, never a prefix.
   - Under the default Active filter, the first page looks as it does today: current rows first, alphabetical by person.
-- **The only visible changes to today's default:**
-  - names now sort by the ICU collation;
-  - under the All filter, the 623 archived rows that are still `is_current` sort last as Archived instead of among the current rows.
+- **The visible changes to today's default:**
+  - names sort by the ICU collation;
+  - under the All filter, the 623 archived rows that are still `is_current` sort last as Archived;
+  - one person's rows within a status fall back to `ra.id` instead of Start ↓, as on the role page. *Operator option:* make the default Status ↑, Person ↑, Start ↓ (three keys) to keep today's tie order.
 
 ## Testing
 
 | Tier | What it covers |
 |---|---|
-| **Unit** (`tests/api/admin/test_list_sort.py`) | `parse_sort`: an empty value, unknown keys, bad directions, several pairs (the first valid one wins), upper-case keys read as unknown. `next_state`'s cycle. `sort_param`'s canonical empty default. `order_by` for every key × direction: the final `ra.id`, `NULLS LAST`, no request text in the SQL. |
-| **Templates** (static, no DB) | `sort_link_th` markup: `aria-sort` only on the active key, the sr-only state, the `id`, `hx-get`/`href` parity. `sort_th`'s output byte-identical to today's. `#ra-table` without `data-sortable`. The hidden `sort` input present only when the sort isn't the default. The OOB status line. |
+| **Unit** (`tests/api/admin/test_list_sort.py`) | `parse_sort`: an empty value, unknown keys dropped, bad directions, repeated keys (the first wins), order kept, upper-case keys read as unknown. `next_state` over the shared cycle fixture. `sort_param`'s canonical empty default. `order_by` for every key × direction and for multi-key states: the final `ra.id`, `NULLS LAST`, no request text in the SQL. |
+| **Templates** (static, no DB) | `sort_th` in server mode: the `id`, `hx-get`, `data-sort-shift-url`, `aria-sort` only on the primary key, priorities in the accessible names. Its output without `server` byte-identical to today's. `#ra-table` without `data-sortable`. The hidden `sort` input present only when the sort isn't the default. The OOB status line. |
 | **Targeted integration** (`test_role_assignments.py`, `test_list_pagination_stable.py`, `test_list_ui.py`, `test_list_status_discoverability.py`) | Every key orders the list correctly, with NULLs last both ways and "present" placed. An unknown sort gives a 200 with the default. The sort is carried in pagination hrefs, `show_all_url` and the hidden input. The #297 sweep runs over every key × direction. The Open link replaces Edit. |
 | **lxml a11y tier** (`test_a11y_render.py`) | The list route as it is, plus a `?sort=start:desc` variant. |
-| **Browser** (`-m browser`, `PRE_SHIP_A11Y=on`) | An axe sweep of the list with a non-default sort. An interaction test that a heading click pushes the URL, moves `aria-sort`, updates the status text and **keeps focus on the heading**. Search and the status filter keep the sort, a sort from page 2 lands on page 1, and Back restores the earlier sort. |
-| **Vitest** | Only if JS changes. None is planned: `sortable-table.js` is untouched, and the template test pins that `#ra-table` lacks `data-sortable`. |
+| **Browser** (`-m browser`, `PRE_SHIP_A11Y=on`) | An axe sweep of the list with a multi-key sort. An interaction test: a click and a Shift-click (mouse, and Shift+Enter) push the right URL, move `aria-sort`, show the priorities, update the status text and **keep focus on the heading**. Search and the status filter keep the sort, a sort from page 2 lands on page 1, and Back restores the earlier sort. |
+| **Vitest** (`tests/js/server-sort.test.js`, `tests/js/sortable-table.test.js`) | `server-sort.js`: Shift swaps `detail.path` to `data-sort-shift-url`; a plain click and buttons without the attribute are left alone. `nextState` over the shared cycle fixture, the parity half of Q2. |
 | **Guards that must stay green** | `test_mutation_fallback_sweep.py`, `test_js_required_policy.py`, `test_aria_labels.py`, `test_people_assignments_templates.py` |
 
 ## Docs
 
-- `docs/UI.md` § Sortable Table Headings gets a short **"Server-sorted lists"** paragraph: the `?sort=key:dir` contract, `list_sort.py`, `sort_link_th`, the OOB status line, the reset rules, and a pointer to this doc. UI.md sits near its 10k budget. If the context-budget guard trips, the section moves out (move-then-repoint) rather than being squeezed.
-- `docs/ACCESSIBILITY.md` § Sortable headings gets one line: a server-sorted heading is a link, its `id` keeps focus across the swap, and its status line lives outside the swapped region.
+- `docs/UI.md` § Sortable Table Headings gets a short **"Server-sorted lists"** paragraph: the `?sort=key:dir,…` contract, `list_sort.py`, `sort_th`'s server mode and `server-sort.js`, the OOB status line, the reset rules, and a pointer to this doc. UI.md sits near its 10k budget. If the context-budget guard trips, the section moves out (move-then-repoint) rather than being squeezed.
+- `docs/ACCESSIBILITY.md` § Sortable headings gets one line: on a server-sorted list the heading button's `id` keeps focus across the swap, and the status line lives outside the swapped region.
 
 ## Out of scope
 
 - People, Orgs and Roles adopting the pattern. A follow-up issue after merge, if the operator wants one.
-- Multi-key sort on server-sorted lists.
 - The public API's list ordering (#297).
 - New indexes, because the measurements above show none is needed.
 - Showing "present" in the End cell.
