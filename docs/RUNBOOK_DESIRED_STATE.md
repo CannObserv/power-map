@@ -132,7 +132,7 @@ uv run --group mapping "${env_args[@]}" python -m scripts.build_desired_state # 
   `not_null_stg_usa_wa__roles_entity_id` (#883; over 150 halts): a role on its
   first night, before usa-wa binds it; it and its **unanchored** spans and
   periods wait a night (anchored: `unresolved_assignment_roles`).
-  `published_role_type_unknown_to_pm` (#883): a `role_type` PM lacks; its creates read `stale`, so seed it by deploy (#302).
+  `published_role_type_unknown_to_pm` (#883): a `role_type` PM lacks, read after the mapping's translation (#974); its creates read `stale`, so seed it by deploy (#302).
   `build_desired_state` prints each WARN node, with up to ten stored rows
   (`store_failures`), and exits 0. Beside the key tests (unique, non-null
   `span_key`, `role_key`, `producer_id`), one test halts:
