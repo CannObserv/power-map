@@ -998,6 +998,23 @@ def _sort_of(url: str) -> str | None:
     return (parse_qs(urlsplit(url).query).get("sort") or [None])[0]
 
 
+async def _swap(page, action, url_test) -> None:
+    """Run ``action``, then wait for the pushed URL and for htmx to settle.
+
+    htmx binds swapped-in elements in its settle step (20 ms after the swap), so
+    a key press landing inside that window hits a heading htmx hasn't bound yet.
+    No person is that fast; the test waits for htmx:afterSettle instead.
+    """
+    await page.evaluate(
+        """() => { window.__raSettled = false;
+                   document.addEventListener('htmx:afterSettle',
+                     () => { window.__raSettled = true; }, { once: true }); }"""
+    )
+    await action()
+    await page.wait_for_url(url_test, timeout=10_000)
+    await page.wait_for_function("() => window.__raSettled", timeout=10_000)
+
+
 async def test_role_assignments_list_sorts_on_the_server(live_server, list_sort_rows, page):
     """Click and Shift-click (mouse and Shift+Enter) re-sort the whole list on the
     server; the URL, aria-sort, priorities and status line follow; focus stays
@@ -1015,10 +1032,10 @@ async def test_role_assignments_list_sorts_on_the_server(live_server, list_sort_
     assert (await _list_people(page))[:2] == ["Listsort P01", "Listsort P02"]
 
     # Page 2, then a new sort: back to page 1, whole list by start.
-    await page.click('.pagination a:has-text("Next")')
-    await page.wait_for_url(re.compile(r"[?&]page=2"), timeout=10_000)
-    await page.click(start)
-    await page.wait_for_url(lambda u: _sort_of(u) == "start:asc", timeout=10_000)
+    await _swap(
+        page, lambda: page.click('.pagination a:has-text("Next")'), re.compile(r"[?&]page=2")
+    )
+    await _swap(page, lambda: page.click(start), lambda u: _sort_of(u) == "start:asc")
     assert "page=2" not in page.url
     assert await page.get_attribute(start_th, "aria-sort") == "ascending"
     assert (await _list_people(page))[0] == "Listsort P01"
@@ -1028,22 +1045,27 @@ async def test_role_assignments_list_sorts_on_the_server(live_server, list_sort_
     )
 
     # Shift-click (mouse) adds Person as key 2; Start stays primary.
-    await page.click("#ra-sort-person", modifiers=["Shift"])
-    await page.wait_for_url(lambda u: _sort_of(u) == "start:asc,person:asc", timeout=10_000)
+    await _swap(
+        page,
+        lambda: page.click("#ra-sort-person", modifiers=["Shift"]),
+        lambda u: _sort_of(u) == "start:asc,person:asc",
+    )
     assert await page.get_attribute(start_th, "aria-sort") == "ascending"
     person_state = await page.inner_text('#ra-table th[data-sort-key="person"] .th-sort__state')
     assert person_state == ", sorted ascending, priority 2"
 
     # Shift+Enter on the focused Start heading advances it in place.
     await page.focus(start)
-    await page.keyboard.press("Shift+Enter")
-    await page.wait_for_url(lambda u: _sort_of(u) == "start:desc,person:asc", timeout=10_000)
+    await _swap(
+        page,
+        lambda: page.keyboard.press("Shift+Enter"),
+        lambda u: _sort_of(u) == "start:desc,person:asc",
+    )
     assert (await _list_people(page))[0] == "Listsort P30"
     assert await page.evaluate("() => document.activeElement.id") == "ra-sort-start"
 
     # Search keeps the sort (the hidden input rides hx-include).
-    await page.fill('input[name="q"]', "Listsort P1")
-    await page.wait_for_url(lambda u: "P1" in u, timeout=10_000)
+    await _swap(page, lambda: page.fill('input[name="q"]', "Listsort P1"), lambda u: "P1" in u)
     assert _sort_of(page.url) == "start:desc,person:asc"
     assert (await _list_people(page))[0] == "Listsort P19"
 
