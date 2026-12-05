@@ -166,6 +166,25 @@ describe('state machine', () => {
   });
 });
 
+// The server-sorted list computes the same cycle in Python (#936); both suites
+// run tests/fixtures/sort_cycle_cases.json so the two cannot drift.
+describe('state machine parity with list_sort.next_state', () => {
+  const S = () => window.PowerMapSortableTable;
+  const { cases } = JSON.parse(
+    readFileSync(resolve(__dirname, '../fixtures/sort_cycle_cases.json'), 'utf-8'),
+  );
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    eval(scriptCode);
+  });
+
+  it.each(cases.map((c) => [c.name, c]))('%s', (_name, c) => {
+    const p = S().parseState;
+    expect(S().nextState(p(c.state), c.key, c.shift, p(c.default))).toEqual(p(c.next));
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Ordering
 // ---------------------------------------------------------------------------

@@ -1,0 +1,15 @@
+{
+  "_comment": "Click/Shift-click cycle shared by sortable-table.js nextState (Vitest) and src/api/admin/list_sort.next_state (pytest), #936. States use the key:dir,key:dir form; an empty next means the default.",
+  "cases": [
+    {"name": "click on the primary key advances it and drops the others", "state": "start:asc,status:asc,end:asc", "key": "start", "shift": false, "default": "start:asc,status:asc,end:asc", "next": "start:desc"},
+    {"name": "click on the primary key past descending restores the default", "state": "start:desc", "key": "start", "shift": false, "default": "start:asc,status:asc,end:asc", "next": "start:asc,status:asc,end:asc"},
+    {"name": "click on a non-primary key in the sort makes it the sole key, ascending", "state": "start:asc,status:asc,end:desc", "key": "end", "shift": false, "default": "start:asc,status:asc,end:asc", "next": "end:asc"},
+    {"name": "click on a key outside the sort makes it the sole key, ascending", "state": "start:asc,status:asc,end:asc", "key": "org", "shift": false, "default": "start:asc,status:asc,end:asc", "next": "org:asc"},
+    {"name": "shift-click appends a new key at the lowest priority", "state": "start:asc,status:asc,end:asc", "key": "role", "shift": true, "default": "start:asc,status:asc,end:asc", "next": "start:asc,status:asc,end:asc,role:asc"},
+    {"name": "shift-click advances a key in place", "state": "start:asc,status:asc,end:asc", "key": "end", "shift": true, "default": "start:asc,status:asc,end:asc", "next": "start:asc,status:asc,end:desc"},
+    {"name": "shift-click past descending drops the key", "state": "start:asc,status:asc,end:desc", "key": "end", "shift": true, "default": "start:asc,status:asc,end:asc", "next": "start:asc,status:asc"},
+    {"name": "shift-click on the primary key past descending drops it and renumbers", "state": "start:desc,status:asc", "key": "start", "shift": true, "default": "start:asc,status:asc,end:asc", "next": "status:asc"},
+    {"name": "shift-click that empties the sort restores the default", "state": "role:desc", "key": "role", "shift": true, "default": "start:asc,status:asc,end:asc", "next": "start:asc,status:asc,end:asc"},
+    {"name": "a default that starts descending still advances from desc", "state": "status:asc,person:asc,start:desc", "key": "start", "shift": true, "default": "status:asc,person:asc,start:desc", "next": "status:asc,person:asc"}
+  ]
+}
