@@ -1,6 +1,6 @@
 # List region announcements — design (#971)
 
-**Status:** proposed, awaiting approval.
+**Status:** approved 2026-12-05 — D1–D3 as recommended; the real screen-reader check is deferred.
 
 ## Goal
 

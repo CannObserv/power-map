@@ -1,6 +1,7 @@
 {% extends "admin/base.html" %}
 {% from "admin/macros/flash.html" import message %}
 {% from "admin/macros/sortable.html" import sort_status_text %}
+{% from "admin/macros/list_status.html" import list_status with context %}
 {% block title %}Role Assignments{% endblock %}
 {% block breadcrumb %}
   <a href="/admin/">Dashboard</a><span class="breadcrumb__sep">›</span><span>Role Assignments</span>
@@ -43,10 +44,11 @@
     </div>
   </div>
 </div>
-{# The sort status line lives outside the swapped region so screen readers
-   announce its change; each HTMX region response updates its text out of band (#936). #}
-<p id="ra-sort-status" class="sort-status" role="status">{{ sort_status_text(sort_state, sort_labels) }}</p>
-<div id="ra-list-region" aria-live="polite" aria-atomic="false">
+{# The status line (#971, list_status.html) says the count and the sort; each
+   region response rewrites it out of band. The Shift-click hint is static, so a
+   swap doesn't repeat it (#936 sort, #971). #}
+<p class="sort-status">{{ list_status("ra-list-status", sort_status_text(sort_state, sort_labels, hint=false)) }} Shift-click a heading to add it to the sort.</p>
+<div id="ra-list-region">
   {% include "admin/role_assignments/_region.html" %}
 </div>
 {% endblock %}

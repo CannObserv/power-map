@@ -1,4 +1,5 @@
 {% from "admin/macros/pagination.html" import controls as pagination %}
+{% from "admin/macros/list_status.html" import list_status_oob with context %}
 {% set _qs = "q=" ~ q|urlencode ~ "&status=" ~ status|urlencode ~ "&type=" ~ type_slug|urlencode ~ "&page_size=" ~ page_size %}
 {% set show_all_url = "/admin/jurisdictions/?q=" ~ q|urlencode ~ "&type=" ~ type_slug|urlencode ~ "&status=all&page_size=" ~ page_size %}
 {% include "admin/_hidden_matches.html" %}
@@ -19,3 +20,4 @@
   {{ pagination(page, total_pages, showing_from, showing_to, total, page_range,
                "/admin/jurisdictions/", "#jurisdictions-list-region", _qs) }}
 </div>
+{{ list_status_oob("jurisdictions-list-status") }}

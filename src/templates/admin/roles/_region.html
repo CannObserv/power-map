@@ -1,4 +1,5 @@
 {% from "admin/macros/pagination.html" import controls as pagination %}
+{% from "admin/macros/list_status.html" import list_status_oob with context %}
 {% set _qs = "q=" ~ q|urlencode ~ "&org_q=" ~ org_q|urlencode ~ "&status=" ~ status|urlencode ~ "&page_size=" ~ page_size %}
 {% set show_all_url = "/admin/roles/?q=" ~ q|urlencode ~ "&org_q=" ~ org_q|urlencode ~ "&status=all&page_size=" ~ page_size %}
 {% include "admin/_hidden_matches.html" %}
@@ -25,3 +26,4 @@
   {{ pagination(page, total_pages, showing_from, showing_to, total, page_range,
                "/admin/roles/", "#roles-list-region", _qs) }}
 </div>
+{{ list_status_oob("roles-list-status") }}

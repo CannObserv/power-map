@@ -1,4 +1,5 @@
 {% extends "admin/base.html" %}
+{% from "admin/macros/list_status.html" import list_status with context %}
 {% block title %}Key-written names{% endblock %}
 {% block breadcrumb %}
   <a href="/admin/">Dashboard</a><span class="breadcrumb__sep">›</span>
@@ -39,7 +40,8 @@
     </div>
   </div>
 </div>
-<div id="key-names-list-region" aria-live="polite" aria-atomic="false">
+{{ list_status("key-names-list-status") }}
+<div id="key-names-list-region">
   {% include "admin/activity/names/_region.html" %}
 </div>
 {% endblock %}

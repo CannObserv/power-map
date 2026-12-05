@@ -1,5 +1,6 @@
 {# admin/pins/_region.html — the pins table, swapped on each filter change (#498). #}
 {% from "admin/macros/pagination.html" import controls as pagination %}
+{% from "admin/macros/list_status.html" import list_status_oob with context %}
 {% set _qs = "status=" ~ status|urlencode ~ "&type=" ~ entity_type|urlencode ~ "&page_size=" ~ page_size %}
 <div class="table-wrapper">
   <table class="data-table" id="pins-table">
@@ -25,3 +26,4 @@
   {{ pagination(page, total_pages, showing_from, showing_to, total, page_range,
                "/admin/pins/", "#pins-list-region", _qs) }}
 </div>
+{{ list_status_oob("pins-list-status") }}

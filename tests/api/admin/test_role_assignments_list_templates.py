@@ -187,7 +187,8 @@ def test_list_page_status_line_sits_outside_the_region():
     """#971: the hint is a static note beside the status line, not announced."""
     src = Path("src/templates/admin/role_assignments/list.html").read_text()
     line = _tag(src, r'<p class="sort-status">.*?</p>')
-    assert 'list_status("ra-list-status", sort_status_text(sort_state, sort_labels, hint=false))' in line
+    call = 'list_status("ra-list-status", sort_status_text(sort_state, sort_labels, hint=false))'
+    assert call in line
     assert line.endswith(" Shift-click a heading to add it to the sort.</p>")
     assert src.index(line) < src.index('<div id="ra-list-region"')
 

@@ -1,0 +1,28 @@
+{# admin/macros/list_status.html — a list's one-sentence status line (#971).
+   Design: docs/plans/2026-12-05-list-region-announcements-design.md.
+   A list region is not a live region: an htmx swap would hand a screen reader
+   the whole table. The list page renders list_status() just before its region;
+   every region template calls list_status_oob(), so each region swap (search,
+   filter, page, sort, merge, review decision) rewrites the line. Import
+   `with context`: both read total / showing_from / showing_to / hidden_matches
+   and request from the caller. `visible` is text also shown on screen (the Role
+   Assignments sort); the count is then the visually hidden part. #}
+
+{% macro _count() -%}
+{% if total %}Showing {{ showing_from }}–{{ showing_to }} of {{ total }}.{% else %}No matches.{% endif %}
+{%- if hidden_matches %} {{ hidden_matches|sum(attribute='count') }} more outside the current status filter.{% endif %}
+{%- endmacro %}
+
+{% macro _text(visible) -%}
+{% if visible %}<span class="sr-only">{{ _count() }} </span>{{ visible }}{% else %}{{ _count() }}{% endif %}
+{%- endmacro %}
+
+{% macro list_status(id, visible="") -%}
+<span id="{{ id }}"{% if not visible %} class="sr-only"{% endif %} role="status">{{ _text(visible) }}</span>
+{%- endmacro %}
+
+{# Only a region swap updates the line; a full page (first load, boosted
+   navigation, history restore) renders it fresh via list_status(). #}
+{% macro list_status_oob(id, visible="") -%}
+{% if is_htmx(request) %}<span hx-swap-oob="innerHTML:#{{ id }}">{{ _text(visible) }}</span>{% endif %}
+{%- endmacro %}
