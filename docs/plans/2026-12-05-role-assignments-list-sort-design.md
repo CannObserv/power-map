@@ -1,6 +1,6 @@
 # Role Assignments list: server-side sortable headings (design for #936)
 
-Status: **revised 2026-12-05, awaiting approval.** The operator approved D1 (Open replaces Edit) and asked for multi-sort, to match the person and role tables. Q2, Q4, Q8 and Q9 are revised. Brief: #936 comment 7437298531; pre-flight corrections in comment 7437394200.
+Status: **approved 2026-12-05.** The operator approved D1 (Open replaces Edit), asked for multi-sort to match the person and role tables (Q2, Q4, Q8, Q9 revised), and chose a three-key default: Status ↑, Person ↑, Start ↓ (Q9). Brief: #936 comment 7437298531; pre-flight corrections in comment 7437394200.
 
 ## Goal
 
@@ -160,17 +160,16 @@ A sort that stayed on page 12 would show rows unrelated to the ones the curator 
   - Existing pins stay green: `test_people_assignments_templates.py` and the Vitest markup parity.
 - **What stays per list:** each list declares its own `SortSpec`, meaning its keys, SQL terms, default and chain, in its `*_queries.py`. People, Orgs and Roles adopt the pattern in later issues.
 
-### Q9. The `is_current DESC` prefix is removed; the default becomes #935's Status ↑ ①, Person ↑ ②
+### Q9. The `is_current DESC` prefix is removed; the default becomes Status ↑ ①, Person ↑ ②, Start ↓ ③
 
 - **No hidden first key.** Under a hidden prefix, choosing Start ↓ would show page 1 as current rows only, while the status line read "Sorted by Start (descending)". That is the same false impression the issue gives as its reason not to sort in the DOM.
-- **The default is Status ↑ ①, Person ↑ ②,** shown as two active keys with `aria-sort="ascending"` on Status, then `ra.id`.
-  - This is #935's operator-approved default for the role page, rendered the same way.
+- **The default is Status ↑ ①, Person ↑ ②, Start ↓ ③,** shown as three active keys with `aria-sort="ascending"` on Status, then `ra.id`.
+  - The first two keys are #935's default for the role page, rendered the same way. Start ↓ keeps today's order within one person's rows (operator decision, 2026-12-05).
   - It keeps #895's use of Status as a **visible** key, never a prefix.
   - Under the default Active filter, the first page looks as it does today: current rows first, alphabetical by person.
 - **The visible changes to today's default:**
   - names sort by the ICU collation;
   - under the All filter, the 623 archived rows that are still `is_current` sort last as Archived;
-  - one person's rows within a status fall back to `ra.id` instead of Start ↓, as on the role page. *Operator option:* make the default Status ↑, Person ↑, Start ↓ (three keys) to keep today's tie order.
 
 ## Testing
 
