@@ -137,6 +137,15 @@ def test_is_htmx_returns_false_for_boosted_request():
     assert is_htmx(request) is False
 
 
+def test_is_htmx_returns_false_for_history_restore_request():
+    """#970: a Back past htmx's history cache re-fetches the URL with HX-Request
+    *and* HX-History-Restore-Request and swaps the answer into <body>, so it
+    needs the full page, not a list's region partial."""
+    request = MagicMock()
+    request.headers = {"HX-Request": "true", "HX-History-Restore-Request": "true"}
+    assert is_htmx(request) is False
+
+
 def _headers_req(headers: dict):
     request = MagicMock()
     request.headers = headers
