@@ -46,6 +46,10 @@ clean URL. The fast tier is ``tests/js/sortable-table.test.js`` and
 (#935) runs the same flow on a role's Assignments table, sorted by Person, and
 ``test_role_assignment_sort_at_full_size`` times a re-sort at the largest
 production role's size (2,133 rows).
+``test_role_assignments_list_sorts_on_the_server`` (#936) drives the paginated
+list's server-side sort: click, Shift-click and Shift+Enter push the sort into
+the URL, focus stays on the heading across the region swap, a new sort lands on
+page 1, and search, Back and reload keep it.
 
 Every navigation goes through ``goto_with_retry`` (#436) — a bounded retry on
 Chromium renderer crashes, which this VM produces on ~1% of navigations.
@@ -64,6 +68,7 @@ Run (isolated, marker-gated — same constraints as ``test_a11y_browser.py``)::
 """
 
 import re
+from urllib.parse import parse_qs, urlsplit
 
 import asyncpg
 import pytest
@@ -944,3 +949,112 @@ async def test_role_assignment_sort_at_full_size(live_server, big_role, page):
     )
     print(f"\n#935 re-sort at {_BIG_ROLE_ROWS} rows (ms): {timings}")
     assert max(ms for _, ms in timings) < _BIG_ROLE_SORT_BUDGET_MS, timings
+
+
+# Role Assignments list: server-side sort (#936). Thirty Former assignments
+# (Listsort P01–P30, starts 2001–2030) in one org, two pages at 25 per page.
+_LIST_SORT_URL = "/admin/role-assignments/?q=Listsort&status=active&page_size=25"
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="session")
+async def list_sort_rows(browser_db, seeded_ids):
+    """Thirty assignments under the search token "Listsort", one role."""
+    conn = await asyncpg.connect(browser_db)
+    try:
+        oid, rid = generate_id(), generate_id()
+        await conn.execute("INSERT INTO organizations (id) VALUES ($1)", oid)
+        await conn.execute(
+            "INSERT INTO organization_names (id, organization_id, name, is_canonical)"
+            " VALUES ($1, $2, 'Listsort Org', TRUE)",
+            generate_id(),
+            oid,
+        )
+        await conn.execute(
+            "INSERT INTO roles (id, organization_id, title) VALUES ($1, $2, 'Listsort Clerk')",
+            rid,
+            oid,
+        )
+        for i in range(1, 31):
+            await conn.execute(
+                "INSERT INTO role_assignments (id, person_id, role_id, start_date)"
+                " VALUES ($1, $2, $3, $4::text::date)",
+                generate_id(),
+                await _seed_person(conn, f"Listsort P{i:02d}"),
+                rid,
+                f"{2000 + i}-01-01",
+            )
+    finally:
+        await conn.close()
+
+
+async def _list_people(page) -> list[str]:
+    """The Person cells of the list's rows, top to bottom."""
+    return await page.eval_on_selector_all(
+        "#ra-table tbody tr td:first-child a", "(as) => as.map((a) => a.textContent.trim())"
+    )
+
+
+def _sort_of(url: str) -> str | None:
+    return (parse_qs(urlsplit(url).query).get("sort") or [None])[0]
+
+
+async def test_role_assignments_list_sorts_on_the_server(live_server, list_sort_rows, page):
+    """Click and Shift-click (mouse and Shift+Enter) re-sort the whole list on the
+    server; the URL, aria-sort, priorities and status line follow; focus stays
+    on the heading; a new sort lands on page 1; search keeps the sort; Back and
+    reload restore it; axe-clean."""
+    start = "#ra-sort-start"
+    start_th = '#ra-table th[data-sort-key="start"]'
+    status_line = "#ra-sort-status"
+    page, _ = await goto_with_retry(page, f"{live_server}{_LIST_SORT_URL}")
+
+    # Default: Status ↑, Person ↑, Start ↓ — all Former, so by name.
+    assert await page.get_attribute('#ra-table th[data-sort-key="status"]', "aria-sort") == (
+        "ascending"
+    )
+    assert (await _list_people(page))[:2] == ["Listsort P01", "Listsort P02"]
+
+    # Page 2, then a new sort: back to page 1, whole list by start.
+    await page.click('.pagination a:has-text("Next")')
+    await page.wait_for_url(re.compile(r"[?&]page=2"), timeout=10_000)
+    await page.click(start)
+    await page.wait_for_url(lambda u: _sort_of(u) == "start:asc", timeout=10_000)
+    assert "page=2" not in page.url
+    assert await page.get_attribute(start_th, "aria-sort") == "ascending"
+    assert (await _list_people(page))[0] == "Listsort P01"
+    assert await page.evaluate("() => document.activeElement.id") == "ra-sort-start"
+    assert await page.inner_text(status_line) == (
+        "Sorted by Start (ascending). Shift-click a heading to add it to the sort."
+    )
+
+    # Shift-click (mouse) adds Person as key 2; Start stays primary.
+    await page.click("#ra-sort-person", modifiers=["Shift"])
+    await page.wait_for_url(lambda u: _sort_of(u) == "start:asc,person:asc", timeout=10_000)
+    assert await page.get_attribute(start_th, "aria-sort") == "ascending"
+    person_state = await page.inner_text('#ra-table th[data-sort-key="person"] .th-sort__state')
+    assert person_state == ", sorted ascending, priority 2"
+
+    # Shift+Enter on the focused Start heading advances it in place.
+    await page.focus(start)
+    await page.keyboard.press("Shift+Enter")
+    await page.wait_for_url(lambda u: _sort_of(u) == "start:desc,person:asc", timeout=10_000)
+    assert (await _list_people(page))[0] == "Listsort P30"
+    assert await page.evaluate("() => document.activeElement.id") == "ra-sort-start"
+
+    # Search keeps the sort (the hidden input rides hx-include).
+    await page.fill('input[name="q"]', "Listsort P1")
+    await page.wait_for_url(lambda u: "P1" in u, timeout=10_000)
+    assert _sort_of(page.url) == "start:desc,person:asc"
+    assert (await _list_people(page))[0] == "Listsort P19"
+
+    await axe_check(page, "role assignments list — multi-key server sort")
+
+    # Back restores the earlier view; a reload renders the URL's sort.
+    await page.go_back()
+    await page.wait_for_url(lambda u: "P1" not in u, timeout=10_000)
+    assert _sort_of(page.url) == "start:desc,person:asc"
+    assert await page.get_attribute(start_th, "aria-sort") == "descending"
+    await page.reload()
+    await page.wait_for_selector(start_th, timeout=10_000)
+    assert await page.get_attribute(start_th, "aria-sort") == "descending"
+    assert (await _list_people(page))[0] == "Listsort P30"
