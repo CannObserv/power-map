@@ -124,11 +124,7 @@ async def people_list(
         "flash_msg": flash_msg,
         **pctx,
     }
-    template = (
-        "admin/people/_region.html"
-        if request.headers.get("HX-Request") and not request.headers.get("HX-Boosted")
-        else "admin/people/list.html"
-    )
+    template = "admin/people/_region.html" if is_htmx(request) else "admin/people/list.html"
     return templates.TemplateResponse(request, template, ctx, headers=resp_headers)
 
 
