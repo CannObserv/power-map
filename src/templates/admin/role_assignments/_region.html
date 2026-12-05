@@ -17,7 +17,8 @@
     <thead>
       <tr>
         {% for key, type in [("person", "text"), ("role", "text"), ("org", "text"), ("status", "rank"), ("start", "date"), ("end", "date"), ("created", "date")] %}
-        {{ sort_th(key, sort_labels[key], type, sort_state, server=sort_headings[key]) }}
+        {{ sort_th(key, sort_labels[key], type, sort_state, server=sort_headings[key],
+                   th_class="col--date" if type == "date" else "") }}
         {% endfor %}
         <th scope="col"><span class="sr-only">Actions</span></th>
       </tr>
