@@ -5,7 +5,7 @@
 <tr{% if e.archived_at %} style="opacity:.55"{% endif %}>
   <td>{{ e.model_id }}{% if e.archived_at %} <span class="badge badge--archived">Archived</span>{% endif %}</td>
   <td><code>{{ e.vector_preview }}…</code></td>
-  <td>{{ e.source_service }} · {{ e.source_job_id }} · {{ e.source_segment }}</td>
+  <td>{{ e.source_service }} · {{ e.source_job_id }} · {{ e.source_segment }}{% if e.source_ref %} · {{ e.source_ref }}{% endif %}</td>
   <td>{{ e.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
   <td style="text-align:right;white-space:nowrap">
     {% if e.archived_at %}

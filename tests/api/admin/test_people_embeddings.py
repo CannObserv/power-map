@@ -75,16 +75,18 @@ async def api_key_id(db):
     yield kid
 
 
-async def _insert_embedding(db, person_id, key_id, *, archived=False, job_id="job_ABC"):
+async def _insert_embedding(
+    db, person_id, key_id, *, archived=False, job_id="job_ABC", source_ref=None
+):
     eid = generate_id()
     await db.execute(
         f"""
         INSERT INTO {_TABLE}
             (id, person_id, embedding, embedding_dim, activity_ms,
              audio_sample_rate_hz, source_service, source_job_id,
-             source_segment, recorded_at, created_by_key_id, archived_at)
+             source_segment, recorded_at, created_by_key_id, archived_at, source_ref)
         VALUES ($1,$2,$3::vector,$4,$5,$6,$7,$8,$9, now(), $10,
-                CASE WHEN $11 THEN now() ELSE NULL END)
+                CASE WHEN $11 THEN now() ELSE NULL END, $12)
         """,
         eid,
         person_id,
@@ -97,6 +99,7 @@ async def _insert_embedding(db, person_id, key_id, *, archived=False, job_id="jo
         3,
         key_id,
         archived,
+        source_ref,
     )
     return eid
 
@@ -137,6 +140,17 @@ async def test_detail_shows_embeddings_section(client, db, person_id, api_key_id
     assert _MODEL_ID in r.text
     assert "observo" in r.text
     assert "job_ABC" in r.text
+
+
+async def test_source_cell_shows_the_source_ref(client, db, person_id, api_key_id):
+    """#972: two rows on one segment differ only by ref — the cell must show it,
+    or they read as duplicates. A no-ref row keeps the three-part cell."""
+    await _insert_embedding(db, person_id, api_key_id, source_ref="span:3f9a1c0e")
+    await _insert_embedding(db, person_id, api_key_id)
+    r = await client.get(f"/admin/people/{person_id}/", headers=AUTH_HEADERS)
+    assert r.status_code == 200
+    assert "observo · job_ABC · 3 · span:3f9a1c0e</td>" in r.text
+    assert "observo · job_ABC · 3</td>" in r.text
 
 
 async def test_active_only_by_default(client, db, person_id, api_key_id):

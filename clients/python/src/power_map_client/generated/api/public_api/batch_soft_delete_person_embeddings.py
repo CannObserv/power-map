@@ -99,7 +99,9 @@ def sync_detailed(
 
      Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.
 
-    Already-archived rows are skipped.  Returns ``archived_count`` (may be 0).
+    Every row under the job goes, whatever its ``source_ref`` (#972) — the
+    no-ref row and every ref'd row alike.  Already-archived rows are skipped.
+    Returns ``archived_count`` (may be 0).
     404 if the person does not exist or is archived.
 
     Args:
@@ -139,7 +141,9 @@ def sync(
 
      Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.
 
-    Already-archived rows are skipped.  Returns ``archived_count`` (may be 0).
+    Every row under the job goes, whatever its ``source_ref`` (#972) — the
+    no-ref row and every ref'd row alike.  Already-archived rows are skipped.
+    Returns ``archived_count`` (may be 0).
     404 if the person does not exist or is archived.
 
     Args:
@@ -174,7 +178,9 @@ async def asyncio_detailed(
 
      Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.
 
-    Already-archived rows are skipped.  Returns ``archived_count`` (may be 0).
+    Every row under the job goes, whatever its ``source_ref`` (#972) — the
+    no-ref row and every ref'd row alike.  Already-archived rows are skipped.
+    Returns ``archived_count`` (may be 0).
     404 if the person does not exist or is archived.
 
     Args:
@@ -212,7 +218,9 @@ async def asyncio(
 
      Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.
 
-    Already-archived rows are skipped.  Returns ``archived_count`` (may be 0).
+    Every row under the job goes, whatever its ``source_ref`` (#972) — the
+    no-ref row and every ref'd row alike.  Already-archived rows are skipped.
+    Returns ``archived_count`` (may be 0).
     404 if the person does not exist or is archived.
 
     Args:

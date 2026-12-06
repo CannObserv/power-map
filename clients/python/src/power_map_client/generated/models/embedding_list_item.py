@@ -19,6 +19,7 @@ class EmbeddingListItem:
         model_id (str):
         source_job_id (str):
         source_segment (int):
+        source_ref (None | str):
         recorded_at (datetime.datetime):
         activity_ms (int):
         archived_at (datetime.datetime | None):
@@ -29,6 +30,7 @@ class EmbeddingListItem:
     model_id: str
     source_job_id: str
     source_segment: int
+    source_ref: None | str
     recorded_at: datetime.datetime
     activity_ms: int
     archived_at: datetime.datetime | None
@@ -43,6 +45,9 @@ class EmbeddingListItem:
         source_job_id = self.source_job_id
 
         source_segment = self.source_segment
+
+        source_ref: None | str
+        source_ref = self.source_ref
 
         recorded_at = self.recorded_at.isoformat()
 
@@ -64,6 +69,7 @@ class EmbeddingListItem:
                 "model_id": model_id,
                 "source_job_id": source_job_id,
                 "source_segment": source_segment,
+                "source_ref": source_ref,
                 "recorded_at": recorded_at,
                 "activity_ms": activity_ms,
                 "archived_at": archived_at,
@@ -83,6 +89,13 @@ class EmbeddingListItem:
         source_job_id = d.pop("source_job_id")
 
         source_segment = d.pop("source_segment")
+
+        def _parse_source_ref(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        source_ref = _parse_source_ref(d.pop("source_ref"))
 
         recorded_at = datetime.datetime.fromisoformat(d.pop("recorded_at"))
 
@@ -110,6 +123,7 @@ class EmbeddingListItem:
             model_id=model_id,
             source_job_id=source_job_id,
             source_segment=source_segment,
+            source_ref=source_ref,
             recorded_at=recorded_at,
             activity_ms=activity_ms,
             archived_at=archived_at,

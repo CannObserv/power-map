@@ -315,13 +315,33 @@ class PersonDetail(PersonSearchResult):
 # ---------------------------------------------------------------------------
 
 
+# #972: the embedding provenance sub-key's shape — mirrored by the table's
+# ``pep_community1_embed_source_ref_check`` in schema.sql.
+EMBEDDING_SOURCE_REF_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9:_.-]{0,63}$"
+
+
 class EmbeddingSource(BaseModel):
-    """Source provenance for a voice embedding observation."""
+    """Source provenance for a voice embedding observation.
+
+    ``(service, job_id, segment, ref)`` plus the person is the provenance key.
+    ``ref`` (#972) is an optional sub-key, opaque to Power Map, that lets one
+    segment hold several embeddings of one person (e.g. ``span:<digest>``,
+    ``atom:<label>``). Omitted or null is one slot of its own: a writer that
+    never sends a ref sees the pre-#972 key.
+    """
 
     service: str
     job_id: str
     segment: int
     recorded_at: datetime
+    ref: str | None = Field(
+        default=None,
+        pattern=EMBEDDING_SOURCE_REF_PATTERN,
+        description=(
+            "Optional provenance sub-key (#972): 1-64 characters, ASCII letters,"
+            " digits and `:_.-`, starting with a letter or digit."
+        ),
+    )
 
 
 class EmbeddingWriteRequest(BaseModel):
@@ -350,8 +370,8 @@ class EmbeddingPatchRequest(BaseModel):
     """Mutable metadata fields for PATCH /people/{id}/embeddings/{embedding_id}.
 
     At least one field must be provided.  The embedding vector, model_id, and
-    provenance key fields (source_service, source_job_id, source_segment) are
-    identity — not patchable here.
+    provenance key fields (source_service, source_job_id, source_segment,
+    source_ref) are identity — not patchable here.
     """
 
     activity_ms: int | None = Field(default=None, ge=0)
@@ -408,6 +428,7 @@ class EmbeddingListItem(BaseModel):
     model_id: str
     source_job_id: str
     source_segment: int
+    source_ref: str | None
     recorded_at: datetime
     activity_ms: int
     archived_at: datetime | None
