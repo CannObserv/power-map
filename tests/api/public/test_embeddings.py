@@ -345,6 +345,60 @@ async def test_write_404_unknown_person(client, write_key):
     assert r.status_code == 404
 
 
+class _MergedAwayMidWrite:
+    """The write's person check sees a live row; by the INSERT it is gone.
+
+    That is a write racing a person merge (#979): the merge holds the loser
+    FOR UPDATE, the INSERT's FK check waits on it, and the row is deleted when
+    the merge commits. Every other call reaches the real connection.
+    """
+
+    def __init__(self, conn):
+        self._conn = conn
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+    async def fetchrow(self, query, *args):
+        if "FROM people WHERE id" in query:
+            return {"id": args[0], "archived_at": None}
+        return await self._conn.fetchrow(query, *args)
+
+
+async def test_write_404_when_the_person_is_merged_away_mid_write(client, db, write_key):
+    """#979 CR 4: the lost race answers the route's 404, not a 500 from the FK,
+    and leaves the caller's transaction usable."""
+    proxy = _MergedAwayMidWrite(db)
+
+    async def _proxy_db():
+        yield proxy
+
+    previous = app.dependency_overrides[get_db]  # the ``client`` fixture's
+    app.dependency_overrides[get_db] = _proxy_db
+    try:
+        r = await client.post(
+            f"/api/v1/people/{generate_id()}/embeddings",
+            json={
+                "model_id": _MODEL_ID,
+                "embedding": _rand_embedding(),
+                "activity_ms": 500,
+                "audio_sample_rate_hz": 16000,
+                "source": {
+                    "service": "observo",
+                    "job_id": "j_979_race",
+                    "segment": 0,
+                    "recorded_at": "2026-01-01T00:00:00Z",
+                },
+            },
+            headers={"X-API-Key": write_key},
+        )
+    finally:
+        app.dependency_overrides[get_db] = previous
+    assert r.status_code == 404
+    assert r.json()["detail"] == "Person not found"
+    assert await db.fetchval("SELECT 1") == 1
+
+
 async def test_write_422_dim_mismatch(client, write_key, two_people):
     pid = two_people[0]
     r = await client.post(

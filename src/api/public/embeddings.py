@@ -485,31 +485,43 @@ async def write_person_embedding(
     new_id = generate_id()
     vec = _vec_str(body.embedding)
 
-    row = await db.fetchrow(
-        f"""
-        INSERT INTO {table}
-            (id, person_id, embedding, embedding_dim,
-             activity_ms, audio_sample_rate_hz,
-             source_service, source_job_id, source_segment, source_ref,
-             recorded_at, created_by_key_id)
-        VALUES ($1, $2, $3::vector, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-        ON CONFLICT (source_service, source_job_id, source_segment, person_id, source_ref)
-        DO NOTHING
-        RETURNING id, created_at
-        """,
-        new_id,
-        person_id,
-        vec,
-        len(body.embedding),
-        body.activity_ms,
-        body.audio_sample_rate_hz,
-        body.source.service,
-        body.source.job_id,
-        body.source.segment,
-        body.source.ref,
-        body.source.recorded_at,
-        auth.key_id,
-    )
+    # The person check above takes no lock. A write racing a person merge (#979)
+    # waits in the FK check on the merge's FOR UPDATE and finds the person gone
+    # when the merge commits: answer the route's 404, inside a savepoint so the
+    # connection's transaction survives the error.
+    try:
+        async with db.transaction():
+            row = await db.fetchrow(
+                f"""
+                INSERT INTO {table}
+                    (id, person_id, embedding, embedding_dim,
+                     activity_ms, audio_sample_rate_hz,
+                     source_service, source_job_id, source_segment, source_ref,
+                     recorded_at, created_by_key_id)
+                VALUES ($1, $2, $3::vector, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                ON CONFLICT (source_service, source_job_id, source_segment, person_id, source_ref)
+                DO NOTHING
+                RETURNING id, created_at
+                """,
+                new_id,
+                person_id,
+                vec,
+                len(body.embedding),
+                body.activity_ms,
+                body.audio_sample_rate_hz,
+                body.source.service,
+                body.source.job_id,
+                body.source.segment,
+                body.source.ref,
+                body.source.recorded_at,
+                auth.key_id,
+            )
+    except asyncpg.ForeignKeyViolationError as exc:
+        # Matched on the column, not the constraint: an auto-named FK truncates
+        # at 63 characters, so a longer model table's name would not match.
+        if not (exc.detail or "").startswith("Key (person_id)="):
+            raise
+        raise HTTPException(status_code=404, detail="Person not found") from exc
 
     if row is None:
         # Conflict — fetch the active existing row only, on the full key. The ref
