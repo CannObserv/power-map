@@ -7,6 +7,8 @@
 -- also the only word on an anchored role whose type moved: identity is written
 -- once, and the applier never reads it again. store_failures: build_desired_state
 -- logs each row, so the journal names the slug, not only a count.
+-- The slug is PM's, after stg_usa_wa__roles translates any producer slug PM
+-- files elsewhere (#974): an unseeded translation target is named here too.
 select
     r.role_type,
     count(*) as roles,

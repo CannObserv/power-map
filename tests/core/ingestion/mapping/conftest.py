@@ -145,6 +145,17 @@ SPAN_OFFICER_LINE = ",".join(
 )
 PERIOD_OFFICER_LINE = f"{OFFICER},2003-01-13,,,kind"
 
+# #974 (usa-wa#479): the President of the Senate's role, R7, on the Senate org. usa-wa
+# types it `president_of_the_senate`; PM's vocabulary has no such slug (rule 2 wants a
+# domain prefix) and files the Senate's presiding officer as `chamber_leader`, beside
+# the Speaker. Off the default fixture: a test adds it.
+R7 = _ids("R", (7,))[0]
+PRESIDENT = "president-role:usa_wa_senate"
+PRESIDENT_ROLE_LINE = ",".join(
+    [R7, PRESIDENT, "president_of_the_senate", "President of the Senate", "president"]
+    + ["usa_wa_senate", "usa_wa_senate", O2, "", ""]
+)
+
 DEFAULT_CROSSWALK = [
     crosswalk_row(P1, PM1, "live"),
     crosswalk_row(P2, PM2, "merged"),  # PM merged it; pm_id already points at the survivor
@@ -163,6 +174,7 @@ DEFAULT_CROSSWALK = [
 # PM's role-type vocabulary as the export carries it (#529): id, slug and the two
 # qualifier policies its triggers enforce (#273/#302).
 DEFAULT_ROLE_TYPES = [
+    ("rt-chamber_leader", "chamber_leader", False, False),  # #974
     ("rt-committee_member", "committee_member", False, False),
     ("rt-committee_vice_chair", "committee_vice_chair", False, False),  # #956
     ("rt-party_member", "party_member", False, False),

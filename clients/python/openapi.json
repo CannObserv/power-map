@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "power-map",
-    "version": "0.93.2"
+    "version": "0.93.3"
   },
   "paths": {
     "/health": {

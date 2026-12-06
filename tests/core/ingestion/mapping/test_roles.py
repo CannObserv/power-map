@@ -16,16 +16,19 @@ pytest.importorskip("dbt.adapters.duckdb")
 from tests.core.ingestion.mapping.conftest import (  # noqa: E402
     DEFAULT_CROSSWALK,
     DEFAULT_OVERLAY,
+    DEFAULT_ROLE_TYPES,
     MR1,
     O1,
     O2,
     OFFICER_ROLE_LINE,
+    PRESIDENT_ROLE_LINE,
     R1,
     R2,
     R3,
     R4,
     R5,
     R6,
+    R7,
     SEAT_ELECT,
     crosswalk_row,
     fixture_csv,
@@ -244,3 +247,37 @@ def test_more_unbound_roles_than_a_cycle_halts_the_build(build):
     built = build(datasets={"roles": _unbound_roles(UNBOUND_HALT_ABOVE + 1)}, must_succeed=False)
 
     assert UNBOUND in built.failures
+
+
+def test_the_president_of_the_senate_is_a_chamber_leader(build):
+    """#974 (usa-wa#479): PM's slug for usa-wa's `president_of_the_senate`. Rule 2 wants
+    a domain prefix on a non-jurisdictional type, and PM already files the House's
+    presiding officer (the Speaker) as `chamber_leader`; the title carries the office."""
+    built = build(datasets={"roles": fixture_csv("roles", add=[PRESIDENT_ROLE_LINE])})
+
+    assert _by_producer(built, ROLES)[R7] == (
+        None,
+        R7,
+        O2,
+        "chamber_leader",
+        None,
+        None,
+        "President of the Senate",
+    )
+    assert UNKNOWN_TYPE not in built.warnings
+
+
+def test_a_translated_type_is_still_checked_against_pms_vocabulary(build):
+    """The guard reads the slug PM will resolve, not the producer's: a translation to a
+    type PM has not seeded still warns, even where PM carries the producer's own slug
+    (CR 1: without it the test also passed on the untranslated slug)."""
+    role_types = [t for t in DEFAULT_ROLE_TYPES if t[1] != "chamber_leader"] + [
+        ("rt-president_of_the_senate", "president_of_the_senate", False, False)
+    ]
+
+    built = build(
+        datasets={"roles": fixture_csv("roles", add=[PRESIDENT_ROLE_LINE])},
+        role_types=role_types,
+    )
+
+    assert UNKNOWN_TYPE in built.warnings
