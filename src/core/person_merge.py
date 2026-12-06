@@ -546,6 +546,12 @@ async def preview_person_merge(db, *, winner_id: str, loser_id: str) -> dict:
     inherited), which is the only one a non-admin caller runs. JSON-native and
     ordered by id, because it enters the applier's diff digest.
 
+    ``embeddings`` (#979) counts the loser's voice embeddings the merge moves,
+    drops as a key twin, and drops live under an archived twin. A producer
+    writes them continuously, so a pending merge's digest moves whenever either
+    person gains or loses one between dry runs, restarting the execute streak.
+    That is the gate working: the merge would write something different.
+
     Raises:
         PersonNotFoundError: when either id is missing from ``people``.
     """
