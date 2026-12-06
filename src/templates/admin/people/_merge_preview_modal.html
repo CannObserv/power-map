@@ -82,7 +82,7 @@
     {# #979: a loser row on the same provenance key as a kept row is deleted; the kept row stands. #}
     <p style="font-size:var(--font-size-sm);margin:0 0 var(--space-4)">
       {{ embeddings.dropped }} voice embedding{{ 's' if embeddings.dropped != 1 }} dropped:
-      the kept person already holds the same recording segment.
+      the kept person already holds the same recording segment and ref.
       {% if embeddings.live_lost %}
       <strong>{{ embeddings.live_lost }} of them active</strong>, where the kept person's copy is
       archived: that voice stops matching until the copy is restored.
