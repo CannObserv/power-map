@@ -26,7 +26,11 @@ paths, so they are enforced structurally instead:
    re-points the producer anchors naming it (`repoint_anchors`). The applier
    reads the live crosswalk, not the tombstones, so an anchor left on a deleted
    id reads `stale` in every dry run after and blocks every `--execute`.
-6. **Scripts fold through the primitives (#919).** No operational script
+6. **Embedding ratchet (#979).** Wherever a merge path hard-deletes a person, it
+   moves the loser's voice embeddings first (`rehome_person_embeddings`). Every
+   `person_embeddings_<model>` table cascades on `people`, so a merge that skips
+   the step deletes the surviving person's voice with the duplicate.
+7. **Scripts fold through the primitives (#919).** No operational script
    hard-deletes a person, org, role or assignment itself: it calls a merge
    primitive, which owes every step above, or the hard delete's ancillary sweep.
 """
@@ -176,6 +180,29 @@ def test_every_merge_tombstone_repoints_the_producer_anchors():
         f"{offenders} (merge tombstones, repoint_anchors calls) differ. Each merge"
         " step that tombstones a loser must re-point the producer anchors naming it,"
         " or the applier reads them stale (#919)."
+    )
+
+
+#: A hard delete of a person, whose embedding rows cascade with it.
+_PERSON_DELETE = re.compile(r"DELETE FROM people\b")
+
+
+def test_every_person_merge_delete_moves_its_embeddings():
+    """#979: a merged-away person's voice embeddings move to the survivor, not cascade."""
+    offenders = {
+        name: (deletes, moves)
+        for name in MERGE_MODULES
+        if (
+            deletes := sum(
+                len(_PERSON_DELETE.findall(s)) for s in _string_constants(SRC_DIR / name)
+            )
+        )
+        > (moves := _calls(SRC_DIR / name, "rehome_person_embeddings"))
+    }
+    assert not offenders, (
+        f"{offenders} (person DELETEs, rehome_person_embeddings calls): a merge that"
+        " hard-deletes a person must move its embeddings to the survivor first, or"
+        " ON DELETE CASCADE drops them (#979)."
     )
 
 

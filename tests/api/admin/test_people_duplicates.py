@@ -280,6 +280,47 @@ async def test_merge_preview_returns_modal_with_names_and_form(client, person_pa
     assert 'name="return_to" value="list"' in response.text
 
 
+_EMB_TABLE = "person_embeddings_pyannote_community_1_embed"
+
+
+async def _embedding(db, person_id, job, *, archived=False):
+    await db.execute(
+        f"INSERT INTO {_EMB_TABLE}"  # noqa: S608
+        " (id, person_id, embedding, embedding_dim, activity_ms, audio_sample_rate_hz,"
+        "  source_service, source_job_id, source_segment, recorded_at, archived_at)"
+        " VALUES ($1, $2, $3::vector, 256, 1000, 16000, 'observo', $4, 3, now(),"
+        "         CASE WHEN $5 THEN now() END)",
+        generate_id(),
+        person_id,
+        "[" + ",".join(["0.125"] * 256) + "]",
+        job,
+        archived,
+    )
+
+
+async def test_merge_preview_counts_the_voice_embeddings_moving_and_dropped(
+    client, person_pair, db
+):
+    """#979: the modal states the loser's embeddings moving, and any the merge drops
+    because the kept person holds the same key — a live one lost to an archived twin
+    called out."""
+    id_a, id_b = person_pair  # id_b loser
+    await _embedding(db, id_b, "job_979_m1", archived=True)  # moves
+    await _embedding(db, id_b, "job_979_m2")  # moves
+    await _embedding(db, id_a, "job_979_m3", archived=True)
+    await _embedding(db, id_b, "job_979_m3")  # dropped, live over archived
+
+    response = await client.get(
+        f"/admin/people/{id_a}/merge-preview/{id_b}/",
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert "2 voice embeddings</li>" in response.text
+    assert "1 voice embedding dropped" in response.text
+    assert "1 of them active" in response.text
+
+
 async def test_merge_with_keep_name_ids_drops_unchecked_names(client, person_pair, db):
     """Curated people merge (#255): only checked loser names transfer; unchecked
     names are dropped. Mirrors org keep_name_ids semantics."""

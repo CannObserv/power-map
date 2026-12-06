@@ -3,6 +3,7 @@
    loser_names (list of {id, name, is_canonical, visibility, name_type,
      reading_of_name, has_reading_child}),
    roles_count, contacts_count, links_count, addresses_count, identifiers_count,
+   embeddings ({moved, dropped, live_lost}: voice embeddings, #979),
    ctx ("list" => submit back into the people list region) #}
 <div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="merge-preview-title">
   <div class="modal modal--wide">
@@ -65,7 +66,7 @@
     </ul>
     {% endif %}
 
-    {% set total = roles_count|int + contacts_count|int + links_count|int + addresses_count|int + identifiers_count|int %}
+    {% set total = roles_count|int + contacts_count|int + links_count|int + addresses_count|int + identifiers_count|int + embeddings.moved|int %}
     {% if total > 0 %}
     <h3 class="field-group-label" style="margin-bottom:var(--space-2)">Reassigned to the kept person</h3>
     <ul style="margin:0 0 var(--space-4) var(--space-4);padding:0">
@@ -74,7 +75,19 @@
       {% if links_count %}<li>{{ links_count }} link{{ 's' if links_count != 1 }}</li>{% endif %}
       {% if addresses_count %}<li>{{ addresses_count }} address{{ 'es' if addresses_count != 1 }}</li>{% endif %}
       {% if identifiers_count %}<li>{{ identifiers_count }} identifier{{ 's' if identifiers_count != 1 }}</li>{% endif %}
+      {% if embeddings.moved %}<li>{{ embeddings.moved }} voice embedding{{ 's' if embeddings.moved != 1 }}</li>{% endif %}
     </ul>
+    {% endif %}
+    {% if embeddings.dropped %}
+    {# #979: a loser row on the same provenance key as a kept row is deleted; the kept row stands. #}
+    <p style="font-size:var(--font-size-sm);margin:0 0 var(--space-4)">
+      {{ embeddings.dropped }} voice embedding{{ 's' if embeddings.dropped != 1 }} dropped:
+      the kept person already holds the same recording segment.
+      {% if embeddings.live_lost %}
+      <strong>{{ embeddings.live_lost }} of them active</strong>, where the kept person's copy is
+      archived: that voice stops matching until the copy is restored.
+      {% endif %}
+    </p>
     {% endif %}
 
     <div class="modal__actions">
