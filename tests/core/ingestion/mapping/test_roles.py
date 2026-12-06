@@ -269,8 +269,11 @@ def test_the_president_of_the_senate_is_a_chamber_leader(build):
 
 def test_a_translated_type_is_still_checked_against_pms_vocabulary(build):
     """The guard reads the slug PM will resolve, not the producer's: a translation to a
-    type PM has not seeded still warns."""
-    role_types = [t for t in DEFAULT_ROLE_TYPES if t[1] != "chamber_leader"]
+    type PM has not seeded still warns, even where PM carries the producer's own slug
+    (CR 1: without it the test also passed on the untranslated slug)."""
+    role_types = [t for t in DEFAULT_ROLE_TYPES if t[1] != "chamber_leader"] + [
+        ("rt-president_of_the_senate", "president_of_the_senate", False, False)
+    ]
 
     built = build(
         datasets={"roles": fixture_csv("roles", add=[PRESIDENT_ROLE_LINE])},
