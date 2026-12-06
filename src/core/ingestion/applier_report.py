@@ -303,7 +303,16 @@ def _merge_effect(merge: dict) -> str:
         f"{head}: names: {split(preview.get('names', []), 'move', 'dedup')}"
         f" · assignments: {split(preview.get('assignments', []), 'move', 'drop')}"
         f" · identifiers: {len(preview.get('identifiers', []))}"
+        + _embedding_effect(preview.get("embeddings"))
     )
+
+
+def _embedding_effect(counts: dict | None) -> str:
+    """The voice embeddings a merge moves and drops (#979); empty for a pre-#979 preview."""
+    if counts is None:
+        return ""
+    lost = f", {counts['live_lost']} live lost" if counts["live_lost"] else ""
+    return f" · embeddings: {counts['moved']} move, {counts['dropped']} drop{lost}"
 
 
 def _merge_lines(summary: dict) -> list[str]:

@@ -16,6 +16,7 @@ from src.core.ancillary_migrate import (
     rehome_curation_overlay,
     rehome_entity_events,
 )
+from src.core.embedding_merge import preview_person_embeddings, rehome_person_embeddings
 from src.core.ingestion.crosswalk import repoint_anchors
 from src.core.merge_signals import record_merge_tombstones
 from src.core.name_types import MERGE_DISTINCT_NAME_TYPES
@@ -516,6 +517,9 @@ async def merge_person_into(
     # #611: events the loser owns, and other events' links to it, move to the
     # winner (citations and all) — left behind, both would name a deleted id.
     await rehome_entity_events(db, "person", [(loser_id, winner_id)])
+    # #979: the loser's voice embeddings, live and archived, move to the winner —
+    # every embedding table cascades on `people`. A key twin keeps the winner's row.
+    await rehome_person_embeddings(db, [(loser_id, winner_id)])
 
     await db.execute("DELETE FROM people WHERE id=$1", loser_id)
     await rehome_curation_overlay(db, "person", [(loser_id, winner_id)])
@@ -541,6 +545,12 @@ async def preview_person_merge(db, *, winner_id: str, loser_id: str) -> dict:
     the check that they did not. Describes the default merge (every loser name
     inherited), which is the only one a non-admin caller runs. JSON-native and
     ordered by id, because it enters the applier's diff digest.
+
+    ``embeddings`` (#979) counts the loser's voice embeddings the merge moves,
+    drops as a key twin, and drops live under an archived twin. A producer
+    writes them continuously, so a pending merge's digest moves whenever either
+    person gains or loses one between dry runs, restarting the execute streak.
+    That is the gate working: the merge would write something different.
 
     Raises:
         PersonNotFoundError: when either id is missing from ``people``.
@@ -620,4 +630,5 @@ async def preview_person_merge(db, *, winner_id: str, loser_id: str) -> dict:
             "history": [r["field"] for r in overlay if not r["active"]],
         },
         "ancillary": ancillary,
+        "embeddings": await preview_person_embeddings(db, winner_id=winner_id, loser_id=loser_id),
     }

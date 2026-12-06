@@ -347,3 +347,94 @@ async def test_two_identical_misspellings_collapse(db):
         "SELECT count(*) FROM person_names WHERE person_id=$1 AND name_type='misspelling'", winner
     )
     assert count == 1
+
+
+# --- #979: voice embeddings follow the loser to the survivor ---------------------
+
+_EMB_TABLE = "person_embeddings_pyannote_community_1_embed"
+_EMB_VEC = "[" + ",".join(["0.125"] * 256) + "]"
+
+
+async def _embedding(db, person_id, job, *, ref=None, archived=False):
+    """One embedding row on the (observo, job, 3, person, ref) key."""
+    eid = generate_id()
+    await db.execute(
+        f"INSERT INTO {_EMB_TABLE}"  # noqa: S608
+        " (id, person_id, embedding, embedding_dim, activity_ms, audio_sample_rate_hz,"
+        "  source_service, source_job_id, source_segment, recorded_at, archived_at, source_ref)"
+        " VALUES ($1, $2, $3::vector, 256, 1000, 16000, 'observo', $4, 3, now(),"
+        "         CASE WHEN $5 THEN now() END, $6)",
+        eid,
+        person_id,
+        _EMB_VEC,
+        job,
+        archived,
+        ref,
+    )
+    return eid
+
+
+async def _embedding_rows(db, ids):
+    """id → (person_id, archived) for the ids still in the table."""
+    rows = await db.fetch(
+        f"SELECT id, person_id, archived_at IS NOT NULL AS archived FROM {_EMB_TABLE}"  # noqa: S608
+        " WHERE id = ANY($1::text[])",
+        ids,
+    )
+    return {r["id"]: (r["person_id"], r["archived"]) for r in rows}
+
+
+async def test_the_losers_embeddings_live_and_archived_move_to_the_winner(db):
+    """#979: the loser's rows used to cascade with its DELETE; now they move, ids kept."""
+    winner, loser = await _person(db, "Voice Winner"), await _person(db, "Voice Loser")
+    live = await _embedding(db, loser, "job_979_live")
+    archived = await _embedding(db, loser, "job_979_archived", archived=True)
+
+    await merge_person_into(db, winner_id=winner, loser_id=loser, actor_email=ACTOR)
+
+    assert await _embedding_rows(db, [live, archived]) == {
+        live: (winner, False),
+        archived: (winner, True),
+    }
+
+
+async def test_an_embedding_key_collision_keeps_the_survivors_row(db):
+    """#979: on one full key the survivor's row stands, whatever either row's state;
+    a ref that differs is a different key, so that row moves."""
+    winner, loser = await _person(db, "Twin Winner"), await _person(db, "Twin Loser")
+    w_live = await _embedding(db, winner, "job_979_a")
+    l_live_twin = await _embedding(db, loser, "job_979_a")
+    w_archived = await _embedding(db, winner, "job_979_b", archived=True)
+    l_live_over_archived = await _embedding(db, loser, "job_979_b")
+    l_other_ref = await _embedding(db, loser, "job_979_a", ref="atom-1")
+    every = [w_live, l_live_twin, w_archived, l_live_over_archived, l_other_ref]
+
+    await merge_person_into(db, winner_id=winner, loser_id=loser, actor_email=ACTOR)
+
+    assert await _embedding_rows(db, every) == {
+        w_live: (winner, False),
+        w_archived: (winner, True),
+        l_other_ref: (winner, False),
+    }
+
+
+async def test_preview_counts_the_embeddings_the_merge_moves_and_drops(db):
+    winner, loser = await _person(db, "Preview Voice W"), await _person(db, "Preview Voice L")
+    await _embedding(db, winner, "job_979_p1")
+    await _embedding(db, winner, "job_979_p2", archived=True)
+    await _embedding(db, loser, "job_979_p1")  # dropped: the winner's live twin stands
+    await _embedding(db, loser, "job_979_p2")  # dropped: a live vector lost to an archived twin
+    await _embedding(db, loser, "job_979_p3", archived=True)  # moves
+    await _embedding(db, loser, "job_979_p4")  # moves
+
+    preview = await preview_person_merge(db, winner_id=winner, loser_id=loser)
+
+    assert preview["embeddings"] == {"moved": 2, "dropped": 2, "live_lost": 1}
+
+    await merge_person_into(db, winner_id=winner, loser_id=loser, actor_email=ACTOR)
+
+    held = await db.fetchval(
+        f"SELECT count(*) FROM {_EMB_TABLE} WHERE person_id=$1",  # noqa: S608
+        winner,
+    )
+    assert held == 2 + preview["embeddings"]["moved"]

@@ -24,6 +24,7 @@ from src.api.admin.people_dups import (
 )
 from src.api.admin.people_queries import VALID_STATUSES, query_people_rows
 from src.core.db import generate_id
+from src.core.embedding_merge import preview_person_embeddings
 from src.core.person_merge import PersonNotFoundError, merge_person_into
 
 _LIST_TARGET = "people-list-region"
@@ -276,6 +277,8 @@ async def person_merge_preview(
            WHERE i.entity_id=$1 AND eit.entity_type='person'""",
         loser_id,
     )
+    # #979: the loser's voice embeddings move; a key twin keeps the kept person's row.
+    embeddings = await preview_person_embeddings(db, winner_id=winner_id, loser_id=loser_id)
 
     return templates.TemplateResponse(
         request,
@@ -291,6 +294,7 @@ async def person_merge_preview(
             "links_count": links_count,
             "addresses_count": addresses_count,
             "identifiers_count": identifiers_count,
+            "embeddings": embeddings,
             "ctx": ctx,
         },
     )

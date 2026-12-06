@@ -158,6 +158,22 @@ The re-home is a system operation, not curation: it moves dataset-owned links
 (#592) like any other, unrefused, and the next applier run reconciles them against
 `org_lineage` — a moved link the dataset no longer names is archived (gated).
 
+**Voice embeddings follow the person (#979).** Every `person_embeddings_<model>`
+table cascades on `people`, so before the DELETE `merge_person_into` calls
+[`rehome_person_embeddings`](../src/core/embedding_merge.py) for each table in
+`embedding_model_registry`, deprecated ones included. Live and archived rows move
+with their ids. **Key collision:** the key `(source_service, source_job_id,
+source_segment, person_id, source_ref)`, `NULLS NOT DISTINCT`, spans archived
+rows. Where both people hold a row on one key, the survivor's row stands and the
+loser's is deleted, whatever either row's state. A live loser row under an archived
+survivor twin is the one loss: that voice stops matching until the row is
+restored. Both previews count `moved` / `dropped` / `live_lost` from the same
+predicate. After the merge, a producer write on that key to the survivor answers as
+the survivor's row does: 200 if live, 409 if archived. The embedding routes answer
+404 on the loser's id; `GET /people/{id}` answers 410 + `merged_into`. Guard: a
+merge module's `DELETE FROM people` count may not exceed its
+`rehome_person_embeddings` calls.
+
 **A person's scalars survive the loser (#880).** `notes` append to the survivor's
 under a merge line; `personal_pronouns` fill a NULL survivor from the loser and never
 replace the survivor's own (the observation write's fill-if-empty rule). Both are

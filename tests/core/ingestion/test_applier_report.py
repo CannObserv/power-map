@@ -95,6 +95,7 @@ PREVIEW = {
     "names": [{"id": "01NM", "action": "move", "into": None}],
     "assignments": [{"id": "01RA", "action": "drop", "into": "01RB"}],
     "identifiers": ["01ID"],
+    "embeddings": {"moved": 2, "dropped": 1, "live_lost": 0},
 }
 
 
@@ -252,6 +253,7 @@ def test_the_summary_names_the_phase_what_it_defers_and_each_merge(tmp_path):
     assert "`01ML` → `01MS`" in md
     assert "names: 1 move, 0 dedup" in md and "assignments: 0 move, 1 drop" in md
     assert "identifiers: 1" in md
+    assert "embeddings: 2 move, 1 drop" in md  # #979
     assert "`01MK` → `01MS`" in md and "already merged in PM" in md
 
 
