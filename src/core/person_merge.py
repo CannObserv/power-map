@@ -539,8 +539,7 @@ async def preview_person_merge(db, *, winner_id: str, loser_id: str) -> dict:
     Stated per row for what carries identity — each loser name ``move`` or
     ``dedup`` (with the winner row it collapses into), each loser assignment
     ``move`` or ``drop`` (with its surviving duplicate), the identifiers that
-    move — and as counts for the rest (voice embeddings: moved, dropped as a key
-    twin, and live rows lost to an archived twin, #979). It shares the merge's own predicates
+    move — and as counts for the rest. It shares the merge's own predicates
     (`_LOSER_NAME_TWINS_SQL`, `_CONFLICTING_ASSIGNMENTS_SQL`), so the two cannot
     disagree about which rows collapse; the applier's in-transaction re-diff is
     the check that they did not. Describes the default merge (every loser name
