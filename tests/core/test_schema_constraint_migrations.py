@@ -81,6 +81,12 @@ WHERE conrelid = $1::regclass AND conname = $2
             "chk_person_canonical_name_type",
             ("is_canonical", "'deadname'", "'misspelling'"),
         ),
+        # #972 — the embedding provenance sub-key's shape.
+        (
+            "person_embeddings_pyannote_community_1_embed",
+            "pep_community1_embed_source_ref_check",
+            ("source_ref", "{0,63}"),
+        ),
         # #595 — address standardization provenance, the full value set.
         (
             "addresses",
@@ -366,3 +372,48 @@ async def test_apply_schema_drops_retired_month_requires_year(db_pool):
         # Idempotent: a second apply on the relaxed DB changes nothing.
         await apply_schema(conn)
         assert await conn.fetchval(_CONSTRAINT_COUNT_SQL, table, conname) == 0
+
+
+_EMBED_KEY_DEF_NEW = (
+    "UNIQUE NULLS NOT DISTINCT"
+    " (source_service, source_job_id, source_segment, person_id, source_ref)"
+)
+
+
+async def test_apply_schema_swaps_the_embedding_key_for_the_source_ref_key(db_pool):
+    """#972: an embedding table that predates ``source_ref`` gains the column, its
+    CHECK, and the 5-column ``NULLS NOT DISTINCT`` key under the old key's name.
+
+    Reproduce prod's shape — no ``source_ref`` column (dropping it drops the new
+    key and CHECK with it), the 4-column key re-added under the same name — then
+    assert apply_schema swaps it. The inline change alone no-ops on an existing
+    table. Idempotent: a second apply keeps the same pg_constraint rows, not a
+    DROP + re-ADD that rebuilds the unique index on every restart.
+    """
+    table = "person_embeddings_pyannote_community_1_embed"
+    key = "person_embeddings_pyannote_community_1_embed_source_unique"
+    check = "pep_community1_embed_source_ref_check"
+    oid_sql = "SELECT oid FROM pg_constraint WHERE conrelid = $1::regclass AND conname = $2"
+    column_sql = (
+        "SELECT is_nullable FROM information_schema.columns"
+        " WHERE table_name = $1 AND column_name = 'source_ref'"
+    )
+    async with db_pool.acquire() as conn:
+        await conn.execute(f"ALTER TABLE {table} DROP COLUMN IF EXISTS source_ref")
+        await conn.execute(f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {key}")
+        await conn.execute(
+            f"ALTER TABLE {table} ADD CONSTRAINT {key}"
+            " UNIQUE (source_service, source_job_id, source_segment, person_id)"
+        )
+        assert await conn.fetchval(column_sql, table) is None
+
+        await apply_schema(conn)
+        assert await conn.fetchval(column_sql, table) == "YES"
+        assert await conn.fetchval(_CONSTRAINT_DEF_SQL, table, key) == _EMBED_KEY_DEF_NEW
+        assert await conn.fetchval(_CONSTRAINT_COUNT_SQL, table, check) == 1
+        key_oid = await conn.fetchval(oid_sql, table, key)
+        check_oid = await conn.fetchval(oid_sql, table, check)
+
+        await apply_schema(conn)
+        assert await conn.fetchval(oid_sql, table, key) == key_oid
+        assert await conn.fetchval(oid_sql, table, check) == check_oid

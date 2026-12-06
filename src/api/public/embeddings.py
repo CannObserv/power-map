@@ -8,6 +8,7 @@ from src.api.public.deps import AuthedKey, require_scope
 from src.api.public.ratelimit import BUCKET_EXTRA_KEY
 from src.api.public.responses import CONFLICT, NOT_FOUND
 from src.api.public.schemas import (
+    EMBEDDING_SOURCE_REF_PATTERN,
     EmbeddingArchiveResponse,
     EmbeddingBatchArchiveResponse,
     EmbeddingListItem,
@@ -450,10 +451,11 @@ async def write_person_embedding(
 ) -> EmbeddingWriteResponse:
     """Write a voice embedding observation for a person.
 
-    Idempotent on the (source_service, source_job_id, source_segment, person_id)
-    unique constraint — a duplicate write against an *active* row returns 200 with
-    the existing row's id.  409 if the conflicting row is archived (restore or
-    change the provenance key first).
+    Idempotent on the (source_service, source_job_id, source_segment, person_id,
+    source_ref) unique constraint, NULLS NOT DISTINCT — a missing ``source.ref``
+    is one slot of its own (#972).  A duplicate write against an *active* row
+    returns 200 with the existing row's id.  409 if the conflicting row is
+    archived (restore or change the provenance key first).
     404 if the person does not exist or is archived.
     422 on dimension mismatch, unknown/write-disabled model, or invalid
     embedding (zero vector, non-finite values).
@@ -488,10 +490,10 @@ async def write_person_embedding(
         INSERT INTO {table}
             (id, person_id, embedding, embedding_dim,
              activity_ms, audio_sample_rate_hz,
-             source_service, source_job_id, source_segment,
+             source_service, source_job_id, source_segment, source_ref,
              recorded_at, created_by_key_id)
-        VALUES ($1, $2, $3::vector, $4, $5, $6, $7, $8, $9, $10, $11)
-        ON CONFLICT (source_service, source_job_id, source_segment, person_id)
+        VALUES ($1, $2, $3::vector, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        ON CONFLICT (source_service, source_job_id, source_segment, person_id, source_ref)
         DO NOTHING
         RETURNING id, created_at
         """,
@@ -504,12 +506,15 @@ async def write_person_embedding(
         body.source.service,
         body.source.job_id,
         body.source.segment,
+        body.source.ref,
         body.source.recorded_at,
         auth.key_id,
     )
 
     if row is None:
-        # Conflict — fetch the active existing row only
+        # Conflict — fetch the active existing row only, on the full key. The ref
+        # matches null-safely, as the key does: a no-ref write must never pick up
+        # a ref'd row on the same segment, nor the other way round (#972).
         row = await db.fetchrow(
             f"""
             SELECT id, created_at FROM {table}
@@ -517,12 +522,14 @@ async def write_person_embedding(
               AND source_job_id  = $2
               AND source_segment = $3
               AND person_id      = $4
+              AND source_ref IS NOT DISTINCT FROM $5
               AND archived_at IS NULL
             """,
             body.source.service,
             body.source.job_id,
             body.source.segment,
             person_id,
+            body.source.ref,
         )
         if row is None:
             # The only matching row is archived — the slot is occupied but inactive
@@ -696,7 +703,9 @@ async def batch_soft_delete_embeddings(
 ) -> EmbeddingBatchArchiveResponse:
     """Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.
 
-    Already-archived rows are skipped.  Returns ``archived_count`` (may be 0).
+    Every row under the job goes, whatever its ``source_ref`` (#972) — the
+    no-ref row and every ref'd row alike.  Already-archived rows are skipped.
+    Returns ``archived_count`` (may be 0).
     404 if the person does not exist or is archived.
     """
     meta = _require_model(model_id, registry)
@@ -772,6 +781,8 @@ async def list_person_embeddings(
     include_archived: bool = Query(default=False),
     source_job_id: str | None = Query(default=None),
     source_segment: int | None = Query(default=None),
+    source_ref: str | None = Query(default=None, pattern=EMBEDDING_SOURCE_REF_PATTERN),
+    has_source_ref: bool | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     _auth: AuthedKey = Depends(require_scope("voice_embeddings:read")),
@@ -786,8 +797,17 @@ async def list_person_embeddings(
     batch-delete surface) — omit it to enumerate the person's full set.  Pass
     ``source_segment`` with ``source_job_id`` to pinpoint one provenance row
     (#299 — e.g. finding the archived row behind a write 409 in a single call).
+    ``source_ref`` (#972) narrows to rows with that ref; ``has_source_ref=false``
+    to rows with no ref (the key's null slot — a pre-ref write's 409 recovery),
+    ``true`` to ref'd rows.  Omit both for any.  ``source_ref`` with
+    ``has_source_ref=false`` asks for a ref and no ref at once: 422.
     404 if the person does not exist or is archived.
     """
+    if source_ref is not None and has_source_ref is False:
+        raise HTTPException(
+            status_code=422,
+            detail="source_ref and has_source_ref=false contradict each other",
+        )
     meta = _require_model(model_id, registry)
     table = meta.table_name  # registry-controlled — not user input
     person = await db.fetchrow(
@@ -799,13 +819,15 @@ async def list_person_embeddings(
 
     rows = await db.fetch(
         f"""
-        SELECT id, source_job_id, source_segment, recorded_at,
+        SELECT id, source_job_id, source_segment, source_ref, recorded_at,
                activity_ms, archived_at, created_at
           FROM {table}
          WHERE person_id = $1
            AND ($2 OR archived_at IS NULL)
            AND ($5::text IS NULL OR source_job_id = $5)
            AND ($6::int IS NULL OR source_segment = $6)
+           AND ($7::text IS NULL OR source_ref = $7)
+           AND ($8::bool IS NULL OR (source_ref IS NOT NULL) = $8)
          -- id (ULID PK) is a unique tiebreaker: required so offset pagination
          -- is stable when rows share a created_at, e.g. bulk-ingested from one
          -- job (#297).
@@ -818,6 +840,8 @@ async def list_person_embeddings(
         offset,
         source_job_id,
         source_segment,
+        source_ref,
+        has_source_ref,
     )
 
     has_more = len(rows) > limit
@@ -829,11 +853,15 @@ async def list_person_embeddings(
          WHERE person_id = $1 AND ($2 OR archived_at IS NULL)
            AND ($3::text IS NULL OR source_job_id = $3)
            AND ($4::int IS NULL OR source_segment = $4)
+           AND ($5::text IS NULL OR source_ref = $5)
+           AND ($6::bool IS NULL OR (source_ref IS NOT NULL) = $6)
         """,
         person_id,
         include_archived,
         source_job_id,
         source_segment,
+        source_ref,
+        has_source_ref,
     )
 
     return EmbeddingListResponse(
@@ -843,6 +871,7 @@ async def list_person_embeddings(
                 model_id=model_id,
                 source_job_id=r["source_job_id"],
                 source_segment=r["source_segment"],
+                source_ref=r["source_ref"],
                 recorded_at=r["recorded_at"],
                 activity_ms=r["activity_ms"],
                 archived_at=r["archived_at"],

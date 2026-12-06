@@ -23,6 +23,12 @@ class EmbeddingWriteRequest:
         activity_ms (int):
         audio_sample_rate_hz (int):
         source (EmbeddingSource): Source provenance for a voice embedding observation.
+
+            ``(service, job_id, segment, ref)`` plus the person is the provenance key.
+            ``ref`` (#972) is an optional sub-key, opaque to Power Map, that lets one
+            segment hold several embeddings of one person (e.g. ``span:<digest>``,
+            ``atom:<label>``). Omitted or null is one slot of its own: a writer that
+            never sends a ref sees the pre-#972 key.
     """
 
     model_id: str

@@ -2353,3 +2353,205 @@ async def test_patch_multi_field(client, write_key, patchable_embedding):
     data = r.json()
     assert data["activity_ms"] == 100
     assert data["audio_sample_rate_hz"] == 8000
+
+
+# ---------------------------------------------------------------------------
+# source_ref — an optional sub-key in the provenance key (#972, observo#984)
+# ---------------------------------------------------------------------------
+
+_REF_JOB = "job_ref"
+_REF_SEG = 9
+
+
+async def _write_ref(client, key: str, pid: str, ref: str | None, *, job: str = _REF_JOB):
+    """POST one embedding on (observo, job, _REF_SEG, pid) with ``source.ref`` = ref."""
+    source = {
+        "service": "observo",
+        "job_id": job,
+        "segment": _REF_SEG,
+        "recorded_at": "2026-06-01T00:00:00Z",
+    }
+    if ref is not None:
+        source["ref"] = ref
+    return await client.post(
+        f"/api/v1/people/{pid}/embeddings",
+        json={
+            "model_id": _MODEL_ID,
+            "embedding": _rand_embedding(),
+            "activity_ms": 500,
+            "audio_sample_rate_hz": 16000,
+            "source": source,
+        },
+        headers={"X-API-Key": key},
+    )
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def ref_rows(db, client, write_key):
+    """One person with three rows on one segment: no ref, ``span:a1``, ``atom:SPEAKER_01``.
+
+    Returns (person_id, {ref: embedding_id}).
+    """
+    pid = generate_id()
+    await db.execute("INSERT INTO people (id) VALUES ($1)", pid)
+    ids: dict[str | None, str] = {}
+    for ref in (None, "span:a1", "atom:SPEAKER_01"):
+        r = await _write_ref(client, write_key, pid, ref)
+        assert r.status_code == 200, r.text
+        ids[ref] = r.json()["embedding_id"]
+    return pid, ids
+
+
+async def test_write_two_refs_on_one_key_give_two_rows(ref_rows):
+    """Same (service, job, segment, person), different refs → separate rows."""
+    _, ids = ref_rows
+    assert len(set(ids.values())) == 3
+
+
+@pytest.mark.parametrize("ref", [None, "span:a1", "atom:SPEAKER_01"])
+async def test_write_same_full_key_returns_the_existing_row(client, write_key, ref_rows, ref):
+    """Idempotent per full key — the no-ref case behaves exactly as before #972."""
+    pid, ids = ref_rows
+    r = await _write_ref(client, write_key, pid, ref)
+    assert r.status_code == 200, r.text
+    assert r.json()["embedding_id"] == ids[ref]
+
+
+async def test_write_archived_409_is_per_full_key(client, db, write_key, ref_rows):
+    """An archived ``span:a1`` 409s its own key only; the other refs stay writable."""
+    pid, ids = ref_rows
+    await db.execute(f"UPDATE {_TABLE} SET archived_at=now() WHERE id=$1", ids["span:a1"])
+    try:
+        r = await _write_ref(client, write_key, pid, "span:a1")
+        assert r.status_code == 409
+        assert "archived" in r.json()["detail"].lower()
+        for ref in (None, "atom:SPEAKER_01"):
+            r = await _write_ref(client, write_key, pid, ref)
+            assert r.status_code == 200, r.text
+            assert r.json()["embedding_id"] == ids[ref]
+    finally:
+        await db.execute(f"UPDATE {_TABLE} SET archived_at=NULL WHERE id=$1", ids["span:a1"])
+
+
+async def test_write_archived_no_ref_409_not_answered_by_a_live_ref(
+    client, db, write_key, ref_rows
+):
+    """The conflict fallback matches the ref null-safely: an archived no-ref row 409s
+    even while ref'd rows on the same segment are live — never returns one of them."""
+    pid, ids = ref_rows
+    await db.execute(f"UPDATE {_TABLE} SET archived_at=now() WHERE id=$1", ids[None])
+    try:
+        r = await _write_ref(client, write_key, pid, None)
+        assert r.status_code == 409, r.text
+    finally:
+        await db.execute(f"UPDATE {_TABLE} SET archived_at=NULL WHERE id=$1", ids[None])
+
+
+async def test_write_ref_lands_in_the_row(db, ref_rows):
+    pid, ids = ref_rows
+    stored = await db.fetchval(f"SELECT source_ref FROM {_TABLE} WHERE id=$1", ids["span:a1"])
+    assert stored == "span:a1"
+    assert await db.fetchval(f"SELECT source_ref FROM {_TABLE} WHERE id=$1", ids[None]) is None
+
+
+@pytest.mark.parametrize(
+    "ref",
+    ["", "x" * 65, "span a1", ":span", "span/a1", "spän:1", "-a"],
+)
+async def test_write_422_malformed_ref(client, write_key, two_people, ref):
+    r = await _write_ref(client, write_key, two_people[0], ref, job="job_bad_ref")
+    assert r.status_code == 422, r.text
+
+
+async def test_write_accepts_max_length_ref(client, write_key, two_people):
+    r = await _write_ref(client, write_key, two_people[0], "a" + "b" * 63, job="job_max_ref")
+    assert r.status_code == 200, r.text
+
+
+async def _list(client, key: str, pid: str, **params):
+    return await client.get(
+        f"/api/v1/people/{pid}/embeddings",
+        params={"model_id": _MODEL_ID, **params},
+        headers={"X-API-Key": key},
+    )
+
+
+async def test_list_item_carries_source_ref(client, read_key, ref_rows):
+    pid, ids = ref_rows
+    r = await _list(client, read_key, pid)
+    assert r.status_code == 200
+    by_id = {item["embedding_id"]: item["source_ref"] for item in r.json()["data"]}
+    assert by_id == {eid: ref for ref, eid in ids.items()}
+
+
+async def test_list_filter_source_ref_finds_one_row(client, read_key, ref_rows):
+    """job + segment + ref pinpoints one row — Observo's one-call 409 recovery."""
+    pid, ids = ref_rows
+    r = await _list(
+        client,
+        read_key,
+        pid,
+        source_job_id=_REF_JOB,
+        source_segment=_REF_SEG,
+        source_ref="span:a1",
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["meta"]["count"] == 1
+    assert [i["embedding_id"] for i in body["data"]] == [ids["span:a1"]]
+
+
+async def test_list_filter_has_source_ref_false_finds_the_no_ref_row(client, read_key, ref_rows):
+    """The no-ref case: a pre-ref atom's 409 recovery asks for exactly the null-ref row."""
+    pid, ids = ref_rows
+    r = await _list(
+        client,
+        read_key,
+        pid,
+        source_job_id=_REF_JOB,
+        source_segment=_REF_SEG,
+        has_source_ref="false",
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["meta"]["count"] == 1
+    assert [i["embedding_id"] for i in body["data"]] == [ids[None]]
+
+
+async def test_list_filter_has_source_ref_true_finds_the_refd_rows(client, read_key, ref_rows):
+    pid, ids = ref_rows
+    r = await _list(client, read_key, pid, has_source_ref="true")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["meta"]["count"] == 2
+    assert {i["embedding_id"] for i in body["data"]} == {ids["span:a1"], ids["atom:SPEAKER_01"]}
+
+
+async def test_list_without_ref_filters_means_any(client, read_key, ref_rows):
+    pid, _ = ref_rows
+    r = await _list(client, read_key, pid, source_job_id=_REF_JOB, source_segment=_REF_SEG)
+    assert r.status_code == 200
+    assert r.json()["meta"]["count"] == 3
+
+
+async def test_list_422_source_ref_with_has_source_ref_false(client, read_key, ref_rows):
+    """Asking for a ref and for no ref at once is a contradiction, not an empty page."""
+    pid, _ = ref_rows
+    r = await _list(client, read_key, pid, source_ref="span:a1", has_source_ref="false")
+    assert r.status_code == 422
+
+
+async def test_batch_delete_archives_every_ref_under_the_job(client, db, write_key):
+    """Batch soft-delete by job archives every ref on the job, the no-ref row included."""
+    pid = generate_id()
+    await db.execute("INSERT INTO people (id) VALUES ($1)", pid)
+    for ref in (None, "span:b2", "atom:SPEAKER_00"):
+        r = await _write_ref(client, write_key, pid, ref, job="job_ref_batch")
+        assert r.status_code == 200, r.text
+    r = await client.delete(
+        f"/api/v1/people/{pid}/embeddings",
+        params={"model_id": _MODEL_ID, "source_job_id": "job_ref_batch"},
+        headers={"X-API-Key": write_key},
+    )
+    assert r.status_code == 200
+    assert r.json()["archived_count"] == 3

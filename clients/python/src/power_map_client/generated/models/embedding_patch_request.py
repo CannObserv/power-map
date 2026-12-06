@@ -17,8 +17,8 @@ class EmbeddingPatchRequest:
     """Mutable metadata fields for PATCH /people/{id}/embeddings/{embedding_id}.
 
     At least one field must be provided.  The embedding vector, model_id, and
-    provenance key fields (source_service, source_job_id, source_segment) are
-    identity — not patchable here.
+    provenance key fields (source_service, source_job_id, source_segment,
+    source_ref) are identity — not patchable here.
 
         Attributes:
             activity_ms (int | None | Unset):

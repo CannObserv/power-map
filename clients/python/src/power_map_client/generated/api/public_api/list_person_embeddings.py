@@ -19,6 +19,8 @@ def _get_kwargs(
     include_archived: bool | Unset = False,
     source_job_id: None | str | Unset = UNSET,
     source_segment: int | None | Unset = UNSET,
+    source_ref: None | str | Unset = UNSET,
+    has_source_ref: bool | None | Unset = UNSET,
     limit: int | Unset = 100,
     offset: int | Unset = 0,
 ) -> dict[str, Any]:
@@ -42,6 +44,20 @@ def _get_kwargs(
     else:
         json_source_segment = source_segment
     params["source_segment"] = json_source_segment
+
+    json_source_ref: None | str | Unset
+    if isinstance(source_ref, Unset):
+        json_source_ref = UNSET
+    else:
+        json_source_ref = source_ref
+    params["source_ref"] = json_source_ref
+
+    json_has_source_ref: bool | None | Unset
+    if isinstance(has_source_ref, Unset):
+        json_has_source_ref = UNSET
+    else:
+        json_has_source_ref = has_source_ref
+    params["has_source_ref"] = json_has_source_ref
 
     params["limit"] = limit
 
@@ -118,6 +134,8 @@ def sync_detailed(
     include_archived: bool | Unset = False,
     source_job_id: None | str | Unset = UNSET,
     source_segment: int | None | Unset = UNSET,
+    source_ref: None | str | Unset = UNSET,
+    has_source_ref: bool | None | Unset = UNSET,
     limit: int | Unset = 100,
     offset: int | Unset = 0,
 ) -> Response[EmbeddingListResponse | ErrorDetail | HTTPValidationError]:
@@ -131,6 +149,10 @@ def sync_detailed(
     batch-delete surface) — omit it to enumerate the person's full set.  Pass
     ``source_segment`` with ``source_job_id`` to pinpoint one provenance row
     (#299 — e.g. finding the archived row behind a write 409 in a single call).
+    ``source_ref`` (#972) narrows to rows with that ref; ``has_source_ref=false``
+    to rows with no ref (the key's null slot — a pre-ref write's 409 recovery),
+    ``true`` to ref'd rows.  Omit both for any.  ``source_ref`` with
+    ``has_source_ref=false`` asks for a ref and no ref at once: 422.
     404 if the person does not exist or is archived.
 
     Args:
@@ -139,6 +161,8 @@ def sync_detailed(
         include_archived (bool | Unset):  Default: False.
         source_job_id (None | str | Unset):
         source_segment (int | None | Unset):
+        source_ref (None | str | Unset):
+        has_source_ref (bool | None | Unset):
         limit (int | Unset):  Default: 100.
         offset (int | Unset):  Default: 0.
 
@@ -156,6 +180,8 @@ def sync_detailed(
         include_archived=include_archived,
         source_job_id=source_job_id,
         source_segment=source_segment,
+        source_ref=source_ref,
+        has_source_ref=has_source_ref,
         limit=limit,
         offset=offset,
     )
@@ -175,6 +201,8 @@ def sync(
     include_archived: bool | Unset = False,
     source_job_id: None | str | Unset = UNSET,
     source_segment: int | None | Unset = UNSET,
+    source_ref: None | str | Unset = UNSET,
+    has_source_ref: bool | None | Unset = UNSET,
     limit: int | Unset = 100,
     offset: int | Unset = 0,
 ) -> EmbeddingListResponse | ErrorDetail | HTTPValidationError | None:
@@ -188,6 +216,10 @@ def sync(
     batch-delete surface) — omit it to enumerate the person's full set.  Pass
     ``source_segment`` with ``source_job_id`` to pinpoint one provenance row
     (#299 — e.g. finding the archived row behind a write 409 in a single call).
+    ``source_ref`` (#972) narrows to rows with that ref; ``has_source_ref=false``
+    to rows with no ref (the key's null slot — a pre-ref write's 409 recovery),
+    ``true`` to ref'd rows.  Omit both for any.  ``source_ref`` with
+    ``has_source_ref=false`` asks for a ref and no ref at once: 422.
     404 if the person does not exist or is archived.
 
     Args:
@@ -196,6 +228,8 @@ def sync(
         include_archived (bool | Unset):  Default: False.
         source_job_id (None | str | Unset):
         source_segment (int | None | Unset):
+        source_ref (None | str | Unset):
+        has_source_ref (bool | None | Unset):
         limit (int | Unset):  Default: 100.
         offset (int | Unset):  Default: 0.
 
@@ -214,6 +248,8 @@ def sync(
         include_archived=include_archived,
         source_job_id=source_job_id,
         source_segment=source_segment,
+        source_ref=source_ref,
+        has_source_ref=has_source_ref,
         limit=limit,
         offset=offset,
     ).parsed
@@ -227,6 +263,8 @@ async def asyncio_detailed(
     include_archived: bool | Unset = False,
     source_job_id: None | str | Unset = UNSET,
     source_segment: int | None | Unset = UNSET,
+    source_ref: None | str | Unset = UNSET,
+    has_source_ref: bool | None | Unset = UNSET,
     limit: int | Unset = 100,
     offset: int | Unset = 0,
 ) -> Response[EmbeddingListResponse | ErrorDetail | HTTPValidationError]:
@@ -240,6 +278,10 @@ async def asyncio_detailed(
     batch-delete surface) — omit it to enumerate the person's full set.  Pass
     ``source_segment`` with ``source_job_id`` to pinpoint one provenance row
     (#299 — e.g. finding the archived row behind a write 409 in a single call).
+    ``source_ref`` (#972) narrows to rows with that ref; ``has_source_ref=false``
+    to rows with no ref (the key's null slot — a pre-ref write's 409 recovery),
+    ``true`` to ref'd rows.  Omit both for any.  ``source_ref`` with
+    ``has_source_ref=false`` asks for a ref and no ref at once: 422.
     404 if the person does not exist or is archived.
 
     Args:
@@ -248,6 +290,8 @@ async def asyncio_detailed(
         include_archived (bool | Unset):  Default: False.
         source_job_id (None | str | Unset):
         source_segment (int | None | Unset):
+        source_ref (None | str | Unset):
+        has_source_ref (bool | None | Unset):
         limit (int | Unset):  Default: 100.
         offset (int | Unset):  Default: 0.
 
@@ -265,6 +309,8 @@ async def asyncio_detailed(
         include_archived=include_archived,
         source_job_id=source_job_id,
         source_segment=source_segment,
+        source_ref=source_ref,
+        has_source_ref=has_source_ref,
         limit=limit,
         offset=offset,
     )
@@ -282,6 +328,8 @@ async def asyncio(
     include_archived: bool | Unset = False,
     source_job_id: None | str | Unset = UNSET,
     source_segment: int | None | Unset = UNSET,
+    source_ref: None | str | Unset = UNSET,
+    has_source_ref: bool | None | Unset = UNSET,
     limit: int | Unset = 100,
     offset: int | Unset = 0,
 ) -> EmbeddingListResponse | ErrorDetail | HTTPValidationError | None:
@@ -295,6 +343,10 @@ async def asyncio(
     batch-delete surface) — omit it to enumerate the person's full set.  Pass
     ``source_segment`` with ``source_job_id`` to pinpoint one provenance row
     (#299 — e.g. finding the archived row behind a write 409 in a single call).
+    ``source_ref`` (#972) narrows to rows with that ref; ``has_source_ref=false``
+    to rows with no ref (the key's null slot — a pre-ref write's 409 recovery),
+    ``true`` to ref'd rows.  Omit both for any.  ``source_ref`` with
+    ``has_source_ref=false`` asks for a ref and no ref at once: 422.
     404 if the person does not exist or is archived.
 
     Args:
@@ -303,6 +355,8 @@ async def asyncio(
         include_archived (bool | Unset):  Default: False.
         source_job_id (None | str | Unset):
         source_segment (int | None | Unset):
+        source_ref (None | str | Unset):
+        has_source_ref (bool | None | Unset):
         limit (int | Unset):  Default: 100.
         offset (int | Unset):  Default: 0.
 
@@ -322,6 +376,8 @@ async def asyncio(
             include_archived=include_archived,
             source_job_id=source_job_id,
             source_segment=source_segment,
+            source_ref=source_ref,
+            has_source_ref=has_source_ref,
             limit=limit,
             offset=offset,
         )

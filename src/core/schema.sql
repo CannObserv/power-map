@@ -3656,6 +3656,7 @@ CREATE TABLE IF NOT EXISTS person_embeddings_pyannote_community_1_embed (
     source_service       TEXT        NOT NULL,
     source_job_id        TEXT        NOT NULL,
     source_segment       INT         NOT NULL,
+    source_ref           TEXT,       -- #972; NULL = the whole segment's appearance (pre-#972 shape)
     recorded_at          TIMESTAMPTZ NOT NULL,
 
     created_by_key_id    CHAR(26)    REFERENCES api_keys(id) ON DELETE SET NULL,  -- #543; NULL = writing key since deleted
@@ -3663,8 +3664,13 @@ CREATE TABLE IF NOT EXISTS person_embeddings_pyannote_community_1_embed (
     archived_at          TIMESTAMPTZ,
     meta                 JSONB       NOT NULL DEFAULT '{}'::jsonb,
 
+    -- A new model's table is hand-written here too (the registry holds names
+    -- only): copy this key, the source_ref CHECK and the #972 block below.
     CONSTRAINT person_embeddings_pyannote_community_1_embed_source_unique
-        UNIQUE (source_service, source_job_id, source_segment, person_id)
+        UNIQUE NULLS NOT DISTINCT
+        (source_service, source_job_id, source_segment, person_id, source_ref),
+    CONSTRAINT pep_community1_embed_source_ref_check
+        CHECK (source_ref ~ '^[A-Za-z0-9][A-Za-z0-9:_.-]{0,63}$')
 );
 
 DO $$ BEGIN
@@ -3714,6 +3720,44 @@ BEGIN
         ALTER TABLE person_embeddings_pyannote_community_1_embed
             ADD CONSTRAINT person_embeddings_pyannote_community_1_e_created_by_key_id_fkey
             FOREIGN KEY (created_by_key_id) REFERENCES api_keys(id) ON DELETE SET NULL;
+    END IF;
+END $$;
+
+-- Migration (#972, observo#984): an optional provenance sub-key. One 60 s
+-- segment can hold several embeddings of one person — a diarized atom and
+-- operator-moved spans, or two atoms of one split voice — and the 4-column key
+-- held one vector for good. source_ref joins the key; NULLS NOT DISTINCT keeps a
+-- missing ref one slot, so every pre-#972 row and ref-less writer behaves as
+-- before (idempotent per full key, archived 409 per full key). The swap cannot
+-- fail on existing rows: all have a NULL ref, and the old key was stricter.
+-- CREATE TABLE IF NOT EXISTS no-ops on the existing table, so all three halves
+-- are reconciled here; the key is matched by its definition, so a correct table
+-- keeps its constraint (and its unique index) untouched. No set_updated_at()
+-- trigger on this table (no updated_at column).
+ALTER TABLE person_embeddings_pyannote_community_1_embed
+    ADD COLUMN IF NOT EXISTS source_ref TEXT;
+
+DO $$ BEGIN
+    ALTER TABLE person_embeddings_pyannote_community_1_embed
+        ADD CONSTRAINT pep_community1_embed_source_ref_check
+        CHECK (source_ref ~ '^[A-Za-z0-9][A-Za-z0-9:_.-]{0,63}$');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'person_embeddings_pyannote_community_1_embed'::regclass
+          AND conname  = 'person_embeddings_pyannote_community_1_embed_source_unique'
+          AND pg_get_constraintdef(oid) =
+              'UNIQUE NULLS NOT DISTINCT (source_service, source_job_id, source_segment, person_id, source_ref)'
+    ) THEN
+        ALTER TABLE person_embeddings_pyannote_community_1_embed
+            DROP CONSTRAINT IF EXISTS person_embeddings_pyannote_community_1_embed_source_unique;
+        ALTER TABLE person_embeddings_pyannote_community_1_embed
+            ADD CONSTRAINT person_embeddings_pyannote_community_1_embed_source_unique
+            UNIQUE NULLS NOT DISTINCT
+            (source_service, source_job_id, source_segment, person_id, source_ref);
     END IF;
 END $$;
 
