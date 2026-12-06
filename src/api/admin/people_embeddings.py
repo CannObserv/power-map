@@ -67,7 +67,7 @@ async def fetch_person_embeddings(
         recs = await db.fetch(
             f"""
             SELECT id, left(embedding::text, 10) AS vector_preview,
-                   source_service, source_job_id, source_segment,
+                   source_service, source_job_id, source_segment, source_ref,
                    recorded_at, created_at, archived_at
               FROM {table}
              WHERE person_id = $1 AND ($2 OR archived_at IS NULL)

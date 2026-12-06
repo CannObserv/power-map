@@ -100,10 +100,11 @@ def sync_detailed(
 
      Write a voice embedding observation for a person.
 
-    Idempotent on the (source_service, source_job_id, source_segment, person_id)
-    unique constraint — a duplicate write against an *active* row returns 200 with
-    the existing row's id.  409 if the conflicting row is archived (restore or
-    change the provenance key first).
+    Idempotent on the (source_service, source_job_id, source_segment, person_id,
+    source_ref) unique constraint, NULLS NOT DISTINCT — a missing ``source.ref``
+    is one slot of its own (#972).  A duplicate write against an *active* row
+    returns 200 with the existing row's id.  409 if the conflicting row is
+    archived (restore or change the provenance key first).
     404 if the person does not exist or is archived.
     422 on dimension mismatch, unknown/write-disabled model, or invalid
     embedding (zero vector, non-finite values).
@@ -142,10 +143,11 @@ def sync(
 
      Write a voice embedding observation for a person.
 
-    Idempotent on the (source_service, source_job_id, source_segment, person_id)
-    unique constraint — a duplicate write against an *active* row returns 200 with
-    the existing row's id.  409 if the conflicting row is archived (restore or
-    change the provenance key first).
+    Idempotent on the (source_service, source_job_id, source_segment, person_id,
+    source_ref) unique constraint, NULLS NOT DISTINCT — a missing ``source.ref``
+    is one slot of its own (#972).  A duplicate write against an *active* row
+    returns 200 with the existing row's id.  409 if the conflicting row is
+    archived (restore or change the provenance key first).
     404 if the person does not exist or is archived.
     422 on dimension mismatch, unknown/write-disabled model, or invalid
     embedding (zero vector, non-finite values).
@@ -179,10 +181,11 @@ async def asyncio_detailed(
 
      Write a voice embedding observation for a person.
 
-    Idempotent on the (source_service, source_job_id, source_segment, person_id)
-    unique constraint — a duplicate write against an *active* row returns 200 with
-    the existing row's id.  409 if the conflicting row is archived (restore or
-    change the provenance key first).
+    Idempotent on the (source_service, source_job_id, source_segment, person_id,
+    source_ref) unique constraint, NULLS NOT DISTINCT — a missing ``source.ref``
+    is one slot of its own (#972).  A duplicate write against an *active* row
+    returns 200 with the existing row's id.  409 if the conflicting row is
+    archived (restore or change the provenance key first).
     404 if the person does not exist or is archived.
     422 on dimension mismatch, unknown/write-disabled model, or invalid
     embedding (zero vector, non-finite values).
@@ -219,10 +222,11 @@ async def asyncio(
 
      Write a voice embedding observation for a person.
 
-    Idempotent on the (source_service, source_job_id, source_segment, person_id)
-    unique constraint — a duplicate write against an *active* row returns 200 with
-    the existing row's id.  409 if the conflicting row is archived (restore or
-    change the provenance key first).
+    Idempotent on the (source_service, source_job_id, source_segment, person_id,
+    source_ref) unique constraint, NULLS NOT DISTINCT — a missing ``source.ref``
+    is one slot of its own (#972).  A duplicate write against an *active* row
+    returns 200 with the existing row's id.  409 if the conflicting row is
+    archived (restore or change the provenance key first).
     404 if the person does not exist or is archived.
     422 on dimension mismatch, unknown/write-disabled model, or invalid
     embedding (zero vector, non-finite values).

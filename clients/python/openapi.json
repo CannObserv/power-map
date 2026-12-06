@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "power-map",
-    "version": "0.93.3"
+    "version": "0.94.0"
   },
   "paths": {
     "/health": {
@@ -1323,7 +1323,7 @@
           "public-api"
         ],
         "summary": "Write Person Embedding",
-        "description": "Write a voice embedding observation for a person.\n\nIdempotent on the (source_service, source_job_id, source_segment, person_id)\nunique constraint — a duplicate write against an *active* row returns 200 with\nthe existing row's id.  409 if the conflicting row is archived (restore or\nchange the provenance key first).\n404 if the person does not exist or is archived.\n422 on dimension mismatch, unknown/write-disabled model, or invalid\nembedding (zero vector, non-finite values).",
+        "description": "Write a voice embedding observation for a person.\n\nIdempotent on the (source_service, source_job_id, source_segment, person_id,\nsource_ref) unique constraint, NULLS NOT DISTINCT — a missing ``source.ref``\nis one slot of its own (#972).  A duplicate write against an *active* row\nreturns 200 with the existing row's id.  409 if the conflicting row is\narchived (restore or change the provenance key first).\n404 if the person does not exist or is archived.\n422 on dimension mismatch, unknown/write-disabled model, or invalid\nembedding (zero vector, non-finite values).",
         "operationId": "writePersonEmbedding",
         "security": [
           {
@@ -1430,7 +1430,7 @@
           "public-api"
         ],
         "summary": "Batch Soft Delete Embeddings",
-        "description": "Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.\n\nAlready-archived rows are skipped.  Returns ``archived_count`` (may be 0).\n404 if the person does not exist or is archived.",
+        "description": "Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.\n\nEvery row under the job goes, whatever its ``source_ref`` (#972) — the\nno-ref row and every ref'd row alike.  Already-archived rows are skipped.\nReturns ``archived_count`` (may be 0).\n404 if the person does not exist or is archived.",
         "operationId": "batchSoftDeletePersonEmbeddings",
         "security": [
           {
@@ -1535,7 +1535,7 @@
           "public-api"
         ],
         "summary": "List Person Embeddings",
-        "description": "List voice embeddings for a person.\n\nBy default returns only active (non-archived) rows.  Pass\n``include_archived=true`` to include archived rows.  Pass ``source_job_id``\nto restrict the list to a single provenance job (index-backed; mirrors the\nbatch-delete surface) — omit it to enumerate the person's full set.  Pass\n``source_segment`` with ``source_job_id`` to pinpoint one provenance row\n(#299 — e.g. finding the archived row behind a write 409 in a single call).\n404 if the person does not exist or is archived.",
+        "description": "List voice embeddings for a person.\n\nBy default returns only active (non-archived) rows.  Pass\n``include_archived=true`` to include archived rows.  Pass ``source_job_id``\nto restrict the list to a single provenance job (index-backed; mirrors the\nbatch-delete surface) — omit it to enumerate the person's full set.  Pass\n``source_segment`` with ``source_job_id`` to pinpoint one provenance row\n(#299 — e.g. finding the archived row behind a write 409 in a single call).\n``source_ref`` (#972) narrows to rows with that ref; ``has_source_ref=false``\nto rows with no ref (the key's null slot — a pre-ref write's 409 recovery),\n``true`` to ref'd rows.  Omit both for any.  ``source_ref`` with\n``has_source_ref=false`` asks for a ref and no ref at once: 422.\n404 if the person does not exist or is archived.",
         "operationId": "listPersonEmbeddings",
         "security": [
           {
@@ -1601,6 +1601,39 @@
                 }
               ],
               "title": "Source Segment"
+            }
+          },
+          {
+            "name": "source_ref",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9:_.-]{0,63}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Ref"
+            }
+          },
+          {
+            "name": "has_source_ref",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Has Source Ref"
             }
           },
           {
@@ -6036,6 +6069,17 @@
             "type": "integer",
             "title": "Source Segment"
           },
+          "source_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Ref"
+          },
           "recorded_at": {
             "type": "string",
             "format": "date-time",
@@ -6069,6 +6113,7 @@
           "model_id",
           "source_job_id",
           "source_segment",
+          "source_ref",
           "recorded_at",
           "activity_ms",
           "archived_at",
@@ -6139,7 +6184,7 @@
         },
         "type": "object",
         "title": "EmbeddingPatchRequest",
-        "description": "Mutable metadata fields for PATCH /people/{id}/embeddings/{embedding_id}.\n\nAt least one field must be provided.  The embedding vector, model_id, and\nprovenance key fields (source_service, source_job_id, source_segment) are\nidentity — not patchable here."
+        "description": "Mutable metadata fields for PATCH /people/{id}/embeddings/{embedding_id}.\n\nAt least one field must be provided.  The embedding vector, model_id, and\nprovenance key fields (source_service, source_job_id, source_segment,\nsource_ref) are identity — not patchable here."
       },
       "EmbeddingPatchResponse": {
         "properties": {
@@ -6260,6 +6305,19 @@
             "type": "string",
             "format": "date-time",
             "title": "Recorded At"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9:_.-]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref",
+            "description": "Optional provenance sub-key (#972): 1-64 characters, ASCII letters, digits and `:_.-`, starting with a letter or digit."
           }
         },
         "type": "object",
@@ -6270,7 +6328,7 @@
           "recorded_at"
         ],
         "title": "EmbeddingSource",
-        "description": "Source provenance for a voice embedding observation."
+        "description": "Source provenance for a voice embedding observation.\n\n``(service, job_id, segment, ref)`` plus the person is the provenance key.\n``ref`` (#972) is an optional sub-key, opaque to Power Map, that lets one\nsegment hold several embeddings of one person (e.g. ``span:<digest>``,\n``atom:<label>``). Omitted or null is one slot of its own: a writer that\nnever sends a ref sees the pre-#972 key."
       },
       "EmbeddingWriteRequest": {
         "properties": {
