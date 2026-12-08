@@ -214,6 +214,11 @@ versions are the ones it offered (`currency`, #535).
   and the relationships the #301 trigger archives with it, which a restore does
   not revive. A date that shrinks a span's window clamps its relationships, or
   archives those left with no window.
+  **A moved `span_key`** (usa-wa deepened a tenure, so its start biennium and its
+  key changed) is such an archive plus a create under a new PM id. To keep the
+  row, re-point its anchor first, then rebuild:
+  `scripts/repoint_assignment_anchors.py <old,new CSV>` (dry by default; #993's
+  pairs are `docs/research/span-key-repoint/993-house-seats.csv`).
 - **Org links (#592).** A child binding archives too: a link between two
   in-scope orgs that the snapshot dropped (usa-wa superseded it) is an
   `archive` of that `entity_events` row, counted under `archives` — so the
