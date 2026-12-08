@@ -54,7 +54,7 @@ async def check_role_title(
     db: asyncpg.Connection, organization_id: str, title: str, *, role_type: str | None = None
 ) -> TitleCheck:
     """What a plain role create of *title* at *organization_id* would do; writes nothing."""
-    parts = double_role_parts(title) if title else None
+    parts = double_role_parts(title)
     plan = await plan_role(db, organization_id, title, role_type=role_type)
     if plan.refusal is not None:
         return TitleCheck(parts, "reject", reason_code=plan.refusal.code)
