@@ -162,7 +162,7 @@ Deletes/removes flash **`success`** (the body — "removed"/"deleted" — carrie
 
 ### Page header sync
 
-On any mutation route that may change an org's canonical name or acronym, pass `extra=await org_header_extra(org_id, db)` to `flash_trigger` (from `src.api.admin.deps`). Returns `{"updateOrgHeader": {"display": ...}}`; `org-detail.js` handles the event and updates `#page-heading`, `#breadcrumb-current`, and `document.title` in-place. Equivalent `person_header_extra` for person routes; a role's title save passes `role_header_extra(title)` (`roles_shared.py`, `updateRoleHeader` → `role-detail.js`, #991) — the title is the role's display name, so it needs no view read. → `docs/HTMX.md` § Per-Entity Live Header Sync for full client-side pattern.
+On any mutation route that may change an org's canonical name or acronym, pass `extra=await org_header_extra(org_id, db)` to `flash_trigger` (from `src.api.admin.deps`). Returns `{"updateOrgHeader": {"display": ...}}`; `org-detail.js` handles the event and updates `#page-heading`, `#breadcrumb-current`, and `document.title` in-place. Same for people (`person_header_extra`) and roles (`role_header_extra`, #991). Client side → `docs/HTMX.md` § Per-Entity Live Header Sync.
 
 ### Dup count cache
 
