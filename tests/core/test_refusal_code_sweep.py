@@ -9,7 +9,9 @@ file under ``src/`` and fails on:
   member (``ObservationRejected.of(refusal)`` is the other door, and takes one);
 - a rejected ``ObservationResponse(...)`` with no ``reason_code=``;
 - a resolver's ``Disposition.REJECTED`` answer whose reason is a bare string
-  rather than a ``Refusal`` carrying its code.
+  rather than a ``Refusal`` carrying its code;
+- a ``RolePlan(refusal=...)`` (``plan_role``, #987) whose refusal isn't a
+  ``Refusal(...)`` built in place.
 """
 
 import ast
@@ -43,9 +45,12 @@ def _is_rejected_marker(node: ast.AST) -> bool:
 
 
 def _is_refusal(node: ast.AST) -> bool:
-    """A ``Refusal(...)`` built here, or a name the resolver typed ``Refusal | None``."""
+    """A ``Refusal(...)`` built here, a name the resolver typed ``Refusal | None``,
+    or a ``RolePlan``'s ``.refusal`` (#987), which this sweep holds to a ``Refusal``."""
     if isinstance(node, ast.Call):
         return isinstance(node.func, ast.Name) and node.func.id == "Refusal"
+    if isinstance(node, ast.Attribute):
+        return node.attr == "refusal"
     return isinstance(node, ast.Name)
 
 
@@ -73,6 +78,12 @@ def _violations(path: Path) -> list[str]:
             ):
                 if len(node.args) < 3 or not _is_refusal(node.args[2]):
                     out.append(f"{where} REJECTED AssignmentResolution without a Refusal")
+            if node.func.id == "RolePlan":
+                refusal = {k.arg: k.value for k in node.keywords}.get("refusal")
+                if refusal is not None and not (
+                    isinstance(refusal, ast.Call) and _is_refusal(refusal)
+                ):
+                    out.append(f"{where} RolePlan refusal without a Refusal")
         if isinstance(node, ast.Tuple) and any(_is_rejected_marker(e) for e in node.elts):
             if not _is_refusal(node.elts[-1]):
                 out.append(f"{where} REJECTED answer without a Refusal")
@@ -92,6 +103,7 @@ def test_the_sweep_sees_the_refusal_sites():
     text = Path("src/core/observation.py").read_text()
     assert "ObservationRejected(ObservationReasonCode." in text
     assert "Disposition.REJECTED, Refusal(" in text
+    assert "RolePlan(refusal=Refusal(" in " ".join(text.split())
 
 
 def test_sweep_catches_a_bare_string_raise(tmp_path):
@@ -123,5 +135,14 @@ def test_sweep_passes_the_coded_forms(tmp_path):
         "raise ObservationRejected.of(reason)\n"
         'ObservationResponse(disposition="rejected", reason="x", reason_code=c)\n'
         "def f():\n    return '', Disposition.REJECTED, Refusal(ObservationReasonCode.X)\n"
+        "def g():\n    return RolePlan(refusal=Refusal(ObservationReasonCode.X))\n"
+        "def h():\n    return '', Disposition.REJECTED, plan.refusal\n"
     )
     assert _sweep([ok]) == []
+
+
+def test_sweep_catches_a_bare_string_role_plan_refusal(tmp_path):
+    """#987: resolve_role's refusals are decided in plan_role, as ``RolePlan(refusal=...)``."""
+    stray = tmp_path / "stray.py"
+    stray.write_text('def f():\n    return RolePlan(refusal="title_required")\n')
+    assert len(_sweep([stray])) == 1

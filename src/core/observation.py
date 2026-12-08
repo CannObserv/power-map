@@ -1163,60 +1163,47 @@ async def write_org_acronyms(
             )
 
 
-async def resolve_role(
+@dataclass(frozen=True)
+class RolePlan:
+    """What :func:`resolve_role` would do, decided without writing (#987).
+
+    Exactly one outcome: ``refusal`` set (rejected), ``existing_id`` set (an
+    active match: attach, filling ``role_type_id`` in place when
+    ``upgrade_type`` says so, #266), or neither (create, with ``role_type_id``
+    and the normalized ``qualifier``).
+    """
+
+    refusal: Refusal | None = None
+    existing_id: str | None = None
+    upgrade_type: bool = False
+    role_type_id: str | None = None
+    qualifier: str | None = None
+
+
+async def plan_role(
     conn,
     organization_id: str,
     title: str | None,
     *,
-    notes: str | None = None,
-    established_on: date | None = None,
-    abolished_on: date | None = None,
     role_type: str | None = None,
     jurisdiction_id: str | None = None,
     qualifier: str | None = None,
-) -> tuple[str, Disposition, Refusal | None]:
-    """Match or create a role.
+) -> RolePlan:
+    """Decide, read-only, what :func:`resolve_role` does with these keys.
 
-    Roles without a jurisdiction (jurisdiction_id is None) match by
-    (organization_id, lower(title)). Roles with a jurisdiction (jurisdiction_id
-    set) match on the structural tuple (organization_id, role_type, jurisdiction,
-    qualifier), so distinct roles sharing a title never collapse — e.g. the two
-    positions of a per-position office in one district — and a title-only
-    submission never attaches to a role with a jurisdiction.
-
-    ``title`` is **required** on every create (#497). PM used to synthesize a
-    canonical title for a jurisdictional role and prefer it over the observer's
-    (#267); the dataset-subscription design (#490) retracts that — the producer
-    owns the title, and the curation overlay is where PM overrides it — so the
-    resolver stores what it is given and rejects ``title_required`` when it is
-    given nothing.
-
-    Jurisdiction history: a superseded/redistricted district row stays
-    ``archived_at IS NULL`` (supersession is tracked via ``superseded_at`` /
-    ``valid_until`` / lineage edges, not soft-delete), so it remains a valid
-    reference — historical roles can be created against the district that was in
-    effect. Only a truly archived (soft-deleted) district is rejected.
-
-    A typed observation that matches an *untyped* non-jurisdictional role fills
-    its ``role_type_id`` in place (upgrade-on-match, #266) — only a NULL is filled,
-    never a reclassification — so ongoing ingest self-classifies legacy rows.
-
-    Returns (role_id, disposition, reason).
-    disposition is AUTO_ATTACHED if an active (non-archived) match is found,
-    NEW if created, REJECTED if a referenced entity is missing/archived, a role
-    with a jurisdiction omits its role type, or a jurisdictional observation of a
-    ``requires_qualifier`` office omits the qualifier (``qualifier_required``,
-    #273). reason is a ``Refusal`` on REJECTED (#882), None otherwise.
+    Every check the create makes and the match it attaches to, in the create's
+    order; :func:`resolve_role` only carries the plan out. The role title check
+    (``src.core.role_title_check``, #987) reads the same plan, so it can't
+    answer differently from a create.
     """
     org_exists = await conn.fetchval(
         "SELECT 1 FROM organizations WHERE id=$1 AND archived_at IS NULL", organization_id
     )
     if not org_exists:
-        logger.warning("resolve_role: unknown organization_id=%r", organization_id)
-        return (
-            "",
-            Disposition.REJECTED,
-            Refusal(ObservationReasonCode.ORG_NOT_FOUND, f"org_not_found: {organization_id!r}"),
+        return RolePlan(
+            refusal=Refusal(
+                ObservationReasonCode.ORG_NOT_FOUND, f"org_not_found: {organization_id!r}"
+            )
         )
 
     role_type_id: str | None = None
@@ -1228,12 +1215,10 @@ async def resolve_role(
             role_type,
         )
         if rt is None:
-            return (
-                "",
-                Disposition.REJECTED,
-                Refusal(
+            return RolePlan(
+                refusal=Refusal(
                     ObservationReasonCode.ROLE_TYPE_NOT_FOUND, f"role_type_not_found: {role_type!r}"
-                ),
+                )
             )
         role_type_id = rt["id"]
         requires_qualifier = rt["requires_qualifier"]
@@ -1244,28 +1229,22 @@ async def resolve_role(
             "SELECT archived_at, slug FROM jurisdictions WHERE id=$1", jurisdiction_id
         )
         if jur is None:
-            return (
-                "",
-                Disposition.REJECTED,
-                Refusal(
+            return RolePlan(
+                refusal=Refusal(
                     ObservationReasonCode.JURISDICTION_NOT_FOUND,
                     f"jurisdiction_not_found: {jurisdiction_id!r}",
-                ),
+                )
             )
         if jur["archived_at"] is not None:
-            return (
-                "",
-                Disposition.REJECTED,
-                Refusal(
+            return RolePlan(
+                refusal=Refusal(
                     ObservationReasonCode.JURISDICTION_ARCHIVED,
                     f"jurisdiction_archived: {jurisdiction_id!r}",
-                ),
+                )
             )
         if role_type_id is None:
-            return (
-                "",
-                Disposition.REJECTED,
-                Refusal(ObservationReasonCode.ROLE_TYPE_REQUIRED_FOR_JURISDICTION),
+            return RolePlan(
+                refusal=Refusal(ObservationReasonCode.ROLE_TYPE_REQUIRED_FOR_JURISDICTION)
             )
         # A per-position office needs a qualifier; without
         # one, a create would mint a spurious positionless seat (#267/#273).
@@ -1274,13 +1253,11 @@ async def resolve_role(
         # None, but a direct caller might not) so it can't slip past as a distinct
         # blank-qualifier seat.
         if requires_qualifier and not (qualifier or "").strip():
-            return (
-                "",
-                Disposition.REJECTED,
-                Refusal(
+            return RolePlan(
+                refusal=Refusal(
                     ObservationReasonCode.QUALIFIER_REQUIRED,
                     f"qualifier_required: role_type={role_type!r}",
-                ),
+                )
             )
         # The mirror (#302): a positionless office must REFUSE a qualifier, not
         # merely tolerate its absence. requires_qualifier=False only permits NULL;
@@ -1288,13 +1265,11 @@ async def resolve_role(
         # for the district. Blank is absence, so it falls through to the normal
         # positionless create rather than rejecting.
         if forbids_qualifier and (qualifier or "").strip():
-            return (
-                "",
-                Disposition.REJECTED,
-                Refusal(
+            return RolePlan(
+                refusal=Refusal(
                     ObservationReasonCode.QUALIFIER_FORBIDDEN,
                     f"qualifier_forbidden: role_type={role_type!r}",
-                ),
+                )
             )
         # Blank is absence everywhere downstream — match key, stored value, title
         # synthesis. Normalize once here so a direct caller's "" can't persist as
@@ -1347,26 +1322,95 @@ async def resolve_role(
         # reclassification of an already-typed row (which would silently rewrite a
         # human/prior classification). The jurisdictional branch already matches on
         # role_type, so this applies solely to the (org, title) path.
-        if (
-            jurisdiction_id is None
-            and role_type_id is not None
-            and existing["role_type_id"] is None
-        ):
-            await conn.execute(
-                "UPDATE roles SET role_type_id=$1 WHERE id=$2", role_type_id, existing["id"]
-            )
-            logger.info(
-                "Upgraded untyped role id=%s to role_type=%s via matched observation",
-                existing["id"],
-                role_type,
-            )
-        return existing["id"], Disposition.AUTO_ATTACHED, None
+        return RolePlan(
+            existing_id=existing["id"],
+            upgrade_type=(
+                jurisdiction_id is None
+                and role_type_id is not None
+                and existing["role_type_id"] is None
+            ),
+            role_type_id=role_type_id,
+        )
 
     if not title:
         # Required on every create (#497). For a plain role it is the match key;
         # for a role with a jurisdiction it is the producer's to supply — PM no
         # longer synthesizes one (#267, retracted by #490).
-        return "", Disposition.REJECTED, Refusal(ObservationReasonCode.TITLE_REQUIRED)
+        return RolePlan(refusal=Refusal(ObservationReasonCode.TITLE_REQUIRED))
+
+    return RolePlan(role_type_id=role_type_id, qualifier=qualifier)
+
+
+async def resolve_role(
+    conn,
+    organization_id: str,
+    title: str | None,
+    *,
+    notes: str | None = None,
+    established_on: date | None = None,
+    abolished_on: date | None = None,
+    role_type: str | None = None,
+    jurisdiction_id: str | None = None,
+    qualifier: str | None = None,
+) -> tuple[str, Disposition, Refusal | None]:
+    """Match or create a role.
+
+    Roles without a jurisdiction (jurisdiction_id is None) match by
+    (organization_id, lower(title)). Roles with a jurisdiction (jurisdiction_id
+    set) match on the structural tuple (organization_id, role_type, jurisdiction,
+    qualifier), so distinct roles sharing a title never collapse — e.g. the two
+    positions of a per-position office in one district — and a title-only
+    submission never attaches to a role with a jurisdiction.
+
+    ``title`` is **required** on every create (#497). PM used to synthesize a
+    canonical title for a jurisdictional role and prefer it over the observer's
+    (#267); the dataset-subscription design (#490) retracts that — the producer
+    owns the title, and the curation overlay is where PM overrides it — so the
+    resolver stores what it is given and rejects ``title_required`` when it is
+    given nothing.
+
+    Jurisdiction history: a superseded/redistricted district row stays
+    ``archived_at IS NULL`` (supersession is tracked via ``superseded_at`` /
+    ``valid_until`` / lineage edges, not soft-delete), so it remains a valid
+    reference — historical roles can be created against the district that was in
+    effect. Only a truly archived (soft-deleted) district is rejected.
+
+    A typed observation that matches an *untyped* non-jurisdictional role fills
+    its ``role_type_id`` in place (upgrade-on-match, #266) — only a NULL is filled,
+    never a reclassification — so ongoing ingest self-classifies legacy rows.
+
+    Returns (role_id, disposition, reason).
+    disposition is AUTO_ATTACHED if an active (non-archived) match is found,
+    NEW if created, REJECTED if a referenced entity is missing/archived, a role
+    with a jurisdiction omits its role type, or a jurisdictional observation of a
+    ``requires_qualifier`` office omits the qualifier (``qualifier_required``,
+    #273). reason is a ``Refusal`` on REJECTED (#882), None otherwise.
+    """
+    plan = await plan_role(
+        conn,
+        organization_id,
+        title,
+        role_type=role_type,
+        jurisdiction_id=jurisdiction_id,
+        qualifier=qualifier,
+    )
+    if plan.refusal is not None:
+        if plan.refusal.code is ObservationReasonCode.ORG_NOT_FOUND:
+            logger.warning("resolve_role: unknown organization_id=%r", organization_id)
+        return "", Disposition.REJECTED, plan.refusal
+    if plan.existing_id is not None:
+        if plan.upgrade_type:
+            await conn.execute(
+                "UPDATE roles SET role_type_id=$1 WHERE id=$2",
+                plan.role_type_id,
+                plan.existing_id,
+            )
+            logger.info(
+                "Upgraded untyped role id=%s to role_type=%s via matched observation",
+                plan.existing_id,
+                role_type,
+            )
+        return plan.existing_id, Disposition.AUTO_ATTACHED, None
 
     role_id = generate_id()
     await conn.execute(
@@ -1380,9 +1424,9 @@ async def resolve_role(
         notes,
         established_on,
         abolished_on,
-        role_type_id,
+        plan.role_type_id,
         jurisdiction_id,
-        qualifier,
+        plan.qualifier,
     )
     wake()  # #303: suggest its type soon (the drainer debounces past the commit)
     logger.info(
@@ -1391,7 +1435,7 @@ async def resolve_role(
         organization_id,
         title,
         jurisdiction_id,
-        qualifier,
+        plan.qualifier,
     )
     return role_id, Disposition.NEW, None
 

@@ -196,9 +196,10 @@ def proposed_part_type(part: str) -> str | None:
     return rules_type(part) or SPLIT_PART_TYPES.get(normalize_title(part))
 
 
-# SQL over roles r JOIN organizations o: the roles this module classifies.
-_ELIGIBLE = f"""
-    r.archived_at IS NULL AND r.jurisdiction_id IS NULL AND o.archived_at IS NULL
+# SQL over organizations o: an org whose roles this module may classify (not
+# archived, not a legislature or party by kind or by identifier).
+_ORG_ELIGIBLE = f"""
+    o.archived_at IS NULL
     AND NOT EXISTS (
         SELECT 1 FROM org_kinds gk
         WHERE gk.id = o.org_kind_id AND gk.slug IN ({_GUARDED_SQL}))
@@ -208,6 +209,11 @@ _ELIGIBLE = f"""
           ON gt.id = gi.entity_identifier_type_id AND gt.entity_type = 'organization'
         JOIN org_kinds gik ON gik.id = gt.implies_org_kind_id
         WHERE gi.entity_id = o.id AND gik.slug IN ({_GUARDED_SQL}))
+"""
+
+# SQL over roles r JOIN organizations o: the roles this module classifies.
+_ELIGIBLE = f"""
+    r.archived_at IS NULL AND r.jurisdiction_id IS NULL AND {_ORG_ELIGIBLE}
     AND NOT EXISTS (
         SELECT 1 FROM producer_crosswalk gx WHERE gx.kind = 'role' AND gx.pm_id = r.id)
 """
@@ -223,6 +229,31 @@ SELECT EXISTS (
 async def is_eligible(db: asyncpg.Connection, role_id: str) -> bool:
     """Whether this module classifies the role (active, non-jurisdictional, no producer...)."""
     return await db.fetchval(_ELIGIBLE_ONE_SQL, role_id)
+
+
+_ORG_ELIGIBLE_ONE_SQL = (
+    f"SELECT EXISTS (SELECT 1 FROM organizations o WHERE o.id = $1 AND {_ORG_ELIGIBLE})"
+)
+
+
+async def new_role_listed_double(
+    db: asyncpg.Connection, organization_id: str, title: str, *, typed: bool
+) -> bool:
+    """Whether Type review would list a role an observation creates now as a Double role.
+
+    The #987 title check's ``flag``. The queue (:data:`_QUEUE_INPUT_SQL`, then
+    :func:`review_queue`) lists an :data:`_ELIGIBLE`, untyped role no person has
+    decided whose title :func:`double_role_parts` reads as double, whether or not
+    the org's kind is settled (#876 D6). For a role the observation path is
+    about to create, only the org half of ``_ELIGIBLE`` is open: the new role is
+    active and non-jurisdictional, no decision names it yet, and no producer
+    owns it (``producer_crosswalk`` is written only by the dataset applier, never
+    by an observation). Hence ``_ORG_ELIGIBLE`` here, the same SQL ``_ELIGIBLE``
+    is built from.
+    """
+    if typed or not double_role_parts(title):
+        return False
+    return await db.fetchval(_ORG_ELIGIBLE_ONE_SQL, organization_id)
 
 
 # --- answers and decisions ------------------------------------------------
