@@ -616,7 +616,7 @@ async def test_assignment_sort_and_archived_toggle_survive_swaps(live_server, so
     toggle = 'button[data-archived-toggle="person-assignments-table"]'
     page, _ = await goto_with_retry(page, f"{live_server}/admin/people/{sort_person['person_id']}/")
 
-    # Default: start ascending; the archived row is hidden and counted.
+    # Default: status, then start (all Former here, so by start); the archived row is hidden.
     assert await _visible_orgs(page) == list(_SORT_ORGS)
     assert await page.inner_text(toggle) == "Show archived (1)"
 
@@ -713,7 +713,7 @@ async def test_assignment_sort_and_archived_toggle_survive_swaps(live_server, so
 
     await page.reload()
     await page.wait_for_selector(f"{table}[data-sort-state]", timeout=10_000)
-    assert await page.get_attribute(table, "data-sort-state") == "start:asc,status:asc,end:asc"
+    assert await page.get_attribute(table, "data-sort-state") == "status:asc,start:asc,end:asc"
     assert await page.get_attribute(org_th, "aria-sort") is None
     assert await page.inner_text(toggle) == "Show archived (2)"
     assert "Sortsmoke Delta" not in await _visible_orgs(page)

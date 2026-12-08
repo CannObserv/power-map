@@ -934,28 +934,32 @@ async def _assign(db, person_id, role_id, start, end, current=False, archived=Fa
 
 
 async def test_fetch_orders_by_default_sort(db, person_id):
-    """Start ↑ (NULL last), status ↑ (Current, Former, Archived), end ↑
-    (NULL last), then id — the default sort the page shows as active (#895).
-    Organization is no longer in the default chain: equal rows fall to the id."""
-    alpha = [await _role_in_org(db, "Alpha") for _ in range(6)]
+    """Status ↑ (Current, Former, Archived), start ↑ (NULL last), end ↑
+    (NULL last), then id — the default sort the page shows as active (#994).
+    Organization is not in the default chain: equal rows fall to the id."""
+    alpha = [await _role_in_org(db, "Alpha") for _ in range(8)]
     bravo = await _role_in_org(db, "Bravo")
     earliest = await _assign(db, person_id, alpha[0], "2019-01-01", "2030-01-01")
     bravo_row = await _assign(db, person_id, bravo, "2020-01-01", "2021-01-01")
     alpha_row = await _assign(db, person_id, alpha[1], "2020-01-01", "2021-01-01")
     unknown_end = await _assign(db, person_id, alpha[2], "2020-01-01", None)
     current = await _assign(db, person_id, alpha[3], "2020-01-01", None, current=True)
-    archived = await _assign(db, person_id, alpha[4], "2020-01-01", "2020-06-01", archived=True)
-    no_start = await _assign(db, person_id, alpha[5], None, "2000-01-01")
+    current_late = await _assign(db, person_id, alpha[4], "2022-01-01", None, current=True)
+    archived = await _assign(db, person_id, alpha[5], "2018-01-01", "2018-06-01", archived=True)
+    no_start = await _assign(db, person_id, alpha[6], None, "2000-01-01")
+    current_no_start = await _assign(db, person_id, alpha[7], None, None, current=True)
 
     rows = await fetch_person_assignments(person_id, db)
 
     assert [r["id"] for r in rows] == [
-        earliest,
-        current,  # Current before Former at the same start
-        *sorted([bravo_row, alpha_row]),  # Former, same end: id, not org
-        unknown_end,  # Former, unknown end last
-        archived,  # Archived after Former despite its earlier end
+        current,  # Current first, by start
+        current_late,
+        current_no_start,  # unknown start last within its status
+        earliest,  # Former: start, then end
+        *sorted([bravo_row, alpha_row]),  # same start and end: id, not org
+        unknown_end,  # unknown end last
         no_start,
+        archived,  # Archived last despite the earliest start
     ]
 
 
@@ -1001,7 +1005,7 @@ async def test_person_detail_renders_sort_and_archived_toggle(
 ):
     r = await client.get(f"/admin/people/{person_id}/", headers=HTMX_HEADERS)
     assert r.status_code == 200
-    assert 'data-sort-default="start:asc,status:asc,end:asc"' in r.text
+    assert 'data-sort-default="status:asc,start:asc,end:asc"' in r.text
     assert 'aria-sort="ascending"' in r.text
     assert ">Show archived (1)</button>" in r.text
     assert "table--hide-archived" in r.text

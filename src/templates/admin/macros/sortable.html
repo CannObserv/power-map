@@ -27,7 +27,7 @@
 Sorted by {% for k, d in state %}{% if not loop.first %}, then {% endif %}{{ labels[k] }} ({{ "ascending" if d == "asc" else "descending" }}){% endfor %}.{% if hint %} Shift-click a heading to add it to the sort.{% endif %}
 {%- endmacro %}
 
-{# "start:asc,status:asc,end:asc" — the data-sort-default / data-sort-state form. #}
+{# "status:asc,start:asc,end:asc" — the data-sort-default / data-sort-state form. #}
 {% macro sort_state_attr(state) -%}
 {% for k, d in state %}{% if not loop.first %},{% endif %}{{ k }}:{{ d }}{% endfor %}
 {%- endmacro %}
