@@ -284,11 +284,17 @@ _ROUTE_METHODS = {"get", "post", "put", "patch", "delete"}
 
 def _declared_gone_sets(responses: ast.expr) -> set[str]:
     """The ``gone.py`` sets a ``responses=`` value names: the bare name, or the
-    names spread into a dict literal (``{**GONE_RESPONSES, **CONFLICT}``)."""
+    names spread into a dict literal (``{**GONE_RESPONSES, **CONFLICT}``).
+
+    A literal status key (``{**GONE_RESPONSES, 304: …}``) is returned as its own
+    member, so the caller's subset check fails on it rather than skipping it.
+    """
     if isinstance(responses, ast.Name):
         return {responses.id}
     if isinstance(responses, ast.Dict):
-        return {ast.unparse(v) for k, v in zip(responses.keys, responses.values) if k is None}
+        return {
+            ast.unparse(v if k is None else k) for k, v in zip(responses.keys, responses.values)
+        }
     return set()
 
 
@@ -355,6 +361,8 @@ def test_sweep_rejects_a_mismatched_declaration():
         "async def h(db):\n    conditional_response()\n"
         "    return await not_found_or_gone(db, 'person', 'x', 'd')": False,
         "@router.post('/x', responses={**GONE_RESPONSES, **NOT_MODIFIED})\n"
+        "async def h(db):\n    return await not_found_or_gone(db, 'person', 'x', 'd')": False,
+        "@router.post('/x', responses={**GONE_RESPONSES, 304: {'description': 'x'}})\n"
         "async def h(db):\n    return await not_found_or_gone(db, 'person', 'x', 'd')": False,
         "@router.post('/x', responses={**NOT_FOUND, **CONFLICT})\n"
         "async def h(db):\n    return await not_found_or_gone(db, 'person', 'x', 'd')": False,
