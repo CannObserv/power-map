@@ -33,6 +33,9 @@ distinct people among PM's 4,931 live ones — 6 ``exact``, 20 ``given``, 12
 name the hint indexes (measured 2026-11-24 under nameparser 3.1, before and after
 #872, and re-taken 2026-11-30 under 3.1 and 3.2, #926: the same pairs each time;
 the method is on #872, issuecomment-7121030791, so the figure can be re-taken).
+Re-taken 2026-12-08 under 3.2.0 and 3.2.1 (#986): 106 pairs — 6 ``exact``, 21
+``given``, 13 ``nickname``, 66 ``initial`` — identical under both; the 2 new pairs
+are people created after 2026-11-30, not a parser change.
 nameparser 3.1 reads a dotted run's first initial as the given
 name (``A.A.`` → ``A.`` + middle ``A.``, #868) but leaves the rest of a longer run
 whole (``J.R.R.`` → middle ``R.R.``), and ``_middle`` splits that remainder, so
