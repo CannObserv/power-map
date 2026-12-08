@@ -432,6 +432,8 @@ headers=flash_trigger(
 
 Pass `extra=` on every route that creates, edits, or deletes a name row — including deletes (the display name may change after a deletion removes the canonical).
 
+**Roles (#991)** have no display-name view: the title *is* the display name, so the helper is synchronous and lives beside the role routes — `role_header_extra(title)` in `src/api/admin/roles_shared.py`, fed the saved title. The title save merges it with `overlay_refresh(...)`; a refused save sends neither.
+
 ### Script loading (`base.html`)
 
 Load the listener site-wide from `base.html`'s `<head>` — never a detail template's `extra_head`, which hx-boost strips on boosted navigation (#237):
