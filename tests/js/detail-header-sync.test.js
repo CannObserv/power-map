@@ -1,9 +1,9 @@
 /**
- * Tests for src/static/admin/org-detail.js and src/static/admin/person-detail.js
+ * Tests for src/static/admin/org-detail.js, person-detail.js and role-detail.js (#991)
  *
- * Both scripts listen for a custom event (updateOrgHeader / updatePersonHeader)
- * and live-update three targets: #page-heading (h1), #breadcrumb-current (span),
- * and document.title.
+ * Each script listens for a custom event (updateOrgHeader / updatePersonHeader /
+ * updateRoleHeader) and live-updates three targets: #page-heading (h1),
+ * #breadcrumb-current (span), and document.title.
  *
  * Regression guard for #153: previously the two files diverged on the missing-
  * payload case — org-detail.js early-returned, person-detail.js blanked the h1
@@ -26,6 +26,10 @@ const ORG_SCRIPT = readFileSync(
 );
 const PERSON_SCRIPT = readFileSync(
   resolve(__dirname, '../../src/static/admin/person-detail.js'),
+  'utf-8',
+);
+const ROLE_SCRIPT = readFileSync(
+  resolve(__dirname, '../../src/static/admin/role-detail.js'),
   'utf-8',
 );
 
@@ -118,5 +122,14 @@ describe('person-detail.js', () => {
     event: 'updatePersonHeader',
     happyTitle: 'Jane Doe — Person — Power Map',
     happyDisplay: 'Jane Doe',
+  });
+});
+
+describe('role-detail.js', () => {
+  defineCommonCases({
+    script: ROLE_SCRIPT,
+    event: 'updateRoleHeader',
+    happyTitle: 'Assistant Director — Role — Power Map',
+    happyDisplay: 'Assistant Director',
   });
 });

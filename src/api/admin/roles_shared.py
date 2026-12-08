@@ -115,6 +115,16 @@ async def _get_role(role_id: str, db):
     return row
 
 
+def role_header_extra(title: str) -> dict:
+    """#991: the HX-Trigger event role-detail.js reads to retitle the detail page.
+
+    Pass as ``extra=`` to ``flash_trigger`` on any HTMX route that changes a
+    role's title; it updates ``#page-heading``, ``#breadcrumb-current`` and
+    ``document.title`` in place.
+    """
+    return {"updateRoleHeader": {"display": title}}
+
+
 def double_role_nudge(role_id: str, title: str) -> str:
     """#876 D9: a saved double title's flash suffix pointing at Split; empty otherwise.
 

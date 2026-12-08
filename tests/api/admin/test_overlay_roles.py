@@ -131,6 +131,10 @@ async def test_the_title_editor_pins_what_it_moved(client, db):
     held = await active_pin(db, "role", role, "title")
     assert held is not None and held.value == "Ranking Member"
     assert "pinned" in _flash(r).lower()
+    # #991: the header sync rides beside the overlay refresh, neither drops the other
+    trigger = json.loads(r.headers["hx-trigger"])
+    assert trigger["refreshOverlay"] is True
+    assert trigger["updateRoleHeader"] == {"display": "Ranking Member"}
 
 
 async def test_an_edit_that_keeps_the_title_pins_nothing(client, db):

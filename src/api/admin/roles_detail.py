@@ -25,6 +25,7 @@ from src.api.admin.roles_shared import (
     fetch_role_types,
     positioned_at_large_error,
     positionless_seat_error,
+    role_header_extra,
 )
 from src.core import role_classification
 
@@ -226,7 +227,7 @@ async def role_inline_title_post(
         headers=flash_trigger(
             "success",
             "Title saved." + pinned_note(edit.pinned) + nudge,
-            extra=overlay_refresh(edit.pinned),
+            extra={**overlay_refresh(edit.pinned), **role_header_extra(role["title"])},
         ),
     )
 
