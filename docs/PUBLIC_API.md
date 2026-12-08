@@ -122,13 +122,13 @@ Send `If-None-Match: <etag>` to receive `304 Not Modified` when the record is un
 
 ### Retired ids — `410 Gone` (#607)
 
-An id that was **merged away or hard-deleted** answers `410` on the same five detail endpoints, never `404`. The body is `EntityGone`: `{id, entity_type, deleted_at, merged_into}`.
+An id that was **merged away or hard-deleted** answers `410` on the same five detail endpoints (and three embedding routes, below), never `404`. The body is `EntityGone`: `{id, entity_type, deleted_at, merged_into}`.
 
 - `merged_into` is the id to re-anchor to: the **live end** of the merge chain, so A→B→C answers C. It may name an archived row, which still answers `200` on its own GET. It is `null` for a genuine delete, including a chain that ends in one.
 - `404` means only that PM has no record of the id. Merge tombstones never expire. Bare-delete tombstones age out with the prune window (RUNBOOKS § prune), after which that id answers `404`.
 - The live row is read first, so a restored id (#467) answers `200` again.
 - A `410` carries no `ETag`, sends `Cache-Control: no-cache` + `Vary: X-API-Key`, and is the same with or without `If-None-Match`.
-- Sub-resources (`/orgs/{id}/events`, …) still answer `404` for a retired id.
+- Sub-resources (`/orgs/{id}/events`, …) still answer `404` for a retired id, except a person's embedding write, batch soft-delete and list (#982); its `{eid}` routes stay `404`.
 - `POST /orgs/batch-get` reports the same answers per id as `merged` / `gone` / `not_found` outcomes (`API_ORGS.md` § Batch read).
 
 ---

@@ -167,7 +167,8 @@ def test_sweep_sees_raise_sites():
         for endpoint, (name, _) in _declared_statuses_by_endpoint().items()
     }
     assert {"404", "410"} <= raised["GET /api/v1/orgs/{org_id}"]
-    assert {"404", "409", "422"} <= raised["POST /api/v1/people/{person_id}/embeddings"]
+    # 410 from not_found_or_gone on a non-GET route (#982).
+    assert {"404", "409", "410", "422"} <= raised["POST /api/v1/people/{person_id}/embeddings"]
     # Raised in a same-module helper the handler calls, not in the handler body.
     assert "422" in raised["GET /api/v1/citations/{entity_type}/{entity_id}"]
 

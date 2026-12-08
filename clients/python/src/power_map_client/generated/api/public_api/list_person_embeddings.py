@@ -7,6 +7,7 @@ import httpx2
 from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.embedding_list_response import EmbeddingListResponse
+from ...models.entity_gone import EntityGone
 from ...models.error_detail import ErrorDetail
 from ...models.http_validation_error import HTTPValidationError
 from ...types import UNSET, Response, Unset
@@ -78,7 +79,7 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> EmbeddingListResponse | ErrorDetail | HTTPValidationError | None:
+) -> EmbeddingListResponse | EntityGone | ErrorDetail | HTTPValidationError | None:
     if response.status_code == 200:
         response_200 = EmbeddingListResponse.from_dict(response.json())
 
@@ -99,6 +100,11 @@ def _parse_response(
 
         return response_404
 
+    if response.status_code == 410:
+        response_410 = EntityGone.from_dict(response.json())
+
+        return response_410
+
     if response.status_code == 422:
         response_422 = HTTPValidationError.from_dict(response.json())
 
@@ -117,7 +123,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> Response[EmbeddingListResponse | ErrorDetail | HTTPValidationError]:
+) -> Response[EmbeddingListResponse | EntityGone | ErrorDetail | HTTPValidationError]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -138,7 +144,7 @@ def sync_detailed(
     has_source_ref: bool | None | Unset = UNSET,
     limit: int | Unset = 100,
     offset: int | Unset = 0,
-) -> Response[EmbeddingListResponse | ErrorDetail | HTTPValidationError]:
+) -> Response[EmbeddingListResponse | EntityGone | ErrorDetail | HTTPValidationError]:
     """List Person Embeddings
 
      List voice embeddings for a person.
@@ -153,7 +159,8 @@ def sync_detailed(
     to rows with no ref (the key's null slot — a pre-ref write's 409 recovery),
     ``true`` to ref'd rows.  Omit both for any.  ``source_ref`` with
     ``has_source_ref=false`` asks for a ref and no ref at once: 422.
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    or deleted (#982) — a merge moved its rows to ``merged_into`` (#979).
 
     Args:
         person_id (str):
@@ -171,7 +178,7 @@ def sync_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[EmbeddingListResponse | ErrorDetail | HTTPValidationError]
+        Response[EmbeddingListResponse | EntityGone | ErrorDetail | HTTPValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -205,7 +212,7 @@ def sync(
     has_source_ref: bool | None | Unset = UNSET,
     limit: int | Unset = 100,
     offset: int | Unset = 0,
-) -> EmbeddingListResponse | ErrorDetail | HTTPValidationError | None:
+) -> EmbeddingListResponse | EntityGone | ErrorDetail | HTTPValidationError | None:
     """List Person Embeddings
 
      List voice embeddings for a person.
@@ -220,7 +227,8 @@ def sync(
     to rows with no ref (the key's null slot — a pre-ref write's 409 recovery),
     ``true`` to ref'd rows.  Omit both for any.  ``source_ref`` with
     ``has_source_ref=false`` asks for a ref and no ref at once: 422.
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    or deleted (#982) — a merge moved its rows to ``merged_into`` (#979).
 
     Args:
         person_id (str):
@@ -238,7 +246,7 @@ def sync(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        EmbeddingListResponse | ErrorDetail | HTTPValidationError
+        EmbeddingListResponse | EntityGone | ErrorDetail | HTTPValidationError
     """
 
     return sync_detailed(
@@ -267,7 +275,7 @@ async def asyncio_detailed(
     has_source_ref: bool | None | Unset = UNSET,
     limit: int | Unset = 100,
     offset: int | Unset = 0,
-) -> Response[EmbeddingListResponse | ErrorDetail | HTTPValidationError]:
+) -> Response[EmbeddingListResponse | EntityGone | ErrorDetail | HTTPValidationError]:
     """List Person Embeddings
 
      List voice embeddings for a person.
@@ -282,7 +290,8 @@ async def asyncio_detailed(
     to rows with no ref (the key's null slot — a pre-ref write's 409 recovery),
     ``true`` to ref'd rows.  Omit both for any.  ``source_ref`` with
     ``has_source_ref=false`` asks for a ref and no ref at once: 422.
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    or deleted (#982) — a merge moved its rows to ``merged_into`` (#979).
 
     Args:
         person_id (str):
@@ -300,7 +309,7 @@ async def asyncio_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[EmbeddingListResponse | ErrorDetail | HTTPValidationError]
+        Response[EmbeddingListResponse | EntityGone | ErrorDetail | HTTPValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -332,7 +341,7 @@ async def asyncio(
     has_source_ref: bool | None | Unset = UNSET,
     limit: int | Unset = 100,
     offset: int | Unset = 0,
-) -> EmbeddingListResponse | ErrorDetail | HTTPValidationError | None:
+) -> EmbeddingListResponse | EntityGone | ErrorDetail | HTTPValidationError | None:
     """List Person Embeddings
 
      List voice embeddings for a person.
@@ -347,7 +356,8 @@ async def asyncio(
     to rows with no ref (the key's null slot — a pre-ref write's 409 recovery),
     ``true`` to ref'd rows.  Omit both for any.  ``source_ref`` with
     ``has_source_ref=false`` asks for a ref and no ref at once: 422.
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    or deleted (#982) — a merge moved its rows to ``merged_into`` (#979).
 
     Args:
         person_id (str):
@@ -365,7 +375,7 @@ async def asyncio(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        EmbeddingListResponse | ErrorDetail | HTTPValidationError
+        EmbeddingListResponse | EntityGone | ErrorDetail | HTTPValidationError
     """
 
     return (

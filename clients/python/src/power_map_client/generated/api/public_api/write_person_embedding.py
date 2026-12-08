@@ -8,6 +8,7 @@ from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.embedding_write_request import EmbeddingWriteRequest
 from ...models.embedding_write_response import EmbeddingWriteResponse
+from ...models.entity_gone import EntityGone
 from ...models.error_detail import ErrorDetail
 from ...models.http_validation_error import HTTPValidationError
 from ...types import Response
@@ -37,7 +38,7 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> EmbeddingWriteResponse | ErrorDetail | HTTPValidationError | None:
+) -> EmbeddingWriteResponse | EntityGone | ErrorDetail | HTTPValidationError | None:
     if response.status_code == 200:
         response_200 = EmbeddingWriteResponse.from_dict(response.json())
 
@@ -63,6 +64,11 @@ def _parse_response(
 
         return response_409
 
+    if response.status_code == 410:
+        response_410 = EntityGone.from_dict(response.json())
+
+        return response_410
+
     if response.status_code == 422:
         response_422 = HTTPValidationError.from_dict(response.json())
 
@@ -81,7 +87,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> Response[EmbeddingWriteResponse | ErrorDetail | HTTPValidationError]:
+) -> Response[EmbeddingWriteResponse | EntityGone | ErrorDetail | HTTPValidationError]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -95,7 +101,7 @@ def sync_detailed(
     *,
     client: AuthenticatedClient,
     body: EmbeddingWriteRequest,
-) -> Response[EmbeddingWriteResponse | ErrorDetail | HTTPValidationError]:
+) -> Response[EmbeddingWriteResponse | EntityGone | ErrorDetail | HTTPValidationError]:
     """Write Person Embedding
 
      Write a voice embedding observation for a person.
@@ -105,7 +111,8 @@ def sync_detailed(
     is one slot of its own (#972).  A duplicate write against an *active* row
     returns 200 with the existing row's id.  409 if the conflicting row is
     archived (restore or change the provenance key first).
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    (``merged_into`` names the survivor) or deleted (#982).
     422 on dimension mismatch, unknown/write-disabled model, or invalid
     embedding (zero vector, non-finite values).
 
@@ -118,7 +125,7 @@ def sync_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[EmbeddingWriteResponse | ErrorDetail | HTTPValidationError]
+        Response[EmbeddingWriteResponse | EntityGone | ErrorDetail | HTTPValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -138,7 +145,7 @@ def sync(
     *,
     client: AuthenticatedClient,
     body: EmbeddingWriteRequest,
-) -> EmbeddingWriteResponse | ErrorDetail | HTTPValidationError | None:
+) -> EmbeddingWriteResponse | EntityGone | ErrorDetail | HTTPValidationError | None:
     """Write Person Embedding
 
      Write a voice embedding observation for a person.
@@ -148,7 +155,8 @@ def sync(
     is one slot of its own (#972).  A duplicate write against an *active* row
     returns 200 with the existing row's id.  409 if the conflicting row is
     archived (restore or change the provenance key first).
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    (``merged_into`` names the survivor) or deleted (#982).
     422 on dimension mismatch, unknown/write-disabled model, or invalid
     embedding (zero vector, non-finite values).
 
@@ -161,7 +169,7 @@ def sync(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        EmbeddingWriteResponse | ErrorDetail | HTTPValidationError
+        EmbeddingWriteResponse | EntityGone | ErrorDetail | HTTPValidationError
     """
 
     return sync_detailed(
@@ -176,7 +184,7 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient,
     body: EmbeddingWriteRequest,
-) -> Response[EmbeddingWriteResponse | ErrorDetail | HTTPValidationError]:
+) -> Response[EmbeddingWriteResponse | EntityGone | ErrorDetail | HTTPValidationError]:
     """Write Person Embedding
 
      Write a voice embedding observation for a person.
@@ -186,7 +194,8 @@ async def asyncio_detailed(
     is one slot of its own (#972).  A duplicate write against an *active* row
     returns 200 with the existing row's id.  409 if the conflicting row is
     archived (restore or change the provenance key first).
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    (``merged_into`` names the survivor) or deleted (#982).
     422 on dimension mismatch, unknown/write-disabled model, or invalid
     embedding (zero vector, non-finite values).
 
@@ -199,7 +208,7 @@ async def asyncio_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[EmbeddingWriteResponse | ErrorDetail | HTTPValidationError]
+        Response[EmbeddingWriteResponse | EntityGone | ErrorDetail | HTTPValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -217,7 +226,7 @@ async def asyncio(
     *,
     client: AuthenticatedClient,
     body: EmbeddingWriteRequest,
-) -> EmbeddingWriteResponse | ErrorDetail | HTTPValidationError | None:
+) -> EmbeddingWriteResponse | EntityGone | ErrorDetail | HTTPValidationError | None:
     """Write Person Embedding
 
      Write a voice embedding observation for a person.
@@ -227,7 +236,8 @@ async def asyncio(
     is one slot of its own (#972).  A duplicate write against an *active* row
     returns 200 with the existing row's id.  409 if the conflicting row is
     archived (restore or change the provenance key first).
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    (``merged_into`` names the survivor) or deleted (#982).
     422 on dimension mismatch, unknown/write-disabled model, or invalid
     embedding (zero vector, non-finite values).
 
@@ -240,7 +250,7 @@ async def asyncio(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        EmbeddingWriteResponse | ErrorDetail | HTTPValidationError
+        EmbeddingWriteResponse | EntityGone | ErrorDetail | HTTPValidationError
     """
 
     return (

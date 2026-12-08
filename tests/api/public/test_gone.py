@@ -245,37 +245,88 @@ async def test_if_none_match_does_not_change_a_410(client, db, api_key):
 # Contract tier — OpenAPI + source sweep (pure unit)
 # ---------------------------------------------------------------------------
 
+# Non-detail routes that call the helper (#982): a person's embedding sub-routes
+# answer for the person, so a merged-away person_id answers 410 there too. They
+# are not conditional, so they declare GONE_RESPONSES — 404 + 410, no 304.
+_GONE_OPERATIONS = {
+    ("post", "/api/v1/people/{person_id}/embeddings"),
+    ("delete", "/api/v1/people/{person_id}/embeddings"),
+    ("get", "/api/v1/people/{person_id}/embeddings"),
+}
+_GONE_HANDLERS = {
+    "embeddings.py::write_person_embedding",
+    "embeddings.py::batch_soft_delete_embeddings",
+    "embeddings.py::list_person_embeddings",
+}
+
 
 def test_detail_routes_declare_410_with_typed_body():
     schema = app.openapi()
-    for path in sorted(_DETAIL_PATHS):
-        gone = schema["paths"][path]["get"]["responses"].get("410")
-        assert gone, f"GET {path} missing 410 in OpenAPI"
+    operations = {("get", p) for p in _DETAIL_PATHS} | _GONE_OPERATIONS
+    for method, path in sorted(operations):
+        gone = schema["paths"][path][method]["responses"].get("410")
+        assert gone, f"{method.upper()} {path} missing 410 in OpenAPI"
         ref = gone["content"]["application/json"]["schema"]["$ref"]
-        assert ref.endswith("/EntityGone"), f"GET {path} 410 is not EntityGone: {ref}"
+        assert ref.endswith("/EntityGone"), f"{method.upper()} {path} 410 is not EntityGone: {ref}"
+
+
+def test_non_conditional_gone_routes_declare_no_304():
+    """#982: GONE_RESPONSES is DETAIL_RESPONSES without the 304 a POST/DELETE never answers."""
+    schema = app.openapi()
+    for method, path in sorted(_GONE_OPERATIONS):
+        responses = schema["paths"][path][method]["responses"]
+        assert "304" not in responses, f"{method.upper()} {path} declares a 304 it cannot answer"
+        assert "404" in responses, f"{method.upper()} {path} missing 404"
+
+
+_ROUTE_METHODS = {"get", "post", "put", "patch", "delete"}
+
+
+def _declared_gone_sets(responses: ast.expr) -> set[str]:
+    """The ``gone.py`` sets a ``responses=`` value names: the bare name, or the
+    names spread into a dict literal (``{**GONE_RESPONSES, **CONFLICT}``).
+
+    A literal status key (``{**GONE_RESPONSES, 304: …}``) is returned as its own
+    member, so the caller's subset check fails on it rather than skipping it.
+    """
+    if isinstance(responses, ast.Name):
+        return {responses.id}
+    if isinstance(responses, ast.Dict):
+        return {
+            ast.unparse(v if k is None else k) for k, v in zip(responses.keys, responses.values)
+        }
+    return set()
 
 
 def _routes_calling_not_found_or_gone(tree: ast.AST) -> list[tuple[str, bool]]:
-    """``(handler_name, declares_410)`` for each ``@router.get`` handler using the helper."""
+    """``(handler_name, declares_410)`` for each router handler using the helper.
+
+    The declaration must fit the route: ``DETAIL_RESPONSES`` (with its 304) when
+    the handler calls ``conditional_response``, ``GONE_RESPONSES`` (none) when it
+    does not (#982). Either one carries the typed 410.
+    """
     out = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.AsyncFunctionDef | ast.FunctionDef):
             continue
-        gets = [
+        routes = [
             d
             for d in node.decorator_list
             if isinstance(d, ast.Call)
             and isinstance(d.func, ast.Attribute)
-            and d.func.attr == "get"
+            and d.func.attr in _ROUTE_METHODS
         ]
-        if not gets:
+        if not routes:
             continue
         body = "\n".join(ast.unparse(stmt) for stmt in node.body)
         if "not_found_or_gone" not in body:
             continue
+        expected = "DETAIL_RESPONSES" if "conditional_response" in body else "GONE_RESPONSES"
         declares = any(
-            kw.arg == "responses" and ast.unparse(kw.value) == "DETAIL_RESPONSES"
-            for d in gets
+            kw.arg == "responses"
+            and expected in (sets := _declared_gone_sets(kw.value))
+            and sets <= {expected, "CONFLICT"}
+            for d in routes
             for kw in d.keywords
         )
         out.append((node.name, declares))
@@ -290,9 +341,38 @@ def test_every_tombstone_aware_route_declares_410():
         for name, declares in _routes_calling_not_found_or_gone(ast.parse(path.read_text()))
     ]
     undeclared = [f"{f}::{n}" for f, n, ok in found if not ok]
-    assert not undeclared, f"410-capable GET without responses=DETAIL_RESPONSES: {undeclared}"
-    # Pins the count, so a detail route that drops the helper is noticed too.
-    assert len(found) == len(_DETAIL_PATHS), f"expected {len(_DETAIL_PATHS)}, found {found}"
+    assert not undeclared, (
+        f"410-capable route without responses=DETAIL_RESPONSES (conditional) "
+        f"or GONE_RESPONSES (not): {undeclared}"
+    )
+    # Pins the set, so a route that drops the helper is noticed too.
+    handlers = {f"{f}::{n}" for f, n, _ in found}
+    assert _GONE_HANDLERS <= handlers, f"expected {_GONE_HANDLERS}, found {handlers}"
+    assert len(found) == len(_DETAIL_PATHS) + len(_GONE_HANDLERS), f"found {found}"
+
+
+def test_sweep_rejects_a_mismatched_declaration():
+    """Guards the sweep: a 304 on a non-conditional route, or a 304-less set on a
+    conditional one, or an unrelated set spread beside the 410, all fail it."""
+    cases = {
+        "@router.post('/x', responses=DETAIL_RESPONSES)\n"
+        "async def h(db):\n    return await not_found_or_gone(db, 'person', 'x', 'd')": False,
+        "@router.get('/x', responses=GONE_RESPONSES)\n"
+        "async def h(db):\n    conditional_response()\n"
+        "    return await not_found_or_gone(db, 'person', 'x', 'd')": False,
+        "@router.post('/x', responses={**GONE_RESPONSES, **NOT_MODIFIED})\n"
+        "async def h(db):\n    return await not_found_or_gone(db, 'person', 'x', 'd')": False,
+        "@router.post('/x', responses={**GONE_RESPONSES, 304: {'description': 'x'}})\n"
+        "async def h(db):\n    return await not_found_or_gone(db, 'person', 'x', 'd')": False,
+        "@router.post('/x', responses={**NOT_FOUND, **CONFLICT})\n"
+        "async def h(db):\n    return await not_found_or_gone(db, 'person', 'x', 'd')": False,
+        "@router.post('/x', responses={**GONE_RESPONSES, **CONFLICT})\n"
+        "async def h(db):\n    return await not_found_or_gone(db, 'person', 'x', 'd')": True,
+        "@router.delete('/x', responses=GONE_RESPONSES)\n"
+        "async def h(db):\n    return await not_found_or_gone(db, 'person', 'x', 'd')": True,
+    }
+    for source, ok in cases.items():
+        assert _routes_calling_not_found_or_gone(ast.parse(source)) == [("h", ok)], source
 
 
 def _types_passed_to_not_found_or_gone() -> set[str]:

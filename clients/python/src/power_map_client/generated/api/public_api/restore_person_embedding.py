@@ -103,7 +103,8 @@ def sync_detailed(
 
      Restore a soft-deleted embedding by clearing ``archived_at``.
 
-    404 if the embedding is not found.  409 if it is already active.
+    404 if the embedding is not found — under a merged-away person id too, as
+    on patch (#982).  409 if it is already active.
 
     Args:
         person_id (str):
@@ -142,7 +143,8 @@ def sync(
 
      Restore a soft-deleted embedding by clearing ``archived_at``.
 
-    404 if the embedding is not found.  409 if it is already active.
+    404 if the embedding is not found — under a merged-away person id too, as
+    on patch (#982).  409 if it is already active.
 
     Args:
         person_id (str):
@@ -176,7 +178,8 @@ async def asyncio_detailed(
 
      Restore a soft-deleted embedding by clearing ``archived_at``.
 
-    404 if the embedding is not found.  409 if it is already active.
+    404 if the embedding is not found — under a merged-away person id too, as
+    on patch (#982).  409 if it is already active.
 
     Args:
         person_id (str):
@@ -213,7 +216,8 @@ async def asyncio(
 
      Restore a soft-deleted embedding by clearing ``archived_at``.
 
-    404 if the embedding is not found.  409 if it is already active.
+    404 if the embedding is not found — under a merged-away person id too, as
+    on patch (#982).  409 if it is already active.
 
     Args:
         person_id (str):

@@ -117,7 +117,9 @@ def sync_detailed(
     (``source_service``, ``source_job_id``, ``source_segment``) are identity
     and cannot be changed.
 
-    404 if the embedding is not found.
+    404 if the embedding is not found — also under a merged-away person id,
+    never 410: the route answers for the embedding, which a merge moved to the
+    survivor (#979/#982).
     409 if the embedding is archived (restore it first).
     422 for unknown model or if no fields are provided.
 
@@ -171,7 +173,9 @@ def sync(
     (``source_service``, ``source_job_id``, ``source_segment``) are identity
     and cannot be changed.
 
-    404 if the embedding is not found.
+    404 if the embedding is not found — also under a merged-away person id,
+    never 410: the route answers for the embedding, which a merge moved to the
+    survivor (#979/#982).
     409 if the embedding is archived (restore it first).
     422 for unknown model or if no fields are provided.
 
@@ -220,7 +224,9 @@ async def asyncio_detailed(
     (``source_service``, ``source_job_id``, ``source_segment``) are identity
     and cannot be changed.
 
-    404 if the embedding is not found.
+    404 if the embedding is not found — also under a merged-away person id,
+    never 410: the route answers for the embedding, which a merge moved to the
+    survivor (#979/#982).
     409 if the embedding is archived (restore it first).
     422 for unknown model or if no fields are provided.
 
@@ -272,7 +278,9 @@ async def asyncio(
     (``source_service``, ``source_job_id``, ``source_segment``) are identity
     and cannot be changed.
 
-    404 if the embedding is not found.
+    404 if the embedding is not found — also under a merged-away person id,
+    never 410: the route answers for the embedding, which a merge moved to the
+    survivor (#979/#982).
     409 if the embedding is archived (restore it first).
     422 for unknown model or if no fields are provided.
 
