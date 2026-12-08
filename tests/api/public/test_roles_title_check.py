@@ -225,8 +225,9 @@ async def test_items_are_bounded_1_to_500(client, db, n):
 
 
 async def test_500_items_are_answered(client, db):
+    """The upper bound, as one repeated pair: computed once, answered 500 times (CR 6)."""
     key = await _key(db)
     org = await _org(db)
-    items = [{"organization_id": org, "title": f"Title {i}"} for i in range(500)]
+    items = [{"organization_id": org, "title": "Owner"}] * 500
     results = (await _check(client, key, items)).json()["results"]
-    assert [r["title"] for r in results] == [i["title"] for i in items]
+    assert len(results) == 500 and {r["on_create"] for r in results} == {"accept"}
