@@ -327,8 +327,8 @@ truncated Robinson's legacy House row, 48 after #671's re-pin re-keyed 17 spans,
 seats' capacity and the three substitutes, 22 once #703's execute (2026-10-27)
 split four merged return tenures (usa-wa#517), 21 once #717's execute
 (2026-10-30) archived three never-seated senators' spans (usa-wa#546), and 27 from
-#993: the operator raised it ahead of usa-wa's pre-2008 House seats, whose six
-appointees have no dated seating (2026-12-08; announced, not clearing a failure). The run
+#993 (2026-12-08: six pre-2008 House appointees with no dated seating; raised by
+the operator in advance, not to clear a failure). The run
 exits 3 only when the count
 rises above it; a lower count passes with a WARNING naming the value to lower
 `BASELINE` to, in a PR. Never raise it to clear a failure.
