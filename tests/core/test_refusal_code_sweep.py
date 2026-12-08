@@ -46,11 +46,13 @@ def _is_rejected_marker(node: ast.AST) -> bool:
 
 def _is_refusal(node: ast.AST) -> bool:
     """A ``Refusal(...)`` built here, a name the resolver typed ``Refusal | None``,
-    or a ``RolePlan``'s ``.refusal`` (#987), which this sweep holds to a ``Refusal``."""
+    or ``plan.refusal`` (#987): a ``RolePlan``'s, which this sweep holds to a ``Refusal``."""
     if isinstance(node, ast.Call):
         return isinstance(node.func, ast.Name) and node.func.id == "Refusal"
     if isinstance(node, ast.Attribute):
-        return node.attr == "refusal"
+        return (
+            node.attr == "refusal" and isinstance(node.value, ast.Name) and node.value.id == "plan"
+        )
     return isinstance(node, ast.Name)
 
 
@@ -79,7 +81,10 @@ def _violations(path: Path) -> list[str]:
                 if len(node.args) < 3 or not _is_refusal(node.args[2]):
                     out.append(f"{where} REJECTED AssignmentResolution without a Refusal")
             if node.func.id == "RolePlan":
-                refusal = {k.arg: k.value for k in node.keywords}.get("refusal")
+                # ``refusal`` is RolePlan's first field, so a positional one counts too.
+                refusal = {k.arg: k.value for k in node.keywords}.get(
+                    "refusal", node.args[0] if node.args else None
+                )
                 if refusal is not None and not (
                     isinstance(refusal, ast.Call) and _is_refusal(refusal)
                 ):
@@ -144,5 +149,9 @@ def test_sweep_passes_the_coded_forms(tmp_path):
 def test_sweep_catches_a_bare_string_role_plan_refusal(tmp_path):
     """#987: resolve_role's refusals are decided in plan_role, as ``RolePlan(refusal=...)``."""
     stray = tmp_path / "stray.py"
-    stray.write_text('def f():\n    return RolePlan(refusal="title_required")\n')
-    assert len(_sweep([stray])) == 1
+    stray.write_text(
+        'def f():\n    return RolePlan(refusal="title_required")\n'
+        'def g():\n    return RolePlan("title_required")\n'
+        'def h():\n    return "", Disposition.REJECTED, result.refusal\n'
+    )
+    assert len(_sweep([stray])) == 3
