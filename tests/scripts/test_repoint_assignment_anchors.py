@@ -116,19 +116,26 @@ async def _assignment(db, *, archived: bool = False) -> str:
     return ra
 
 
-async def _anchor(db, producer_id, pm_id, *, resolution="live", retracted=False) -> str:
+LEGACY = object()  # an anchor seeded from an export: its own legacy ULID, as on prod
+
+
+async def _anchor(
+    db, producer_id, pm_id, *, resolution="live", retracted=False, exported=LEGACY
+) -> str:
+    """A usa-wa assignment anchor; ``exported=None`` is one the applier minted."""
     cid = generate_id()
     await db.execute(
         "INSERT INTO producer_crosswalk"
         " (id, source, kind, producer_id, exported_producer_id, exported_pm_id, pm_id,"
         "  resolution, retracted_at)"
-        " VALUES ($1, $2, 'assignment', $3, $3, $4, $4, $5, CASE WHEN $6 THEN NOW() END)",
+        " VALUES ($1, $2, 'assignment', $3, $7::text, $4, $4, $5, CASE WHEN $6 THEN NOW() END)",
         cid,
         PRODUCER_SOURCE,
         producer_id,
         pm_id,
         resolution,
         retracted,
+        generate_id() if exported is LEGACY else exported,
     )
     return cid
 
@@ -151,8 +158,9 @@ async def _anchors(db, member):
 async def test_a_dry_run_writes_nothing_and_execute_re_points_in_place(db):
     member = _member()
     ra1, ra2 = await _assignment(db), await _assignment(db)
-    await _anchor(db, _key("2003-04", member), ra1)
-    await _anchor(db, _key("2003-04", member, seat="s|c|x"), ra2)
+    legacy = generate_id()
+    await _anchor(db, _key("2003-04", member), ra1, exported=legacy)
+    await _anchor(db, _key("2003-04", member, seat="s|c|x"), ra2, exported=None)
     pairs = [
         rp.Pair(2, _key("2003-04", member), _key("1997-98", member)),
         rp.Pair(3, _key("2003-04", member, seat="s|c|x"), _key("2005-06", member, seat="s|c|x")),
@@ -169,10 +177,11 @@ async def test_a_dry_run_writes_nothing_and_execute_re_points_in_place(db):
         r["producer_id"]: (r["exported_producer_id"], r["pm_id"])
         for r in await _anchors(db, member)
     }
-    # The key moves; pm_id and the export's own key stay where they were.
+    # The key moves; pm_id and the export's own id (a legacy ULID, or NULL on an
+    # anchor the applier minted) stay where they were.
     assert after == {
-        _key("1997-98", member): (_key("2003-04", member), ra1),
-        _key("2005-06", member, seat="s|c|x"): (_key("2003-04", member, seat="s|c|x"), ra2),
+        _key("1997-98", member): (legacy, ra1),
+        _key("2005-06", member, seat="s|c|x"): (None, ra2),
     }
 
 
