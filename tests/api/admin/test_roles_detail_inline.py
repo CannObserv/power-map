@@ -278,6 +278,29 @@ async def test_title_post_error_leaves_page_header(client, role_id):
     assert "updateRoleHeader" not in trigger
 
 
+async def test_title_post_duplicate_leaves_page_header(client, role_id, db):
+    """#991: a title another live role of the org holds is refused; the heading stays."""
+    org_id = await db.fetchval("SELECT organization_id FROM roles WHERE id=$1", role_id)
+    await db.execute(
+        "INSERT INTO roles (id, organization_id, title) VALUES ($1, $2, $3)",
+        generate_id(),
+        org_id,
+        "Board Chair",
+    )
+    r = await client.post(
+        f"/admin/roles/{role_id}/inline/title/",
+        data={"title": "board chair"},
+        headers=HTMX_HEADERS,
+    )
+    assert r.status_code == 200
+    trigger = json.loads(r.headers["hx-trigger"])
+    assert trigger["showFlash"]["level"] == "warning"
+    assert "updateRoleHeader" not in trigger
+    assert b'name="title"' in r.content
+    title = await db.fetchval("SELECT title FROM roles WHERE id=$1", role_id)
+    assert title == "Executive Director"
+
+
 async def test_detail_page_header_carries_sync_ids(client, role_id):
     """#991: role-detail.js targets #page-heading and #breadcrumb-current."""
     r = await client.get(f"/admin/roles/{role_id}/", headers=AUTH_HEADERS)
