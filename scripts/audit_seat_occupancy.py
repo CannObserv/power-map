@@ -58,9 +58,12 @@ logger = get_logger(__name__)
 
 #: Pairs over capacity on production: 56 on 2026-10-10 (#506), 55 after #639, 48
 #: after #671's re-pin (2026-10-23), 25 after #671's execute (2026-10-25), 22
-#: after #703's execute (2026-10-27), 21 after #717's execute (2026-10-30). Lower
-#: it as triage lands; never raise it to clear a failure.
-BASELINE = 21
+#: after #703's execute (2026-10-27), 21 after #717's execute (2026-10-30). 27 from
+#: #993 (operator decision 2026-12-08): usa-wa's pre-2008 House seats bring six
+#: source-gap pairs (LD 29-1, 35-2, 43-1, 7-2, 8-2, 9-1), each a mid-biennium
+#: appointee with no dated seating. Announced before the data landed, not raised to
+#: clear a failure. Lower it as triage lands; never raise it to clear a failure.
+BASELINE = 27
 
 _OVERLAPS_SQL = """
 WITH principals AS (
