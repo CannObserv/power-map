@@ -85,7 +85,7 @@ def test_scripts_load_site_wide_from_base(script):
 def test_table_is_sortable_with_default_state():
     table = _tag(_section([_ra()]), r'<table id="person-assignments-table"[^>]*>')
     assert "data-sortable" in table
-    assert 'data-sort-default="start:asc,status:asc,end:asc"' in table
+    assert 'data-sort-default="status:asc,start:asc,end:asc"' in table
     assert 'data-sort-status="person-assignments-sort-status"' in table
 
 
@@ -114,21 +114,21 @@ def test_actions_heading_is_not_sortable():
 
 
 def test_default_sort_renders_on_first_paint():
-    """Start ▲1 (aria-sort), Status ▲2, End ▲3; Organization/Role unsorted ⇅."""
+    """Status ▲1 (aria-sort), Start ▲2, End ▲3; Organization/Role unsorted ⇅ (#994)."""
     html = _section([_ra()])
 
     def th(key):
         return _tag(html, rf'<th\b[^>]*data-sort-key="{key}"[^>]*>.*?</th>')
 
-    assert 'aria-sort="ascending"' in th("start")
-    for key in ("status", "end", "org", "role"):
+    assert 'aria-sort="ascending"' in th("status")
+    for key in ("start", "end", "org", "role"):
         assert "aria-sort" not in th(key)
     assert '<span class="th-sort__state sr-only">, sorted ascending, priority 1</span>' in th(
-        "start"
+        "status"
     )
     assert '<span class="th-sort__state sr-only">, sorted ascending, priority 3</span>' in th("end")
-    assert '<span class="th-sort__icon" aria-hidden="true">▲</span>' in th("status")
-    assert '<span class="th-sort__priority" aria-hidden="true">2</span>' in th("status")
+    assert '<span class="th-sort__icon" aria-hidden="true">▲</span>' in th("start")
+    assert '<span class="th-sort__priority" aria-hidden="true">2</span>' in th("start")
     for key in ("org", "role"):
         assert '<span class="th-sort__icon" aria-hidden="true">⇅</span>' in th(key)
         assert '<span class="th-sort__priority" aria-hidden="true"></span>' in th(key)
@@ -139,7 +139,7 @@ def test_status_line_states_default_sort_and_hint():
     p = _tag(_section([_ra()]), r'<p id="person-assignments-sort-status"[^>]*>.*?</p>')
     assert 'role="status"' in p
     assert (
-        ">Sorted by Start (ascending), then Status (ascending), then End (ascending)."
+        ">Sorted by Status (ascending), then Start (ascending), then End (ascending)."
         " Shift-click a heading to add it to the sort.</p>"
     ) in p
 

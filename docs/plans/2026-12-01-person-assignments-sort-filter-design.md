@@ -6,7 +6,7 @@ Status: **approved 2026-12-01** (decisions a, b and c as written). #896 ("+ Add 
 
 On the person detail page's **Role Assignments** table (`#person-assignments-table`):
 
-- **#895:** curators can sort by any heading, through none, then ascending, then descending, with an icon showing each sort's state and direction. Curators can also sort by more than one column. The issue asked for a default of start, then end, then organization, all ascending. The operator later changed it to **start, then status, then end**, all ascending (§ 3).
+- **#895:** curators can sort by any heading, through none, then ascending, then descending, with an icon showing each sort's state and direction. Curators can also sort by more than one column. The issue asked for a default of start, then end, then organization, all ascending. The operator later changed it to start, then status, then end, and then (#994) to **status, then start, then end**, all ascending (§ 3).
 - **#897:** a control shows or hides archived rows and never hides them silently.
 
 Both changes act on one table, and both must survive the tbody swaps the table already does.
@@ -27,8 +27,8 @@ Both changes act on one table, and both must survive the tbody swaps the table a
 - The script is generic: it acts on `table[data-sortable]` and `th[data-sort-key]`, and reads each row's `data-sort-<key>` attributes. The roles-page follow-up can then reuse it without changes. This PR wires up only the person table.
 - `fetch_person_assignments` changes its `ORDER BY` to match the default, ending on a unique column (#297's spirit):
   ```sql
-  ORDER BY ra.start_date ASC NULLS LAST,
-           CASE WHEN ra.archived_at IS NOT NULL THEN 2 WHEN ra.is_current THEN 0 ELSE 1 END,
+  ORDER BY CASE WHEN ra.archived_at IS NOT NULL THEN 2 WHEN ra.is_current THEN 0 ELSE 1 END,
+           ra.start_date ASC NULLS LAST,
            CASE WHEN ra.is_current THEN 'infinity'::date ELSE ra.end_date END ASC NULLS LAST,
            ra.id
   ```
@@ -58,14 +58,14 @@ Each sortable `<th>` wraps its label in a `<button type="button">`, following th
 | End | ISO date; a **current** row's end means "present", which falls after every date | See § 3 |
 | Status | Lifecycle rank, ascending: **Current → Former → Archived** (alphabetical order would put Archived first, which means nothing) | — |
 
-- **Ties:** after the curator's own keys, the sort always falls back to the default chain (start, status, end) and then to the row id. Equal keys therefore always land in the same order.
+- **Ties:** after the curator's own keys, the sort always falls back to the default chain (status, start, end) and then to the row id. Equal keys therefore always land in the same order.
 
 ### 3. The default order, and where NULLs go
 
-- The default is **Start ↑ ①, Status ↑ ②, End ↑ ③**, shown as active on first paint, with `aria-sort="ascending"` on Start.
-  - Status ascending is Current, then Former, then Archived. Rows that start on the same day therefore list current assignments first.
-  - Organization is no longer in the default chain. Rows equal on all three keys fall back to the row id.
-  - *(Changed by the operator on 2026-12-01, after #933 shipped Start ①, End ②, Organization ③.)*
+- The default is **Status ↑ ①, Start ↑ ②, End ↑ ③**, shown as active on first paint, with `aria-sort="ascending"` on Status.
+  - Status ascending is Current, then Former, then Archived. Current assignments lead the table; each status group runs chronologically.
+  - Organization is not in the default chain. Rows equal on all three keys fall back to the row id.
+  - *(Changed by the operator on 2026-12-01, after #933 shipped Start ①, End ②, Organization ③, to Start ①, Status ②, End ③; and again on 2026-12-08 (#994) to Status first.)*
 - **An unknown value goes last in both directions.** An unknown start isn't "earliest", and in descending order it isn't "latest" either. Putting it last keeps dated rows together in both directions, and it matches how spreadsheets treat blanks.
 - **"Present" is a value, not a gap.** A current row's End sorts after every real date when ascending and first when descending. A *former* row with no end date is unknown, so it goes last in both directions.
 - So End ascending runs: dated rows, then current rows, then unknown. End descending runs: current rows, then dated rows, then unknown.
