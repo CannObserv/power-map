@@ -33,6 +33,7 @@ Usage:
 
 Exit codes:
     0  planned (dry run) or re-pointed (--execute)
+    1  an anchor moved under the run (a traceback); rolled back, nothing written; re-run
     2  refused: a bad file or a pair that fails a check; nothing written
 """
 
