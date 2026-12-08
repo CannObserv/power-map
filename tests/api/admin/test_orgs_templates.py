@@ -231,6 +231,7 @@ def test_base_flash_js_is_in_head():
 # Scripts that were previously trapped in detail-page extra_head blocks.
 _SITEWIDE_DETAIL_SCRIPTS = [
     "org-detail.js",  # updateOrgHeader listener
+    "jurisdiction-detail.js",  # updateJurisdictionHeader listener
     "person-detail.js",  # updatePersonHeader listener
     "role-detail.js",  # updateRoleHeader listener (#991)
     "role-merge.js",  # roles-table merge mode
