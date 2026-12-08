@@ -44,7 +44,7 @@ Each API key has two independent token buckets, enforced in the application (#29
 
 | Bucket | Applies to | Sustained rate | Burst capacity |
 |--------|-----------|----------------|----------------|
-| read | `GET` / `HEAD`, and the POSTs that carry a body but only read (#310, #654, #900, #875): `/people/identify`, `/people/identify-batch`, `/people/verify`, `/people/verify-batch`, `/people/embeddings/presence`, `/orgs/batch-get`, `/citations/lookup`, `/people/lookup-by-email` | 2 req/s | 120 |
+| read | `GET` / `HEAD`, and the POSTs that carry a body but only read (#310, #654, #900, #875, #987): `/people/identify`, `/people/identify-batch`, `/people/verify`, `/people/verify-batch`, `/people/embeddings/presence`, `/orgs/batch-get`, `/citations/lookup`, `/people/lookup-by-email`, `/roles/title-check` | 2 req/s | 120 |
 | write | everything else | 1 req/s | 60 |
 
 An exhausted bucket returns **`429 Too Many Requests`** with:

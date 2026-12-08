@@ -157,6 +157,11 @@ from .role_link import RoleLink
 from .role_list_item import RoleListItem
 from .role_list_response import RoleListResponse
 from .role_observation_request import RoleObservationRequest
+from .role_title_check_item import RoleTitleCheckItem
+from .role_title_check_request import RoleTitleCheckRequest
+from .role_title_check_response import RoleTitleCheckResponse
+from .role_title_check_result import RoleTitleCheckResult
+from .role_title_check_result_on_create import RoleTitleCheckResultOnCreate
 from .role_type import RoleType
 from .role_type_occupancy import RoleTypeOccupancy
 from .role_types_response import RoleTypesResponse
@@ -322,6 +327,11 @@ __all__ = (
     "RoleListItem",
     "RoleListResponse",
     "RoleObservationRequest",
+    "RoleTitleCheckItem",
+    "RoleTitleCheckRequest",
+    "RoleTitleCheckResponse",
+    "RoleTitleCheckResult",
+    "RoleTitleCheckResultOnCreate",
     "RoleType",
     "RoleTypeOccupancy",
     "RoleTypesResponse",

@@ -16,11 +16,15 @@ from src.api.public.deps import (
 from src.api.public.etag import conditional_response, make_etag
 from src.api.public.gone import DETAIL_RESPONSES, not_found_or_gone
 from src.api.public.identifier_reads import fetch_identifiers, identifier_match
+from src.api.public.ratelimit import BUCKET_EXTRA_KEY
 from src.api.public.schemas import (
     ObservationResponse,
     RoleDetail,
     RoleListResponse,
     RoleObservationRequest,
+    RoleTitleCheckRequest,
+    RoleTitleCheckResponse,
+    RoleTitleCheckResult,
 )
 from src.core.citations import write_citations
 from src.core.identifier_taken import unique_violation_reason
@@ -36,6 +40,7 @@ from src.core.observation import (
     write_links,
 )
 from src.core.refusals import ObservationReasonCode
+from src.core.role_title_check import check_role_title
 
 router = APIRouter(prefix="/roles", tags=["public-api"])
 
@@ -195,6 +200,45 @@ async def get_role(
         "addresses": [dict(r) for r in addresses],
         "identifiers": await fetch_identifiers(db, "role", role_id),
     }
+
+
+@router.post(
+    "/title-check",
+    response_model=RoleTitleCheckResponse,
+    operation_id="checkRoleTitles",
+    openapi_extra={BUCKET_EXTRA_KEY: "read"},
+)
+async def check_role_titles(
+    body: RoleTitleCheckRequest,
+    _: str = Depends(require_api_key),
+    db=Depends(get_db),
+) -> RoleTitleCheckResponse:
+    """Say, per item, how Power Map reads a role title and what a create would do (#987).
+
+    For a producer to call before it sends ``POST /roles/observations``: ``parts``
+    names the offices of a double title, ``on_create`` what a plain role create
+    of that title at that organization would do (``accept``, ``flag``, ``reject``
+    or ``exists``). Built from the create's own checks, so a producer encodes
+    none of Power Map's criteria. Read-only, any key, a **read** token. Results
+    in request order, duplicates answered each time.
+    """
+    results = []
+    for item in body.items:
+        check = await check_role_title(
+            db, item.organization_id, item.title, role_type=item.role_type
+        )
+        results.append(
+            RoleTitleCheckResult(
+                organization_id=item.organization_id,
+                title=item.title,
+                role_type=item.role_type,
+                parts=check.parts,
+                on_create=check.on_create,
+                role_id=check.role_id,
+                reason_code=check.reason_code,
+            )
+        )
+    return RoleTitleCheckResponse(results=results)
 
 
 async def _resolve_role(db: Any, req: RoleObservationRequest) -> tuple:

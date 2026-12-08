@@ -18,6 +18,7 @@ implicit rules this collection follows. Auth, pagination and conditional request
 | `GET` | `/api/v1/roles/{id}` | API key | Full role record (links, contact methods, addresses, identifiers) with ETag caching. Merged/deleted id → `410` + `merged_into` (`docs/PUBLIC_API.md` § Retired ids). |
 | `GET` | `/api/v1/role-types` | API key | Full (unpaginated) catalog of role-type classifiers — the structural-match vocabulary. ETag caching (content hash) — see [Conditional requests](PUBLIC_API.md#conditional-requests). |
 | `POST` | `/api/v1/roles/observations` | `observations:write` scope | Submit a role observation (match-or-create). |
+| `POST` | `/api/v1/roles/title-check` | API key (read bucket) | Per (org, title): a double title's `parts`, and what a plain role create would do (#987). |
 
 ### List — `GET /api/v1/roles`
 
@@ -126,3 +127,19 @@ Two mutually exclusive resolution modes:
 | `rejected` | Nothing is written — resolution and payload share one transaction (#456, roles since #808), so a role the natural key would have created is rolled back too. Organization unknown or archived; unknown/archived ULID (PM-native); unknown `role_type` slug; a role with a jurisdiction missing `role_type`; a jurisdictional observation of a `requires_qualifier` office missing `qualifier` (`qualifier_required` — #273); a jurisdictional observation of a `forbids_qualifier` office supplying one (`qualifier_forbidden` — #302); unknown or archived `jurisdiction_id`; a create with no `title` (`title_required`); an unknown `link_type_slug`; an `additional_identifiers` or `citations` refusal (above); DB constraint violation. A human-readable `reason` string is always present on rejected responses. |
 
 **Note:** `notes`, `established_on`, and `abolished_on` are only written on NEW disposition. They are intentionally not updated on AUTO_ATTACHED to preserve first-submitter authority over these core role fields.
+
+### Title check — `POST /api/v1/roles/title-check` (#987)
+
+Read-only, any valid key, read bucket. For a producer to call before it creates plain roles, so it encodes none of Power Map's criteria (office vocabulary, separators, eligibility). `{"items": [{organization_id, title, role_type?}]}`, 1–500; `{"results": [...]}` in request order (duplicates too), item echoed. Plain roles only: no `jurisdiction_id`, since a jurisdictional role matches on its structural key, not its title.
+
+- `parts`: the offices a double title names, in order (`"Founder & CEO"` → `["Founder", "CEO"]`), else null. Reported whatever `on_create` is.
+- `on_create`: what `POST /roles/observations` with that `organization_id`, `title` and `role_type` would do:
+
+| `on_create` | The create | Detail |
+|---|---|---|
+| `reject` | Refused | `reason_code`: the observation's own code (`org_not_found`, `title_required`, `role_type_not_found`) |
+| `exists` | Attaches to an active role on the org with the title (any case); creates nothing. A typed create fills an untyped role's type (#266). | `role_id` |
+| `flag` | Creates a role Type review lists at once as a Double role (untyped, on an org whose roles are classified, #876) | — |
+| `accept` | Creates a role nothing lists as a Double role: a plain title, a typed create, or an org that is a legislature or party by kind or identifier | — |
+
+Built from the create's own code (`plan_role`, the queue's org eligibility), not a copy of its rules, and pinned against the create in tests. Nothing rejects a double title today; if a create ever does, the check answers `reject` with no change on the producer's side.
