@@ -15,8 +15,14 @@ intermediary from heuristically caching the ``410`` (RFC 9110 lets it), since a
 restore can bring the id back; ``Vary: X-API-Key`` keys it per key, as
 :func:`cache_headers` does for every other detail response.
 
+A route that answers for an entity without being its detail GET calls it too:
+a person's embedding write, batch soft-delete and list (#982), which a merge
+(#979) moved to the survivor. They read the live row first the same way, but
+are not conditional, so they declare :data:`GONE_RESPONSES` — no 304.
+
 ``tests/api/public/test_gone.py`` sweeps that every route calling the helper
-declares ``responses=DETAIL_RESPONSES``.
+declares ``responses=DETAIL_RESPONSES`` when conditional, else
+``GONE_RESPONSES``.
 """
 
 from types import MappingProxyType
@@ -31,13 +37,12 @@ from src.api.public.responses import NOT_FOUND
 from src.api.public.schemas import EntityGone
 from src.core.merge_history import fetch_tombstone, walk_merge_history
 
-# OpenAPI declaration for a tombstone-aware detail GET: its 304, the typed 404
-# for an id PM never had (#618), and the typed 410, so a generated client models
-# a merged id as a response, not an error. Immutable for the same reason as
-# NOT_MODIFIED — every detail route shares it.
-DETAIL_RESPONSES: Final = MappingProxyType(
+# OpenAPI declaration for a tombstone-aware route: the typed 404 for an id PM
+# never had (#618) and the typed 410, so a generated client models a merged id
+# as a response, not an error. Immutable for the same reason as NOT_MODIFIED —
+# many routes share it. A non-conditional route declares this alone (#982).
+GONE_RESPONSES: Final = MappingProxyType(
     {
-        **NOT_MODIFIED,
         **NOT_FOUND,
         410: {
             "model": EntityGone,
@@ -48,6 +53,9 @@ DETAIL_RESPONSES: Final = MappingProxyType(
         },
     }
 )
+
+# A tombstone-aware detail GET: GONE_RESPONSES plus its 304.
+DETAIL_RESPONSES: Final = MappingProxyType({**NOT_MODIFIED, **GONE_RESPONSES})
 
 
 async def resolve_merged_into(

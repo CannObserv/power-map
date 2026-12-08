@@ -2,9 +2,11 @@
 
 import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 
 from src.api.deps import get_db
 from src.api.public.deps import AuthedKey, require_scope
+from src.api.public.gone import GONE_RESPONSES, not_found_or_gone
 from src.api.public.ratelimit import BUCKET_EXTRA_KEY
 from src.api.public.responses import CONFLICT, NOT_FOUND
 from src.api.public.schemas import (
@@ -440,7 +442,7 @@ async def query_embedding_presence(
     "/{person_id}/embeddings",
     response_model=EmbeddingWriteResponse,
     operation_id="writePersonEmbedding",
-    responses={**NOT_FOUND, **CONFLICT},
+    responses={**GONE_RESPONSES, **CONFLICT},
 )
 async def write_person_embedding(
     person_id: str,
@@ -448,7 +450,7 @@ async def write_person_embedding(
     auth: AuthedKey = Depends(require_scope("voice_embeddings:write")),
     db=Depends(get_db),
     registry: EmbeddingRegistry = Depends(_get_registry),
-) -> EmbeddingWriteResponse:
+) -> EmbeddingWriteResponse | JSONResponse:
     """Write a voice embedding observation for a person.
 
     Idempotent on the (source_service, source_job_id, source_segment, person_id,
@@ -456,7 +458,8 @@ async def write_person_embedding(
     is one slot of its own (#972).  A duplicate write against an *active* row
     returns 200 with the existing row's id.  409 if the conflicting row is
     archived (restore or change the provenance key first).
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    (``merged_into`` names the survivor) or deleted (#982).
     422 on dimension mismatch, unknown/write-disabled model, or invalid
     embedding (zero vector, non-finite values).
     """
@@ -478,7 +481,9 @@ async def write_person_embedding(
         "SELECT id, archived_at FROM people WHERE id = $1",
         person_id,
     )
-    if not person or person["archived_at"] is not None:
+    if person is None:
+        return await not_found_or_gone(db, "person", person_id, "Person not found")
+    if person["archived_at"] is not None:
         raise HTTPException(status_code=404, detail="Person not found")
 
     table = meta.table_name  # registry-controlled — not user input
@@ -487,8 +492,9 @@ async def write_person_embedding(
 
     # The person check above takes no lock. A write racing a person merge (#979)
     # waits in the FK check on the merge's FOR UPDATE and finds the person gone
-    # when the merge commits: answer the route's 404, inside a savepoint so the
-    # connection's transaction survives the error.
+    # when the merge commits: answer as the person check would have, from the
+    # tombstone the merge committed with the delete (410, #982; 404 without
+    # one). The savepoint keeps the connection's transaction usable for that read.
     try:
         async with db.transaction():
             row = await db.fetchrow(
@@ -521,7 +527,7 @@ async def write_person_embedding(
         # at 63 characters, so a longer model table's name would not match.
         if not (exc.detail or "").startswith("Key (person_id)="):
             raise
-        raise HTTPException(status_code=404, detail="Person not found") from exc
+        return await not_found_or_gone(db, "person", person_id, "Person not found")
 
     if row is None:
         # Conflict — fetch the active existing row only, on the full key. The ref
@@ -600,7 +606,9 @@ async def patch_person_embedding(
     (``source_service``, ``source_job_id``, ``source_segment``) are identity
     and cannot be changed.
 
-    404 if the embedding is not found.
+    404 if the embedding is not found — also under a merged-away person id,
+    never 410: the route answers for the embedding, which a merge moved to the
+    survivor (#979/#982).
     409 if the embedding is archived (restore it first).
     422 for unknown model or if no fields are provided.
     """
@@ -675,7 +683,8 @@ async def soft_delete_embedding(
     """Soft-delete a single embedding row by setting ``archived_at``.
 
     Idempotent — re-deleting an already-archived row returns 200 with the
-    existing ``archived_at``.  404 if the embedding or person is not found.
+    existing ``archived_at``.  404 if the embedding or person is not found —
+    under a merged-away person id too, as on patch (#982).
     """
     meta = _require_model(model_id, registry)
     table = meta.table_name  # registry-controlled — not user input
@@ -703,7 +712,7 @@ async def soft_delete_embedding(
     "/{person_id}/embeddings",
     response_model=EmbeddingBatchArchiveResponse,
     operation_id="batchSoftDeletePersonEmbeddings",
-    responses=NOT_FOUND,
+    responses=GONE_RESPONSES,
 )
 async def batch_soft_delete_embeddings(
     person_id: str,
@@ -712,13 +721,14 @@ async def batch_soft_delete_embeddings(
     _auth: AuthedKey = Depends(require_scope("voice_embeddings:write")),
     db=Depends(get_db),
     registry: EmbeddingRegistry = Depends(_get_registry),
-) -> EmbeddingBatchArchiveResponse:
+) -> EmbeddingBatchArchiveResponse | JSONResponse:
     """Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.
 
     Every row under the job goes, whatever its ``source_ref`` (#972) — the
     no-ref row and every ref'd row alike.  Already-archived rows are skipped.
     Returns ``archived_count`` (may be 0).
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    or deleted (#982) — a merge moved its rows to ``merged_into`` (#979).
     """
     meta = _require_model(model_id, registry)
     table = meta.table_name  # registry-controlled — not user input
@@ -726,7 +736,9 @@ async def batch_soft_delete_embeddings(
         "SELECT id, archived_at FROM people WHERE id = $1",
         person_id,
     )
-    if not person or person["archived_at"] is not None:
+    if person is None:
+        return await not_found_or_gone(db, "person", person_id, "Person not found")
+    if person["archived_at"] is not None:
         raise HTTPException(status_code=404, detail="Person not found")
 
     rows = await db.fetch(
@@ -758,7 +770,8 @@ async def restore_embedding(
 ) -> EmbeddingArchiveResponse:
     """Restore a soft-deleted embedding by clearing ``archived_at``.
 
-    404 if the embedding is not found.  409 if it is already active.
+    404 if the embedding is not found — under a merged-away person id too, as
+    on patch (#982).  409 if it is already active.
     """
     meta = _require_model(model_id, registry)
     table = meta.table_name  # registry-controlled — not user input
@@ -785,7 +798,7 @@ async def restore_embedding(
     "/{person_id}/embeddings",
     response_model=EmbeddingListResponse,
     operation_id="listPersonEmbeddings",
-    responses=NOT_FOUND,
+    responses=GONE_RESPONSES,
 )
 async def list_person_embeddings(
     person_id: str,
@@ -800,7 +813,7 @@ async def list_person_embeddings(
     _auth: AuthedKey = Depends(require_scope("voice_embeddings:read")),
     db=Depends(get_db),
     registry: EmbeddingRegistry = Depends(_get_registry),
-) -> EmbeddingListResponse:
+) -> EmbeddingListResponse | JSONResponse:
     """List voice embeddings for a person.
 
     By default returns only active (non-archived) rows.  Pass
@@ -813,7 +826,8 @@ async def list_person_embeddings(
     to rows with no ref (the key's null slot — a pre-ref write's 409 recovery),
     ``true`` to ref'd rows.  Omit both for any.  ``source_ref`` with
     ``has_source_ref=false`` asks for a ref and no ref at once: 422.
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    or deleted (#982) — a merge moved its rows to ``merged_into`` (#979).
     """
     if source_ref is not None and has_source_ref is False:
         raise HTTPException(
@@ -826,7 +840,9 @@ async def list_person_embeddings(
         "SELECT id, archived_at FROM people WHERE id = $1",
         person_id,
     )
-    if not person or person["archived_at"] is not None:
+    if person is None:
+        return await not_found_or_gone(db, "person", person_id, "Person not found")
+    if person["archived_at"] is not None:
         raise HTTPException(status_code=404, detail="Person not found")
 
     rows = await db.fetch(

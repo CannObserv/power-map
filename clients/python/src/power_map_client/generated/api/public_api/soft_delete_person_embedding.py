@@ -99,7 +99,8 @@ def sync_detailed(
      Soft-delete a single embedding row by setting ``archived_at``.
 
     Idempotent — re-deleting an already-archived row returns 200 with the
-    existing ``archived_at``.  404 if the embedding or person is not found.
+    existing ``archived_at``.  404 if the embedding or person is not found —
+    under a merged-away person id too, as on patch (#982).
 
     Args:
         person_id (str):
@@ -139,7 +140,8 @@ def sync(
      Soft-delete a single embedding row by setting ``archived_at``.
 
     Idempotent — re-deleting an already-archived row returns 200 with the
-    existing ``archived_at``.  404 if the embedding or person is not found.
+    existing ``archived_at``.  404 if the embedding or person is not found —
+    under a merged-away person id too, as on patch (#982).
 
     Args:
         person_id (str):
@@ -174,7 +176,8 @@ async def asyncio_detailed(
      Soft-delete a single embedding row by setting ``archived_at``.
 
     Idempotent — re-deleting an already-archived row returns 200 with the
-    existing ``archived_at``.  404 if the embedding or person is not found.
+    existing ``archived_at``.  404 if the embedding or person is not found —
+    under a merged-away person id too, as on patch (#982).
 
     Args:
         person_id (str):
@@ -212,7 +215,8 @@ async def asyncio(
      Soft-delete a single embedding row by setting ``archived_at``.
 
     Idempotent — re-deleting an already-archived row returns 200 with the
-    existing ``archived_at``.  404 if the embedding or person is not found.
+    existing ``archived_at``.  404 if the embedding or person is not found —
+    under a merged-away person id too, as on patch (#982).
 
     Args:
         person_id (str):

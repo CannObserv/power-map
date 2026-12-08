@@ -360,7 +360,8 @@ class _MergedAwayMidWrite:
         return getattr(self._conn, name)
 
     async def fetchrow(self, query, *args):
-        if "FROM people WHERE id" in query:
+        # The route's person check only: the 410's merge walk reads the real row.
+        if "SELECT id, archived_at FROM people WHERE id" in query:
             return {"id": args[0], "archived_at": None}
         return await self._conn.fetchrow(query, *args)
 
@@ -396,6 +397,49 @@ async def test_write_404_when_the_person_is_merged_away_mid_write(client, db, wr
         app.dependency_overrides[get_db] = previous
     assert r.status_code == 404
     assert r.json()["detail"] == "Person not found"
+    assert await db.fetchval("SELECT 1") == 1
+
+
+async def test_write_410_when_the_person_is_merged_away_mid_write(client, db, write_key):
+    """#982: the merge that won the race committed its tombstone with the delete,
+    so the FK path answers as the person check would have — 410 + the survivor."""
+    survivor = generate_id()
+    await db.execute("INSERT INTO people (id) VALUES ($1)", survivor)
+    loser = generate_id()
+    await db.execute(
+        "INSERT INTO deleted_entities (entity_type, entity_id, merged_into) "
+        "VALUES ('person', $1, $2)",
+        loser,
+        survivor,
+    )
+    proxy = _MergedAwayMidWrite(db)
+
+    async def _proxy_db():
+        yield proxy
+
+    previous = app.dependency_overrides[get_db]  # the ``client`` fixture's
+    app.dependency_overrides[get_db] = _proxy_db
+    try:
+        r = await client.post(
+            f"/api/v1/people/{loser}/embeddings",
+            json={
+                "model_id": _MODEL_ID,
+                "embedding": _rand_embedding(),
+                "activity_ms": 500,
+                "audio_sample_rate_hz": 16000,
+                "source": {
+                    "service": "observo",
+                    "job_id": "j_982_race",
+                    "segment": 0,
+                    "recorded_at": "2026-01-01T00:00:00Z",
+                },
+            },
+            headers={"X-API-Key": write_key},
+        )
+    finally:
+        app.dependency_overrides[get_db] = previous
+    assert r.status_code == 410
+    assert r.json()["merged_into"] == survivor
     assert await db.fetchval("SELECT 1") == 1
 
 
@@ -2207,6 +2251,141 @@ async def test_batch_delete_404_archived_person(client, write_key, archived_pers
         headers={"X-API-Key": write_key},
     )
     assert r.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Tombstoned person — 410, with merged_into for a merge (#982)
+# ---------------------------------------------------------------------------
+
+
+def _write_body(job_id: str) -> dict:
+    return {
+        "model_id": _MODEL_ID,
+        "embedding": _rand_embedding(),
+        "activity_ms": 500,
+        "audio_sample_rate_hz": 16000,
+        "source": {
+            "service": "observo",
+            "job_id": job_id,
+            "segment": 0,
+            "recorded_at": "2026-01-01T00:00:00Z",
+        },
+    }
+
+
+async def _call_person_route(client, route: str, person_id: str, write_key, read_key):
+    """One of the three routes that answer for the person, not for one embedding."""
+    path = f"/api/v1/people/{person_id}/embeddings"
+    if route == "write":
+        return await client.post(path, json=_write_body("j_982"), headers={"X-API-Key": write_key})
+    if route == "batch_delete":
+        return await client.delete(
+            path,
+            params={"model_id": _MODEL_ID, "source_job_id": "j_982"},
+            headers={"X-API-Key": write_key},
+        )
+    assert route == "list"
+    return await client.get(path, params={"model_id": _MODEL_ID}, headers={"X-API-Key": read_key})
+
+
+async def _tombstone_person(db, person_id: str, merged_into: str | None) -> None:
+    await db.execute(
+        "INSERT INTO deleted_entities (entity_type, entity_id, merged_into) "
+        "VALUES ('person', $1, $2)",
+        person_id,
+        merged_into,
+    )
+
+
+_PERSON_ROUTES = ["write", "batch_delete", "list"]
+
+
+@pytest.mark.parametrize("route", _PERSON_ROUTES)
+async def test_merged_away_person_answers_410_with_the_survivor(
+    client, db, write_key, read_key, route
+):
+    survivor = generate_id()
+    await db.execute("INSERT INTO people (id) VALUES ($1)", survivor)
+    loser = generate_id()
+    await _tombstone_person(db, loser, survivor)
+
+    r = await _call_person_route(client, route, loser, write_key, read_key)
+
+    assert r.status_code == 410
+    body = r.json()
+    assert body == {
+        "id": loser,
+        "entity_type": "person",
+        "deleted_at": body["deleted_at"],
+        "merged_into": survivor,
+    }
+    assert r.headers["cache-control"] == "no-cache"
+
+
+@pytest.mark.parametrize("route", _PERSON_ROUTES)
+async def test_deleted_person_answers_410_without_a_survivor(
+    client, db, write_key, read_key, route
+):
+    dropped = generate_id()
+    await _tombstone_person(db, dropped, None)
+
+    r = await _call_person_route(client, route, dropped, write_key, read_key)
+
+    assert r.status_code == 410
+    assert r.json()["id"] == dropped
+    assert r.json()["merged_into"] is None
+
+
+@pytest.mark.parametrize("route", _PERSON_ROUTES)
+async def test_never_known_person_still_answers_404(client, write_key, read_key, route):
+    r = await _call_person_route(client, route, generate_id(), write_key, read_key)
+
+    assert r.status_code == 404
+    assert r.json()["detail"] == "Person not found"
+
+
+@pytest.mark.parametrize("route", _PERSON_ROUTES)
+async def test_archived_person_answers_404_even_with_a_stale_tombstone(
+    client, db, write_key, read_key, route
+):
+    """The live row is read first (gone.py): archived is not gone, so 404 as before."""
+    pid = generate_id()
+    await db.execute("INSERT INTO people (id, archived_at) VALUES ($1, now())", pid)
+    await _tombstone_person(db, pid, None)
+
+    r = await _call_person_route(client, route, pid, write_key, read_key)
+
+    assert r.status_code == 404
+    assert r.json()["detail"] == "Person not found"
+
+
+async def test_single_embedding_routes_stay_404_under_a_merged_away_person(
+    client, db, write_key, two_people
+):
+    """#982 decision: patch/delete/restore answer for one embedding, which a merge
+    moved to the survivor (#979). The stale person segment finds no row: 404."""
+    survivor = two_people[0]
+    loser = generate_id()
+    await _tombstone_person(db, loser, survivor)
+    write = await client.post(
+        f"/api/v1/people/{survivor}/embeddings",
+        json=_write_body("j_982_single"),
+        headers={"X-API-Key": write_key},
+    )
+    assert write.status_code == 200
+    eid = write.json()["embedding_id"]
+    base = f"/api/v1/people/{loser}/embeddings/{eid}"
+    params = {"model_id": _MODEL_ID}
+    headers = {"X-API-Key": write_key}
+
+    responses = [
+        await client.patch(base, params=params, json={"activity_ms": 600}, headers=headers),
+        await client.delete(base, params=params, headers=headers),
+        await client.post(f"{base}/restore", params=params, headers=headers),
+    ]
+
+    assert [r.status_code for r in responses] == [404, 404, 404]
+    assert {r.json()["detail"] for r in responses} == {"Embedding not found"}
 
 
 # ---------------------------------------------------------------------------

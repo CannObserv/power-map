@@ -7,6 +7,7 @@ import httpx2
 from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.embedding_batch_archive_response import EmbeddingBatchArchiveResponse
+from ...models.entity_gone import EntityGone
 from ...models.error_detail import ErrorDetail
 from ...models.http_validation_error import HTTPValidationError
 from ...types import UNSET, Response
@@ -40,7 +41,7 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> EmbeddingBatchArchiveResponse | ErrorDetail | HTTPValidationError | None:
+) -> EmbeddingBatchArchiveResponse | EntityGone | ErrorDetail | HTTPValidationError | None:
     if response.status_code == 200:
         response_200 = EmbeddingBatchArchiveResponse.from_dict(response.json())
 
@@ -61,6 +62,11 @@ def _parse_response(
 
         return response_404
 
+    if response.status_code == 410:
+        response_410 = EntityGone.from_dict(response.json())
+
+        return response_410
+
     if response.status_code == 422:
         response_422 = HTTPValidationError.from_dict(response.json())
 
@@ -79,7 +85,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> Response[EmbeddingBatchArchiveResponse | ErrorDetail | HTTPValidationError]:
+) -> Response[EmbeddingBatchArchiveResponse | EntityGone | ErrorDetail | HTTPValidationError]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -94,7 +100,7 @@ def sync_detailed(
     client: AuthenticatedClient,
     model_id: str,
     source_job_id: str,
-) -> Response[EmbeddingBatchArchiveResponse | ErrorDetail | HTTPValidationError]:
+) -> Response[EmbeddingBatchArchiveResponse | EntityGone | ErrorDetail | HTTPValidationError]:
     """Batch Soft Delete Embeddings
 
      Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.
@@ -102,7 +108,8 @@ def sync_detailed(
     Every row under the job goes, whatever its ``source_ref`` (#972) — the
     no-ref row and every ref'd row alike.  Already-archived rows are skipped.
     Returns ``archived_count`` (may be 0).
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    or deleted (#982) — a merge moved its rows to ``merged_into`` (#979).
 
     Args:
         person_id (str):
@@ -114,7 +121,7 @@ def sync_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[EmbeddingBatchArchiveResponse | ErrorDetail | HTTPValidationError]
+        Response[EmbeddingBatchArchiveResponse | EntityGone | ErrorDetail | HTTPValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -136,7 +143,7 @@ def sync(
     client: AuthenticatedClient,
     model_id: str,
     source_job_id: str,
-) -> EmbeddingBatchArchiveResponse | ErrorDetail | HTTPValidationError | None:
+) -> EmbeddingBatchArchiveResponse | EntityGone | ErrorDetail | HTTPValidationError | None:
     """Batch Soft Delete Embeddings
 
      Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.
@@ -144,7 +151,8 @@ def sync(
     Every row under the job goes, whatever its ``source_ref`` (#972) — the
     no-ref row and every ref'd row alike.  Already-archived rows are skipped.
     Returns ``archived_count`` (may be 0).
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    or deleted (#982) — a merge moved its rows to ``merged_into`` (#979).
 
     Args:
         person_id (str):
@@ -156,7 +164,7 @@ def sync(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        EmbeddingBatchArchiveResponse | ErrorDetail | HTTPValidationError
+        EmbeddingBatchArchiveResponse | EntityGone | ErrorDetail | HTTPValidationError
     """
 
     return sync_detailed(
@@ -173,7 +181,7 @@ async def asyncio_detailed(
     client: AuthenticatedClient,
     model_id: str,
     source_job_id: str,
-) -> Response[EmbeddingBatchArchiveResponse | ErrorDetail | HTTPValidationError]:
+) -> Response[EmbeddingBatchArchiveResponse | EntityGone | ErrorDetail | HTTPValidationError]:
     """Batch Soft Delete Embeddings
 
      Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.
@@ -181,7 +189,8 @@ async def asyncio_detailed(
     Every row under the job goes, whatever its ``source_ref`` (#972) — the
     no-ref row and every ref'd row alike.  Already-archived rows are skipped.
     Returns ``archived_count`` (may be 0).
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    or deleted (#982) — a merge moved its rows to ``merged_into`` (#979).
 
     Args:
         person_id (str):
@@ -193,7 +202,7 @@ async def asyncio_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[EmbeddingBatchArchiveResponse | ErrorDetail | HTTPValidationError]
+        Response[EmbeddingBatchArchiveResponse | EntityGone | ErrorDetail | HTTPValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -213,7 +222,7 @@ async def asyncio(
     client: AuthenticatedClient,
     model_id: str,
     source_job_id: str,
-) -> EmbeddingBatchArchiveResponse | ErrorDetail | HTTPValidationError | None:
+) -> EmbeddingBatchArchiveResponse | EntityGone | ErrorDetail | HTTPValidationError | None:
     """Batch Soft Delete Embeddings
 
      Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.
@@ -221,7 +230,8 @@ async def asyncio(
     Every row under the job goes, whatever its ``source_ref`` (#972) — the
     no-ref row and every ref'd row alike.  Already-archived rows are skipped.
     Returns ``archived_count`` (may be 0).
-    404 if the person does not exist or is archived.
+    404 if the person does not exist or is archived; 410 if it was merged away
+    or deleted (#982) — a merge moved its rows to ``merged_into`` (#979).
 
     Args:
         person_id (str):
@@ -233,7 +243,7 @@ async def asyncio(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        EmbeddingBatchArchiveResponse | ErrorDetail | HTTPValidationError
+        EmbeddingBatchArchiveResponse | EntityGone | ErrorDetail | HTTPValidationError
     """
 
     return (

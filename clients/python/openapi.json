@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "power-map",
-    "version": "0.95.0"
+    "version": "0.96.0"
   },
   "paths": {
     "/health": {
@@ -1323,7 +1323,7 @@
           "public-api"
         ],
         "summary": "Write Person Embedding",
-        "description": "Write a voice embedding observation for a person.\n\nIdempotent on the (source_service, source_job_id, source_segment, person_id,\nsource_ref) unique constraint, NULLS NOT DISTINCT — a missing ``source.ref``\nis one slot of its own (#972).  A duplicate write against an *active* row\nreturns 200 with the existing row's id.  409 if the conflicting row is\narchived (restore or change the provenance key first).\n404 if the person does not exist or is archived.\n422 on dimension mismatch, unknown/write-disabled model, or invalid\nembedding (zero vector, non-finite values).",
+        "description": "Write a voice embedding observation for a person.\n\nIdempotent on the (source_service, source_job_id, source_segment, person_id,\nsource_ref) unique constraint, NULLS NOT DISTINCT — a missing ``source.ref``\nis one slot of its own (#972).  A duplicate write against an *active* row\nreturns 200 with the existing row's id.  409 if the conflicting row is\narchived (restore or change the provenance key first).\n404 if the person does not exist or is archived; 410 if it was merged away\n(``merged_into`` names the survivor) or deleted (#982).\n422 on dimension mismatch, unknown/write-disabled model, or invalid\nembedding (zero vector, non-finite values).",
         "operationId": "writePersonEmbedding",
         "security": [
           {
@@ -1402,6 +1402,16 @@
               }
             }
           },
+          "410": {
+            "description": "Gone — the id was merged away or deleted. `merged_into` names where it went (null for a genuine delete).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityGone"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflicts with the row's current state.",
             "content": {
@@ -1430,7 +1440,7 @@
           "public-api"
         ],
         "summary": "Batch Soft Delete Embeddings",
-        "description": "Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.\n\nEvery row under the job goes, whatever its ``source_ref`` (#972) — the\nno-ref row and every ref'd row alike.  Already-archived rows are skipped.\nReturns ``archived_count`` (may be 0).\n404 if the person does not exist or is archived.",
+        "description": "Batch soft-delete all active embeddings for ``person_id`` matching ``source_job_id``.\n\nEvery row under the job goes, whatever its ``source_ref`` (#972) — the\nno-ref row and every ref'd row alike.  Already-archived rows are skipped.\nReturns ``archived_count`` (may be 0).\n404 if the person does not exist or is archived; 410 if it was merged away\nor deleted (#982) — a merge moved its rows to ``merged_into`` (#979).",
         "operationId": "batchSoftDeletePersonEmbeddings",
         "security": [
           {
@@ -1517,6 +1527,16 @@
               }
             }
           },
+          "410": {
+            "description": "Gone — the id was merged away or deleted. `merged_into` names where it went (null for a genuine delete).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityGone"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1535,7 +1555,7 @@
           "public-api"
         ],
         "summary": "List Person Embeddings",
-        "description": "List voice embeddings for a person.\n\nBy default returns only active (non-archived) rows.  Pass\n``include_archived=true`` to include archived rows.  Pass ``source_job_id``\nto restrict the list to a single provenance job (index-backed; mirrors the\nbatch-delete surface) — omit it to enumerate the person's full set.  Pass\n``source_segment`` with ``source_job_id`` to pinpoint one provenance row\n(#299 — e.g. finding the archived row behind a write 409 in a single call).\n``source_ref`` (#972) narrows to rows with that ref; ``has_source_ref=false``\nto rows with no ref (the key's null slot — a pre-ref write's 409 recovery),\n``true`` to ref'd rows.  Omit both for any.  ``source_ref`` with\n``has_source_ref=false`` asks for a ref and no ref at once: 422.\n404 if the person does not exist or is archived.",
+        "description": "List voice embeddings for a person.\n\nBy default returns only active (non-archived) rows.  Pass\n``include_archived=true`` to include archived rows.  Pass ``source_job_id``\nto restrict the list to a single provenance job (index-backed; mirrors the\nbatch-delete surface) — omit it to enumerate the person's full set.  Pass\n``source_segment`` with ``source_job_id`` to pinpoint one provenance row\n(#299 — e.g. finding the archived row behind a write 409 in a single call).\n``source_ref`` (#972) narrows to rows with that ref; ``has_source_ref=false``\nto rows with no ref (the key's null slot — a pre-ref write's 409 recovery),\n``true`` to ref'd rows.  Omit both for any.  ``source_ref`` with\n``has_source_ref=false`` asks for a ref and no ref at once: 422.\n404 if the person does not exist or is archived; 410 if it was merged away\nor deleted (#982) — a merge moved its rows to ``merged_into`` (#979).",
         "operationId": "listPersonEmbeddings",
         "security": [
           {
@@ -1711,6 +1731,16 @@
               }
             }
           },
+          "410": {
+            "description": "Gone — the id was merged away or deleted. `merged_into` names where it went (null for a genuine delete).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityGone"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1731,7 +1761,7 @@
           "public-api"
         ],
         "summary": "Patch Person Embedding",
-        "description": "Update mutable metadata fields on an active voice embedding.\n\nOnly ``activity_ms``, ``audio_sample_rate_hz``, and ``recorded_at`` are\npatchable.  The embedding vector, ``model_id``, and provenance key fields\n(``source_service``, ``source_job_id``, ``source_segment``) are identity\nand cannot be changed.\n\n404 if the embedding is not found.\n409 if the embedding is archived (restore it first).\n422 for unknown model or if no fields are provided.",
+        "description": "Update mutable metadata fields on an active voice embedding.\n\nOnly ``activity_ms``, ``audio_sample_rate_hz``, and ``recorded_at`` are\npatchable.  The embedding vector, ``model_id``, and provenance key fields\n(``source_service``, ``source_job_id``, ``source_segment``) are identity\nand cannot be changed.\n\n404 if the embedding is not found — also under a merged-away person id,\nnever 410: the route answers for the embedding, which a merge moved to the\nsurvivor (#979/#982).\n409 if the embedding is archived (restore it first).\n422 for unknown model or if no fields are provided.",
         "operationId": "patchPersonEmbedding",
         "security": [
           {
@@ -1856,7 +1886,7 @@
           "public-api"
         ],
         "summary": "Soft Delete Embedding",
-        "description": "Soft-delete a single embedding row by setting ``archived_at``.\n\nIdempotent — re-deleting an already-archived row returns 200 with the\nexisting ``archived_at``.  404 if the embedding or person is not found.",
+        "description": "Soft-delete a single embedding row by setting ``archived_at``.\n\nIdempotent — re-deleting an already-archived row returns 200 with the\nexisting ``archived_at``.  404 if the embedding or person is not found —\nunder a merged-away person id too, as on patch (#982).",
         "operationId": "softDeletePersonEmbedding",
         "security": [
           {
@@ -1963,7 +1993,7 @@
           "public-api"
         ],
         "summary": "Restore Embedding",
-        "description": "Restore a soft-deleted embedding by clearing ``archived_at``.\n\n404 if the embedding is not found.  409 if it is already active.",
+        "description": "Restore a soft-deleted embedding by clearing ``archived_at``.\n\n404 if the embedding is not found — under a merged-away person id too, as\non patch (#982).  409 if it is already active.",
         "operationId": "restorePersonEmbedding",
         "security": [
           {
