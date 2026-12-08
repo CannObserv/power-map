@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "power-map",
-    "version": "0.94.1"
+    "version": "0.95.0"
   },
   "paths": {
     "/health": {
@@ -4813,6 +4813,85 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/roles/title-check": {
+      "post": {
+        "tags": [
+          "public-api",
+          "public-api"
+        ],
+        "summary": "Check Role Titles",
+        "description": "Say, per item, how Power Map reads a role title and what a create would do (#987).\n\nFor a producer to call before it sends ``POST /roles/observations``: ``parts``\nnames the offices of a double title, ``on_create`` what a plain role create\nof that title at that organization would do (``accept``, ``flag``, ``reject``\nor ``exists``). Built from the create's own checks, so a producer encodes\nnone of Power Map's criteria. Read-only, any key, a **read** token. Results\nin request order, duplicates answered each time (computed once). Each\ndistinct item costs a few queries in turn, so a large batch takes seconds.",
+        "operationId": "checkRoleTitles",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleTitleCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleTitleCheckResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No X-API-Key header, or the key lacks the route's scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded — back off for Retry-After seconds. See PUBLIC_API.md § Rate Limits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "x-rate-limit-bucket": "read"
       }
     },
     "/api/v1/roles/observations": {
@@ -10926,6 +11005,155 @@
         "type": "object",
         "title": "RoleObservationRequest",
         "description": "Payload for POST /api/v1/roles/observations.\n\nTwo resolution modes (mutually exclusive):\n  - Standard:  organization_id + title (match or create by org+title)\n  - PM-native: identifier_type=\"pm_role_id\" + identifier_value=<role ULID>\n               (attach to known role; never creates; organization_id/title not required)"
+      },
+      "RoleTitleCheckItem": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "As the create would send it. Empty answers `reject`."
+          },
+          "role_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Type",
+            "description": "A `role_types` slug, or omit."
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "title"
+        ],
+        "title": "RoleTitleCheckItem",
+        "description": "One (organization, title) pair to check (#987), as a plain role create would send it.\n\n``role_type`` is optional and given as the create would give it: a typed\ncreate is never listed in Type review. There is no ``jurisdiction_id``: a\njurisdictional role matches on its structural key, not its title."
+      },
+      "RoleTitleCheckRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RoleTitleCheckItem"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Items",
+            "description": "Pairs to check, 1–500."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "RoleTitleCheckRequest",
+        "description": "Request body for POST /api/v1/roles/title-check (#987).\n\nDuplicates are answered each time, so results line up with ``items`` by position."
+      },
+      "RoleTitleCheckResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/RoleTitleCheckResult"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "title": "RoleTitleCheckResponse",
+        "description": "Response for POST /api/v1/roles/title-check: one result per item, in request order."
+      },
+      "RoleTitleCheckResult": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "role_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Type"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          },
+          "on_create": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "flag",
+              "reject",
+              "exists"
+            ],
+            "title": "On Create"
+          },
+          "role_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Id"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObservationReasonCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "title",
+          "role_type",
+          "parts",
+          "on_create",
+          "role_id",
+          "reason_code"
+        ],
+        "title": "RoleTitleCheckResult",
+        "description": "What a plain role create of one item would do (#987); the item is echoed back.\n\n``parts``: the offices the title names, in order, when Power Map reads it as\na double role, else null, whatever ``on_create`` is. ``on_create``:\n\n- ``reject``: the create is refused; ``reason_code`` is its own code.\n- ``exists``: an active role on the org holds the title (any case); the create\n  attaches to ``role_id`` and creates nothing (a typed one fills an untyped\n  role's type, #266).\n- ``flag``: the create makes a role Type review lists at once as a Double role.\n- ``accept``: the create makes a role; nothing lists it as a Double role.\n\n``role_id`` is set iff ``exists``; ``reason_code`` iff ``reject``."
       },
       "RoleType": {
         "properties": {

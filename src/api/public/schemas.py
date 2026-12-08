@@ -1759,6 +1759,61 @@ class RoleListResponse(BaseModel):
     meta: SearchMeta
 
 
+class RoleTitleCheckItem(BaseModel):
+    """One (organization, title) pair to check (#987), as a plain role create would send it.
+
+    ``role_type`` is optional and given as the create would give it: a typed
+    create is never listed in Type review. There is no ``jurisdiction_id``: a
+    jurisdictional role matches on its structural key, not its title.
+    """
+
+    organization_id: str
+    title: str = Field(description="As the create would send it. Empty answers `reject`.")
+    role_type: str | None = Field(default=None, description="A `role_types` slug, or omit.")
+
+
+class RoleTitleCheckRequest(BaseModel):
+    """Request body for POST /api/v1/roles/title-check (#987).
+
+    Duplicates are answered each time, so results line up with ``items`` by position.
+    """
+
+    items: list[RoleTitleCheckItem] = Field(
+        min_length=1, max_length=500, description="Pairs to check, 1–500."
+    )
+
+
+class RoleTitleCheckResult(BaseModel):
+    """What a plain role create of one item would do (#987); the item is echoed back.
+
+    ``parts``: the offices the title names, in order, when Power Map reads it as
+    a double role, else null, whatever ``on_create`` is. ``on_create``:
+
+    - ``reject``: the create is refused; ``reason_code`` is its own code.
+    - ``exists``: an active role on the org holds the title (any case); the create
+      attaches to ``role_id`` and creates nothing (a typed one fills an untyped
+      role's type, #266).
+    - ``flag``: the create makes a role Type review lists at once as a Double role.
+    - ``accept``: the create makes a role; nothing lists it as a Double role.
+
+    ``role_id`` is set iff ``exists``; ``reason_code`` iff ``reject``.
+    """
+
+    organization_id: str
+    title: str
+    role_type: str | None
+    parts: list[str] | None
+    on_create: Literal["accept", "flag", "reject", "exists"]
+    role_id: str | None
+    reason_code: ObservationReasonCode | None
+
+
+class RoleTitleCheckResponse(BaseModel):
+    """Response for POST /api/v1/roles/title-check: one result per item, in request order."""
+
+    results: list[RoleTitleCheckResult]
+
+
 class RoleObservationRequest(BaseModel):
     """Payload for POST /api/v1/roles/observations.
 

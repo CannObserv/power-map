@@ -37,7 +37,7 @@ SWEPT_DIRS = ("src", "tests", "scripts", "clients")
 # ``/_test/`` are left out because test modules register them on ``app`` at
 # import (``public/test_require_scope.py``), so counting them would make the
 # total depend on which modules ran first.
-API_ROUTE_COUNT = 428  # +1: POST /people/lookup-by-email (#875)
+API_ROUTE_COUNT = 429  # +1: POST /roles/title-check (#987)
 
 # The POST routes marked ``x-rate-limit-bucket: read`` (#310).
 READ_POST_PATHS = frozenset(
@@ -50,11 +50,12 @@ READ_POST_PATHS = frozenset(
         "/api/v1/people/identify-batch",
         "/api/v1/people/verify",
         "/api/v1/people/verify-batch",
+        "/api/v1/roles/title-check",
     }
 )
 
 
-def test_installed_read_post_set_is_the_eight_marked_paths():
+def test_installed_read_post_set_is_the_nine_marked_paths():
     """Checks the set ``main`` installed at import, not a re-derivation."""
     assert ratelimit._post_read_paths == READ_POST_PATHS
 
