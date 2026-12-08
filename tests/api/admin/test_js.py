@@ -16,6 +16,9 @@ ORG_DETAIL_JS = _ORG_DETAIL_JS_PATH.read_text() if _ORG_DETAIL_JS_PATH.exists() 
 _PERSON_DETAIL_JS_PATH = Path("src/static/admin/person-detail.js")
 PERSON_DETAIL_JS = _PERSON_DETAIL_JS_PATH.read_text() if _PERSON_DETAIL_JS_PATH.exists() else ""
 
+_ROLE_DETAIL_JS_PATH = Path("src/static/admin/role-detail.js")
+ROLE_DETAIL_JS = _ROLE_DETAIL_JS_PATH.read_text() if _ROLE_DETAIL_JS_PATH.exists() else ""
+
 _BASE_HTML_PATH = Path("src/templates/admin/base.html")
 
 
@@ -188,6 +191,41 @@ def test_person_detail_js_title_matches_base_brand_suffix():
     """
     suffix = _js_escape_em_dash(_brand_suffix_from_base())
     assert f"\\u2014 Person{suffix}" in PERSON_DETAIL_JS
+
+
+# ---------------------------------------------------------------------------
+# role-detail.js (#991)
+# ---------------------------------------------------------------------------
+
+
+def test_role_detail_js_exists():
+    assert _ROLE_DETAIL_JS_PATH.exists()
+
+
+def test_role_detail_js_listens_for_update_role_header():
+    """Listener must be keyed to updateRoleHeader — any other name breaks sync silently."""
+    assert "updateRoleHeader" in ROLE_DETAIL_JS
+
+
+def test_role_detail_js_targets_page_heading():
+    """Must target id='page-heading' on the <h1> — changing the ID breaks live sync."""
+    assert "page-heading" in ROLE_DETAIL_JS
+
+
+def test_role_detail_js_targets_breadcrumb_current():
+    """Must target id='breadcrumb-current' on the breadcrumb span."""
+    assert "breadcrumb-current" in ROLE_DETAIL_JS
+
+
+def test_role_detail_js_updates_document_title():
+    """Must update document.title — tab title sync is the third live-update target."""
+    assert "document.title" in ROLE_DETAIL_JS
+
+
+def test_role_detail_js_title_matches_base_brand_suffix():
+    """JS-written document.title must end with the same brand suffix as base.html (#152)."""
+    suffix = _js_escape_em_dash(_brand_suffix_from_base())
+    assert f"\\u2014 Role{suffix}" in ROLE_DETAIL_JS
 
 
 # --- Vendored HTMX bundle -----------------------------------------------------

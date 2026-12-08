@@ -5,13 +5,14 @@
 {% block breadcrumb %}
   <a href="/admin/">Dashboard</a><span class="breadcrumb__sep">›</span>
   <a href="/admin/roles/">Roles</a><span class="breadcrumb__sep">›</span>
-  <span>{{ role.title or role.id }}</span>
+  <span id="breadcrumb-current">{{ role.title or role.id }}</span>
 {% endblock %}
 {% block content %}
 <div class="page-header">
   <div>
     <span class="page-header__type">Role</span>
-    <h1>{{ role.title or '(untitled)' }}</h1>
+    {# #991: role-detail.js retitles #page-heading + #breadcrumb-current on a title save #}
+    <h1 id="page-heading">{{ role.title or '(untitled)' }}</h1>
   </div>
   {# #876 D8: one role per office for a double title; a seat is never split #}
   {% if not role.archived_at and not role.jurisdiction_id %}

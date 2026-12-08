@@ -232,6 +232,7 @@ def test_base_flash_js_is_in_head():
 _SITEWIDE_DETAIL_SCRIPTS = [
     "org-detail.js",  # updateOrgHeader listener
     "person-detail.js",  # updatePersonHeader listener
+    "role-detail.js",  # updateRoleHeader listener (#991)
     "role-merge.js",  # roles-table merge mode
     "people-merge.js",  # People list merge mode (#249)
     "merge-mode.js",  # shared list-merge factory (#250)

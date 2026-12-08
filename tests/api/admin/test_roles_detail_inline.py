@@ -256,6 +256,36 @@ async def test_title_post_returns_flash(client, role_id):
     assert trigger["showFlash"]["level"] == "success"
 
 
+async def test_title_post_syncs_page_header(client, role_id):
+    """#991: the save carries updateRoleHeader so role-detail.js retitles the page."""
+    r = await client.post(
+        f"/admin/roles/{role_id}/inline/title/",
+        data={"title": "  Assistant Director  "},
+        headers=HTMX_HEADERS,
+    )
+    trigger = json.loads(r.headers["hx-trigger"])
+    assert trigger["updateRoleHeader"] == {"display": "Assistant Director"}
+
+
+async def test_title_post_error_leaves_page_header(client, role_id):
+    """#991: a refused save keeps the heading — no header event on the warning."""
+    r = await client.post(
+        f"/admin/roles/{role_id}/inline/title/",
+        data={"title": "   "},
+        headers=HTMX_HEADERS,
+    )
+    trigger = json.loads(r.headers["hx-trigger"])
+    assert "updateRoleHeader" not in trigger
+
+
+async def test_detail_page_header_carries_sync_ids(client, role_id):
+    """#991: role-detail.js targets #page-heading and #breadcrumb-current."""
+    r = await client.get(f"/admin/roles/{role_id}/", headers=AUTH_HEADERS)
+    assert r.status_code == 200
+    assert '<h1 id="page-heading">Executive Director</h1>' in r.text
+    assert '<span id="breadcrumb-current">Executive Director</span>' in r.text
+
+
 async def test_title_post_empty_returns_error(client, role_id):
     r = await client.post(
         f"/admin/roles/{role_id}/inline/title/",
