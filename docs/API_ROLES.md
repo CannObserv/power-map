@@ -142,4 +142,4 @@ Read-only, any valid key, read bucket. For a producer to call before it creates 
 | `flag` | Creates a role Type review lists at once as a Double role (untyped, on an org whose roles are classified, #876) | — |
 | `accept` | Creates a role nothing lists as a Double role: a plain title, a typed create, or an org that is a legislature or party by kind or identifier | — |
 
-Built from the create's own code (`plan_role`, the queue's org eligibility), not a copy of its rules, and pinned against the create in tests. Nothing rejects a double title today; if a create ever does, the check answers `reject` with no change on the producer's side.
+Each distinct item costs a few queries in turn (a repeated item is computed once), so a batch of hundreds of distinct pairs takes seconds: send each pair once per run. Built from the create's own code (`plan_role`, the queue's org eligibility), not a copy of its rules, and pinned against the create in tests. Nothing rejects a double title today; if a create ever does, the check answers `reject` with no change on the producer's side.

@@ -40,7 +40,7 @@ from src.core.observation import (
     write_links,
 )
 from src.core.refusals import ObservationReasonCode
-from src.core.role_title_check import check_role_title
+from src.core.role_title_check import TitleCheck, check_role_title
 
 router = APIRouter(prefix="/roles", tags=["public-api"])
 
@@ -220,13 +220,19 @@ async def check_role_titles(
     of that title at that organization would do (``accept``, ``flag``, ``reject``
     or ``exists``). Built from the create's own checks, so a producer encodes
     none of Power Map's criteria. Read-only, any key, a **read** token. Results
-    in request order, duplicates answered each time.
+    in request order, duplicates answered each time (computed once). Each
+    distinct item costs a few queries in turn, so a large batch takes seconds.
     """
+    # Each check is a few queries in turn: a repeated pair reuses its answer.
+    answers: dict[tuple[str, str, str | None], TitleCheck] = {}
     results = []
     for item in body.items:
-        check = await check_role_title(
-            db, item.organization_id, item.title, role_type=item.role_type
-        )
+        pair = (item.organization_id, item.title, item.role_type)
+        if pair not in answers:
+            answers[pair] = await check_role_title(
+                db, item.organization_id, item.title, role_type=item.role_type
+            )
+        check = answers[pair]
         results.append(
             RoleTitleCheckResult(
                 organization_id=item.organization_id,

@@ -4822,7 +4822,7 @@
           "public-api"
         ],
         "summary": "Check Role Titles",
-        "description": "Say, per item, how Power Map reads a role title and what a create would do (#987).\n\nFor a producer to call before it sends ``POST /roles/observations``: ``parts``\nnames the offices of a double title, ``on_create`` what a plain role create\nof that title at that organization would do (``accept``, ``flag``, ``reject``\nor ``exists``). Built from the create's own checks, so a producer encodes\nnone of Power Map's criteria. Read-only, any key, a **read** token. Results\nin request order, duplicates answered each time.",
+        "description": "Say, per item, how Power Map reads a role title and what a create would do (#987).\n\nFor a producer to call before it sends ``POST /roles/observations``: ``parts``\nnames the offices of a double title, ``on_create`` what a plain role create\nof that title at that organization would do (``accept``, ``flag``, ``reject``\nor ``exists``). Built from the create's own checks, so a producer encodes\nnone of Power Map's criteria. Read-only, any key, a **read** token. Results\nin request order, duplicates answered each time (computed once). Each\ndistinct item costs a few queries in turn, so a large batch takes seconds.",
         "operationId": "checkRoleTitles",
         "requestBody": {
           "content": {

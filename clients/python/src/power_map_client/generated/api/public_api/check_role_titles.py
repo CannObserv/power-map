@@ -90,7 +90,8 @@ def sync_detailed(
     of that title at that organization would do (``accept``, ``flag``, ``reject``
     or ``exists``). Built from the create's own checks, so a producer encodes
     none of Power Map's criteria. Read-only, any key, a **read** token. Results
-    in request order, duplicates answered each time.
+    in request order, duplicates answered each time (computed once). Each
+    distinct item costs a few queries in turn, so a large batch takes seconds.
 
     Args:
         body (RoleTitleCheckRequest): Request body for POST /api/v1/roles/title-check (#987).
@@ -130,7 +131,8 @@ def sync(
     of that title at that organization would do (``accept``, ``flag``, ``reject``
     or ``exists``). Built from the create's own checks, so a producer encodes
     none of Power Map's criteria. Read-only, any key, a **read** token. Results
-    in request order, duplicates answered each time.
+    in request order, duplicates answered each time (computed once). Each
+    distinct item costs a few queries in turn, so a large batch takes seconds.
 
     Args:
         body (RoleTitleCheckRequest): Request body for POST /api/v1/roles/title-check (#987).
@@ -165,7 +167,8 @@ async def asyncio_detailed(
     of that title at that organization would do (``accept``, ``flag``, ``reject``
     or ``exists``). Built from the create's own checks, so a producer encodes
     none of Power Map's criteria. Read-only, any key, a **read** token. Results
-    in request order, duplicates answered each time.
+    in request order, duplicates answered each time (computed once). Each
+    distinct item costs a few queries in turn, so a large batch takes seconds.
 
     Args:
         body (RoleTitleCheckRequest): Request body for POST /api/v1/roles/title-check (#987).
@@ -203,7 +206,8 @@ async def asyncio(
     of that title at that organization would do (``accept``, ``flag``, ``reject``
     or ``exists``). Built from the create's own checks, so a producer encodes
     none of Power Map's criteria. Read-only, any key, a **read** token. Results
-    in request order, duplicates answered each time.
+    in request order, duplicates answered each time (computed once). Each
+    distinct item costs a few queries in turn, so a large batch takes seconds.
 
     Args:
         body (RoleTitleCheckRequest): Request body for POST /api/v1/roles/title-check (#987).

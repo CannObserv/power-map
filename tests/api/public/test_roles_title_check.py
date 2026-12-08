@@ -12,8 +12,10 @@ import os
 
 import pytest
 
+from src.api.public import roles as roles_api
 from src.core import classification as cls
 from src.core.db import generate_id
+from src.core.role_title_check import check_role_title
 
 pytestmark = [pytest.mark.integration]
 
@@ -142,6 +144,26 @@ async def test_duplicates_are_answered_each_time(client, db):
 
     assert len(results) == 2 and results[0] == results[1]
     assert results[0]["on_create"] == "flag"
+
+
+async def test_a_distinct_item_is_computed_once_per_request(client, db, monkeypatch):
+    """Each check costs queries in turn: a repeated pair reuses its answer (CR 1)."""
+    key = await _key(db)
+    org = await _org(db)
+    calls = []
+
+    async def counting(conn, organization_id, title, *, role_type=None):
+        calls.append((organization_id, title, role_type))
+        return await check_role_title(conn, organization_id, title, role_type=role_type)
+
+    monkeypatch.setattr(roles_api, "check_role_title", counting)
+    a = {"organization_id": org, "title": "Owner"}
+    typed = {**a, "role_type": "org_owner"}
+
+    results = (await _check(client, key, [a, typed, a, typed, a])).json()["results"]
+
+    assert len(results) == 5
+    assert calls == [(org, "Owner", None), (org, "Owner", "org_owner")]
 
 
 async def test_an_empty_title_is_answered_reject_title_required(client, db):
