@@ -406,7 +406,7 @@ def test_the_advice_covers_the_families_the_gate_watches(sections: list[str]) ->
         "docs/SCHEMA",  # src/core/schema.sql
         "docs/RUNBOOK_DESIRED_STATE.md",  # src/core/ingestion/ — the #529 miss
         "docs/RUNBOOKS.md",  # scripts/ — the #496 miss
-        "docs/COMMANDS.md",  # infra/, timers, the hook roster
+        "docs/COMMANDS.md",  # infra/, timers (the hook roster is DEVELOPMENT.md)
         "docs/SKILLS.md",  # .claude/, skills/, .gitmodules
         "docs/SOCRATICODE.md",  # .socraticodecontextartifacts.json
         "docs/ADMIN",  # src/api/admin/, src/templates/
