@@ -233,7 +233,7 @@ Use `.danger-zone` component for destructive actions on detail views:
 </div>
 ```
 
-The control is a bare button, never a `<form>` — the admin requires JS by policy (#287); see `docs/ADMIN.md § JavaScript is required` and `§ Danger Zone interaction model` for the response shapes (`HX-Location` for archive/unarchive, `HX-Redirect` for delete). `tests/api/admin/test_js_required_policy.py` enforces the shape.
+The control is a bare button, never a `<form>` — the admin requires JS by policy (#287); see `docs/ADMIN.md § JavaScript is required` and `docs/ADMIN_ARCHIVE.md § Danger Zone interaction model` for the response shapes (`HX-Location` for archive/unarchive, `HX-Redirect` for delete). `tests/api/admin/test_js_required_policy.py` enforces the shape.
 
 ### Flash confirmation
 

@@ -449,4 +449,5 @@ docs/ADMIN.md :: retarget :: - Archive model: `archived_at TIMESTAMPTZ` — NULL
 docs/API_ASSIGNMENTS.md :: retarget :: - **Anti-resurrection — the load-bearing half.** `resolve_assignment` now attaches to an **archived twin**
 docs/COMMANDS.md :: retarget :: | `power-map-datasets-pull` | 09:00 UTC | `pull_datasets.py` — lands usa-wa snapshots; writes no DB rows | [RUNBOOKS.md](RUNBOOKS.md) |
 docs/TESTING.md :: retarget :: `docs/COMMANDS.md` § Worktree setup. Besides its own `.venv` and the SocratiCode settings, it
+docs/HTMX.md :: retarget :: The control is a bare button, never a `<form>` — the admin requires JS by policy (#287); see `docs/ADMIN.md § JavaScript is required` and `§ Danger Zone interac
 # @run end
