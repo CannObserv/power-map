@@ -1,7 +1,7 @@
 {# admin/macros/sortable.html — server render of a sortable table's header state (#895).
    sortable-table.js re-renders the same markup on every sort change; the two
    must agree (Vitest + test_people_assignments_templates.py pin both).
-   Contract: docs/UI.md § Sortable Table Headings.
+   Contract: docs/UI_TABLES.md § Sortable Table Headings.
 
    `state` is the active sort: a list of (key, dir) pairs, dir "asc" | "desc".
    aria-sort goes on the primary key's <th> only; every key's state is spoken

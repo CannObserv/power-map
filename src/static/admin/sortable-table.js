@@ -1,7 +1,7 @@
 /* sortable-table.js — client-side sortable headings for a fully rendered table (#895).
  *
  * Design: docs/plans/2026-12-01-person-assignments-sort-filter-design.md.
- * Contract: docs/UI.md § Sortable Table Headings. In short:
+ * Contract: docs/UI_TABLES.md § Sortable Table Headings. In short:
  *
  *   <p id="S" role="status">…</p>
  *   <table data-sortable data-sort-default="start:asc,end:asc" data-sort-status="S">

@@ -68,7 +68,7 @@ still answers `identifier_conflict`.
 - **For `pm_*`-addressed observations, one replace per type per request.** That shape
   re-sends cleanly. A chain in one request (`A→B`, then `B→C`) applies once and is
   rejected when re-sent. Addressing the observation *by* a `*_cannabis_observer` value
-  stays unsafe, as for any attach (`docs/OBSERVATIONS.md` § Identifier types): an
+  stays unsafe, as for any attach (`docs/IDENTIFIERS.md` § Identifier types): an
   unknown value creates an entity before the replace is judged.
 - **The guard is the expected value, not provenance.** `identifiers` has no
   `source_key_id`, so nothing ties a row to the key that wrote it. Naming the old

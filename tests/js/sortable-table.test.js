@@ -2,7 +2,7 @@
  * Tests for src/static/admin/sortable-table.js (#895).
  *
  * Design: docs/plans/2026-12-01-person-assignments-sort-filter-design.md.
- * Contract: docs/UI.md § Sortable Table Headings.
+ * Contract: docs/UI_TABLES.md § Sortable Table Headings.
  *
  * The fixture's <thead> and status line are the server render of the default
  * sort (copied from the Jinja macro's output; test_people_assignments_templates.py

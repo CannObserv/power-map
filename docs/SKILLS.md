@@ -1,6 +1,6 @@
 # Agent Skills
 
-This project follows the [agentskills.io](https://agentskills.io) spec. It also covers the tooling the skills run in: SessionStart hooks, SocratiCode's MCP tools, and the host's Claude Code runtime ([§ Claude Code on this host](#claude-code-on-this-host-542)).
+This project follows the [agentskills.io](https://agentskills.io) spec. It also covers the tooling the skills run in: SessionStart hooks and SocratiCode's MCP tools. The host's Claude Code runtime is in [DEVELOPMENT.md § Claude Code on this host](DEVELOPMENT.md#claude-code-on-this-host-542).
 
 ## Directory Layout
 
@@ -104,7 +104,7 @@ systemd units, one every 2 min) restamps the project version, `uv sync` (ExecSta
 prunes the opt-in groups. `scripts/worktree-setup.sh` undoes the link straight after
 creation.
 Upstream shipped an opt-out, `.skills/worktree_venv none` (gregoryfoster/skills#201), not yet
-adopted here. Details → `docs/COMMANDS.md` § Development.
+adopted here. Details → `docs/DEVELOPMENT.md` § Development.
 
 ¹ Description-driven: `brainstorming` before any creative work (this project's preferences: AGENTS.md § Design & Planning); `systematic-debugging` on any bug/test failure; `verification-before-completion` before any completion claim or commit; `test-driven-development` before writing implementation code.
 
@@ -192,21 +192,9 @@ The `:-.` fallback is load-bearing. A bare `$CLAUDE_PROJECT_DIR` becomes `bash "
 
 Entries installed by `managing-skills/scripts/install-hook.sh` carry a trailing `# <marker>` comment (`socraticode-reminder.sh` has `# socraticode-prefetch` since #463; `socraticode-health.sh` has `# socraticode-health` since the 2026-09-19 audit re-run, which also gave the two entries their `timeout` values — 5s and 120s). It is the installer's dedupe key, written into the *command string* so a re-run can recognize its own entry by reading `settings.json` alone — not decoration, and not something to tidy away. **Never hand-wire a vendored hook:** run the installer, which writes the symlink and the registration together and upgrades a legacy hand-typed copy in place.
 
-## Claude Code on this host (#542)
-
-One runtime for every client: `/usr/local/bin/claude`, a root-owned link into `/usr/local/lib/claude/versions/<v>`. `~/.local/bin/claude` and each VS Code extension's bundled `native-binary/claude` link to it. Updates are manual and need root. The native installer never moves a `~/.local/bin/claude` that doesn't already point into its own `versions/`, so the user auto-updater is switched off (`DISABLE_AUTOUPDATER`).
-
-```bash
-bash scripts/claude-system.sh                             # dry run: layout + plan
-sudo bash scripts/claude-system.sh --execute              # install latest, relink everything
-sudo bash scripts/claude-system.sh --execute --version stable   # or a pinned X.Y.Z
-```
-
-The SessionStart hook `.claude/hooks/claude-canonical-check.sh` warns when any link drifts (an extension update unpacks a fresh bundled binary) or when the last successful `--execute` is over 14 days old. It never repairs, and it stays silent on hosts without `/usr/local/lib/claude/versions`. `--execute` refuses a downgrade (exit 1) and keeps the current and previous version: to roll back, `sudo ln -sfn /usr/local/lib/claude/versions/<prev> /usr/local/bin/claude`.
-
 ## Local Overrides
 
-None. A committed directory in `skills/` would completely supersede its vendor skill (no inheritance) and must be fully self-contained. The last, `brainstorming`, became a vendor link in #747: its project deltas live in AGENTS.md § Design & Planning.
+None. A committed directory in `skills/` would completely supersede its vendor skill (no inheritance) and must be fully self-contained. The last, `brainstorming`, became a vendor link in #747: its project deltas live in AGENTS.md § Design & Planning and `docs/DEVELOPMENT.md` § Design & Planning.
 
 ## Authoring New Skills
 

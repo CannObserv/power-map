@@ -2208,7 +2208,7 @@ END $$;
 -- hold identifiers recorded before the dataset-subscription cutover, and stay
 -- seeded only so a rebuilt DB can hold the rows that reference them. usa-wa's
 -- published crosswalk owns the WA scheme graph; the applier writes none of them.
--- docs/OBSERVATIONS.md § Identifier types.
+-- docs/IDENTIFIERS.md § Identifier types.
 DROP TABLE IF EXISTS pg_temp._seed_entity_identifier_types;
 CREATE TEMP TABLE _seed_entity_identifier_types (LIKE entity_identifier_types INCLUDING ALL);
 

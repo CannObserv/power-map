@@ -1,10 +1,87 @@
-# Runbook — the desired state: build it, apply it (#497, #499)
+# Runbook — the desired state: pull it, build it (#496, #497)
 
 Moved out of `docs/RUNBOOKS.md` for its token budget (the #444 rule: a section
-that grows a doc past 10k moves whole, it is not shortened). The two steps of
-the #490 PM-side chain after the puller (#496): the mapping project's build and
-the diff-applier's dry run / execute. `docs/COMMANDS.md` § Scheduled timers
-names the nightly unit that runs both.
+that grows a doc past 10k moves whole, it is not shortened). The #490 PM-side
+chain's first two steps: the puller (#496) and the mapping project's build. The
+third, the diff-applier's dry run / execute, is in
+[RUNBOOK_DIFF_APPLIER.md](RUNBOOK_DIFF_APPLIER.md). `docs/COMMANDS.md` §
+Scheduled timers names the nightly unit that runs all three.
+
+---
+
+## Pull usa-wa dataset snapshots (idempotent, #496)
+
+
+`scripts/pull_datasets.py` is step 1 of the #490 PM-side pipeline: catalog →
+verified, verbatim, versioned local snapshots.
+
+```bash
+uv run "${env_args[@]}" python -m scripts.pull_datasets                     # every pinned dataset
+uv run "${env_args[@]}" python -m scripts.pull_datasets --dataset persons   # one of them
+```
+
+**Auth is an exe.dev VM bearer token in `USA_WA_TOKEN`** (header
+`X-Exedev-Authorization`), minted with
+`ssh exe.dev ssh-key generate-api-key --vm=usa-wa`. usa-wa's `/datasets` surface
+sits behind a **private** proxy, and this is the failure worth knowing: an
+absent or wrong token does not produce a 401. The proxy answers 307 with an HTML
+login page, so a client that follows redirects and checks only for a 2xx parses
+that page as a catalog and reports an empty one. The puller therefore does not
+follow redirects, asserts the content type, and names every auth-shaped outcome
+as authentication — and the script refuses to start with no token at all.
+
+- **The subscription is the pins (#536).** Each `usa_wa` source in
+  `src/core/ingestion/mapping/models/sources.yml` carries `meta.schema_major` and
+  `meta.contract_hash` — the contract its model was written against — and those
+  sources are the whole subscription, so the nightly takes no flags. `--dataset`
+  only narrows it; an unpinned name exits 2. A version whose `contract_hash`
+  differs from its pin is refused, not landed; the major only words the refusal
+  (moved: the models need a change; same: review, then re-pin). The INCOMPATIBLE
+  line names the published schema and contract hash — both values a re-pin
+  needs. Re-pinning is a diff to that file, reviewed with the model change it
+  implies. Majors are per
+  dataset and never compared across datasets (usa-wa#385).
+- **Hash-skip.** A version already in the store is not re-fetched; a night with
+  nothing new upstream costs one catalog request.
+- **Landing is atomic.** Files are verified into a staging directory and moved
+  into place, so a version directory exists only when the snapshot in it is
+  complete. Presence means completeness. Verification is the length the catalog
+  states, then its digest — a truncated transfer says so in bytes rather than as
+  two unequal hashes.
+- **A snapshot lands without `datapackage.json` only on a 404**, the publisher
+  stating there is none (logged at WARNING). Any other failure fetching it — a
+  500 that outlasts the retry, an expired token — fails the dataset instead,
+  because hash-skip would otherwise make a one-second blip a permanently
+  schema-less snapshot for the life of that version.
+- **A transient failure is waited out (#833).** Every request (the catalog and
+  each file) retries a connect or DNS failure, a timeout, a 5xx or a 429 on one
+  645 s budget for the whole run, then fails in that run; a 401/403, a 404 or
+  the login page answers at once. A run that recovered logs one WARNING
+  (`GET … succeeded after N attempts`). The unit's `TimeoutStartSec=1260` ends
+  the worst case before desired-state can fire at 09:30
+  ([ALERTING.md § Transient failures](ALERTING.md#transient-failures-833)).
+- **Each version carries `snapshot.json`** — name, version, schema version,
+  digest, contract hash, row count, `generated_at`. That is what lets a consumer verify a
+  snapshot without a second catalog fetch that may answer with a newer version
+  by then.
+- **Pruning spares the version just landed**, whatever `--keep` says.
+- **The catalog carries the publisher's heartbeat (#551, usa-wa#386).**
+  `checked_at` says the publisher completed a run — it advances every night
+  whether or not anything minted — and `stale_after` is the deadline for the
+  next one (the 08:00 run plus 45 minutes of grace). Both are written verbatim
+  to `pull.json` at the store root, which the build reads — beside `offered`,
+  the version the catalog names for every dataset, landed or not (#535). A fresh `checked_at`
+  covers the **publisher**, not everything upstream of it: a failed source
+  harvest and a registrar conflict both leave it fresh. A catalog published
+  before usa-wa#386 carries neither, and absent is never late.
+- **Exit 1** on a failed verification, a contract its pin refuses, a subscribed
+  dataset the catalog does not carry, or a pull past `stale_after`. The last two
+  matter for the same reason: a renamed dataset that pulls nothing, and a
+  producer behind its clock, are both indistinguishable from a quiet night —
+  every dataset reads `unchanged` and the run is otherwise green.
+
+Writes only into `data/usa_wa_snapshots/` (gitignored) — never the database, so
+there is no `--execute` gate here. The gated step is the applier (#499).
 
 ---
 
@@ -27,7 +104,7 @@ uv run --group mapping "${env_args[@]}" python -m scripts.build_desired_state # 
 - **A model rewritten for a new contract re-pins it in the same diff.** Each
   `usa_wa` source in `models/sources.yml` carries the `schema_major` and
   `contract_hash` its model reads (#536), and step 1 lands nothing else — see
-  `docs/RUNBOOKS.md` § Pull usa-wa dataset snapshots. That gate covers
+  § Pull usa-wa dataset snapshots above. That gate covers
   **landing**; step 3 resolves each source to the newest version the store
   holds, which between a re-pin's deploy and the next successful pull is still
   the old-contract one. So the build checks it (#553): a held contract that is
@@ -144,249 +221,3 @@ uv run --group mapping "${env_args[@]}" python -m scripts.build_desired_state # 
   have not been run in that checkout.
 
 Design and measurements: `docs/plans/2026-09-10-mapping-project-design.md`.
-
----
-
-## Apply the desired state (the diff-applier, #499)
-
-
-`scripts/apply_desired_state.py` diffs `data/desired_state/` against live
-Postgres and, by default, only reports. It is generic and domain-free: every
-PM table and column it touches is named by `manifest.yml`'s `target` bindings
-(four shapes: `entity`, `column`, `child`, `merge`), never by the Python. Row
-scope is the **live** `producer_crosswalk` (`resolution IN ('live','merged')`,
-`source = PRODUCER_SOURCE` — the crosswalk's value, one constant), read at run time —
-never the `pm_id` a desired row carries. A run that reports every anchored row
-`stale` with "no crosswalk row" is that constant disagreeing with the table.
-
-```bash
-# The nightly chain does exactly this at 09:30 UTC (power-map-desired-state.timer)
-uv run --group mapping "${env_args[@]}" python -m scripts.export_pm_tables
-uv run --group mapping "${env_args[@]}" python -m scripts.build_desired_state
-uv run --group mapping "${env_args[@]}" python -m scripts.apply_desired_state        # dry run
-uv run --group mapping "${env_args[@]}" python -m scripts.apply_desired_state --execute
-```
-
-Every run writes `data/applier/<run-id>/` — `diff.jsonl` (one actionable entry
-per line, sorted by `entry_id`, never a noop), `summary.json`, `summary.md` —
-and appends one line to `data/applier/ledger.jsonl`. The run's provenance is
-`BUILD.json` from the build, copied into the summary: per source the version
-**and the contract** it held (#553), so a diff traces to the shape and not only
-to the version — a re-mint moves the version over byte-identical data — plus
-the publisher's heartbeat as the last pull recorded it (#551) and whether the
-versions are the ones it offered (`currency`, #535).
-
-- **Entry kinds.** `create` (an entity PM lacks; carries a hint naming PM rows
-  already holding the asserted name — a probable twin; see *Create hints*),
-  `insert` (a child row), `update` (owned columns differ), `retract` (an
-  in-scope row the snapshot dropped — report-only), `stale` (the desired state
-  disagrees with the live crosswalk — rebuild), `conflict` (more than one live
-  row matches a keyed child — a person decides), `merge` (a producer tombstone —
-  acted on when the manifest binds a merge primitive, i.e. persons; report-only
-  for organizations until #520), `archive` and `restore` (below). A producer id
-  a tombstone accounts for is never also a `retract` or an `archive`.
-- **Create hints (#533).** A hint compares names by structure, not literally —
-  a literal match missed 4 of 17 twins in #501's triage — and says which tier
-  it rests on in `match`: `exact` (equal after folding quotes, dashes,
-  diacritics, spacing and case — a parenthetical stays), then for people
-  `given` (surname plus a given name or quoted nickname; a trailing note is
-  dropped), `nickname` (the `nicknames` dictionary) and `initial` (noisiest, so
-  last), and for organizations `legal_form` (cleanco strips the legal form).
-  Middle initials and suffixes may be absent on one side, never different.
-  `archived: true` marks a twin PM holds archived — a restore may be the
-  answer. A hint quotes the producer's value, never PM's text, and matches
-  non-public names too (the `docs/NAMES.md` exception): an `exact` hint on one
-  still tells the operator the parent holds it. Hints stay out of the digest:
-  changing them never resets the streak.
-- **Archive and restore (#527, assignments).** Under `retraction: archive` an
-  in-scope row the snapshot dropped is an `archive`: it sets `archived_at` and
-  stamps its anchor's `producer_crosswalk.retracted_at` with the same time. A
-  row the producer publishes again whose `archived_at` is still that stamp is a
-  `restore`, which clears both: only the applier's own archives restore. A row
-  PM archived — or restored after the applier archived it, or archived again by
-  hand since — is a non-blocking `retract` report, and its dates are skipped:
-  PM's decision stands. The stamp outlives a restore by hand, so a row the
-  producer publishes again and later drops is reported then, not archived. A create, restore or `start_date` move onto a
-  slot of the partial identity index that a live row holds is a `conflict`
-  (#424), unless the same plan archives the holder. Writes run archives, then
-  restores, then creates. An archive's `effects` name the published spans on
-  its (person, role) (`superseded_by`, listed in `summary.md` for #501's triage)
-  and the relationships the #301 trigger archives with it, which a restore does
-  not revive. A date that shrinks a span's window clamps its relationships, or
-  archives those left with no window.
-  A moved `span_key` is an archive + create; to keep the row, re-point its
-  anchor first (`scripts/repoint_assignment_anchors.py`, #993).
-- **Org links (#592).** A child binding archives too: a link between two
-  in-scope orgs that the snapshot dropped (usa-wa superseded it) is an
-  `archive` of that `entity_events` row, counted under `archives` — so the
-  nightly blocks until a supervised `--allow-archives N`. That N spans link and
-  assignment archives alike: size it from `summary.md`'s by-table counts, not
-  from one table's triage. It stamps no anchor
-  (the orgs stay) and never restores: a link usa-wa publishes again is a fresh
-  `insert`. A link to an org no anchor names is invisible (`anchored:
-  [linked_pm_id]`), and so is every other event type. The pre-merge dry run
-  (2026-10-13, prod read-only) measured 161 `noop` and one `update` — the Civic
-  Health edge, dated 2026 — beside the assignment entries the nightly already
-  carried; the update lands with the next supervised execute (the nightly unit
-  never executes; #656).
-- **Capacity periods (#671).** The first child binding to own a whole table
-  (`owns_rows: all`; `DATASET_OWNED_TABLES` in `src/core/dataset_ownership.py`):
-  every live `role_capacity_periods` row under an in-scope role is the
-  producer's, so a period the snapshot dropped (a re-tiled role) is an
-  `archive`, gated like any other, and inserts and updates are not. A null in
-  `valid_to` or `max_holders` is a value. A period under a role no anchor names
-  is PM's own and invisible.
-- **Roles (#529).** A role the snapshot drops archives too — unless live rows
-  still name it that this plan does not archive, which makes it a `conflict`
-  naming them (`dependents`). The ordinary case is a re-key, where usa-wa drops
-  the role's spans with it. A blocked archive keeps its slot, so a create or
-  restore that counted on it conflicts rather than colliding. Absences are
-  therefore decided for every archiving binding before any of them decides a
-  restore or a create. A role's identity is two partial indexes (#261), and each
-  create, restore or title move is checked against the one covering it: the
-  structural tuple where the role has a jurisdiction, `lower(title)` where it has
-  none. A role's type and district arrive as PM slugs (`role_types.slug`,
-  `jurisdictions.slug`), and one PM does not carry is `stale`, never a failed
-  INSERT — `role_types` has no remote write path (#302), so a new type waits for
-  a deploy.
-- **Merges (#514).** A tombstone is `noop` once the live crosswalk resolves the
-  loser's producer id to the survivor. Otherwise it is an actionable `merge`
-  whose `effects` carry `person_merge.preview_person_merge` — each loser name
-  `move`/`dedup`, each assignment `move`/`drop`, the identifiers that move, all
-  by id (an unmerge is a script over these ids; the merge itself is one-way).
-  Or it is `already_merged` when a curator folded the pair first and only the
-  anchors lag, or `stale` when the survivor or loser is missing or archived —
-  or when the loser's live anchor no longer names the row the build exported
-  (rebuild, as for any drifted row).
-  **A diff holding an actionable merge is a merge phase:** only the merges,
-  conflicts and stale thresholds decide its verdict, every other count is
-  reported as *deferred*, and its execute folds the merges through
-  `merge_person_into` — the admin's own merge, which re-points the anchors of
-  every row it retires (#919) — and writes **no row entry**. Those were computed
-  against the pre-merge state and wait for the next diff. It commits only if
-  every merge it acted on is a noop in the re-diff and nothing new appeared; a
-  merge may only make entries go away. The Heck tombstone (#515) is the case
-  that proves it: its merge and a pending name write, in one plan, destroyed
-  the canonical name in either order and passed the ordinary re-diff check.
-  Open a merge phase with one dry run and the execute it opens:
-
-  ```bash
-  uv run --group mapping "${env_args[@]}" python -m scripts.apply_desired_state --allow-merges 1 --streak 1
-  uv run --group mapping "${env_args[@]}" python -m scripts.apply_desired_state --execute --allow-merges 1 --streak 1
-  ```
-
-  `--allow-merges` raises the whole `merges` threshold, so in a rows phase it
-  also waves through **report-only** merges. Beside a null-survivor merge that
-  is safe — its survivor is unanchored, a create or archived, and gets no row
-  writes. Beside an unbound organization merge (#520) hold it: the survivor's
-  rows would land before the merge that later folds it — the Heck ordering
-  spread over two nights, where an in-place name update overwrites the name the
-  merge would have kept.
-- **Child rows: present anywhere satisfies; else the canonical row is in
-  dispute.** Any row of the type carrying the value is a noop (PM's short and
-  long org names both stay); absent everywhere, the canonical row becomes an
-  `update` for #501 to decide apply-or-overlay; no row of the type, an `insert`.
-  An insert takes the parent's canonical flag only if the parent has no canonical
-  row *and* no earlier insert of the same run claimed it — the flag is unique per
-  parent, so a second claim aborts the transaction. "Earlier" is key order, not
-  file order, so a rebuild cannot move the flag; the winner is stable but
-  arbitrary, and an overlay is how a person picks otherwise.
-- **Verdicts and exit codes.** A dry run always completes: `clean` or `blocked`
-  (a threshold exceeded) exit **0** — seventeen pending creates must not fail the
-  timer every night — and `stale` exits **3**. `--execute` refuses (exit **1**)
-  unless the ledger's last `streak` (manifest: 3) **dry** runs are all clean and
-  carry this run's diff digest; it then writes in **one transaction**, re-diffs
-  inside it, and rolls back — verdict `rolled_back`, exit 1, the streak restarts
-  — unless nothing is left to write. A trigger or constraint firing (the
-  org-cycle guard) is the same rollback. A refused `--execute` is recorded as
-  mode `refused`, which is not a dry run and so restarts the streak: attempts at
-  the gate never add up to opening it, and only the nightly chain builds it.
-  **After an execute that creates, rebuild before the confirming dry run**
-  (steps 2–3 above): the old build still asks to create each minted row, which
-  the live crosswalk now resolves, so a bare dry run reads them `stale` ("rebuild,
-  never mint", exit 3) — not a failed write (#726). Archives and updates need no
-  rebuild.
-- **Entries waiting longer than three days exit 4 (#656).** The nightly never
-  executes, so a clean streak waits like a blocked one: 10-04's sat unapplied
-  until 10-14, every night exit 0. A dry run whose actionable entries first
-  appeared more than `UNAPPLIED_GRACE` (3 days) ago exits **4**, kind
-  `unapplied` in co-status, and its journal names the first run they appeared
-  in. They appeared at the first run after the last catch-up: a dry run with
-  nothing actionable, or a clean rows-phase execute (a merge phase leaves the
-  rows). Stale's 3 outranks it, and an execute never exits 4. Clear it by
-  working the diff and running the supervised execute above, or by
-  re-classifying entries a person holds on purpose (an overlay pin). Waiting
-  does not clear it.
-- **A run built while usa-wa was behind its heartbeat deadline neither opens nor
-  extends the streak (#551).** `BUILD.json` carries `producer.stale`, judged at
-  build time against the `stale_after` the pull recorded; the ledger line
-  carries it and the gate refuses any line holding it, naming the run. The
-  **execute's own** staleness refuses it too — the ledger holds only the runs
-  before this one, so a fresh streak would otherwise open an execute against
-  inputs nobody had been able to refresh. A stable
-  digest is the whole evidence the gate consumes, and "the producer's data has
-  settled" and "nobody has been able to read the producer" produce the same
-  one. The dry run says so in its journal line and in `summary.md`. A ledger
-  line written before this existed carries no such key and still counts, so a
-  deploy does not restart a streak the nightly has been building.
-- **Nor does a run built on inputs behind usa-wa (#535)** — the heartbeat's
-  other half: a version its pin refused, or one that failed verification, never
-  lands, so the store's newest stays behind while the heartbeat stays fresh
-  (the 2026-09-18 night). `BUILD.json`'s `currency.superseded` names each
-  source whose built version is not the one `pull.json` records the catalog
-  offering, with both versions; `currency.pull_overdue` says the record is older
-  than `PULL_MAX_AGE` (24h — the catalog fetch itself failed, so the offer is
-  yesterday's). The ledger line carries them as `inputs_behind`, refused in the
-  streak and in the execute's own build, as above. A record from before #535
-  states no offer: unknown, not behind. While a pin refuses a version, every
-  night is behind and no execute opens, for any dataset — there is no flag; the
-  way out is the re-pin (#536) or the publisher reverting. The chain unit is
-  `After=` the pull, never `Requires=` it — a nightly diff that names what is
-  behind beats none.
-- **Thresholds** live in `manifest.yml` (`creates 0`, `merges 0`, `conflicts 0`,
-  `stale 0`, `archives 0`, `restores 0`, `updates` unlimited). The flip (#501)
-  passes `--allow-creates N`, `--allow-merges N`, `--allow-archives N`,
-  `--allow-restores N`, `--max-updates N`, `--streak N` for one run. Each has a floor: the thresholds
-  refuse a negative, `--streak` refuses anything below 1, and the gate refuses a
-  non-positive streak whoever asks it — `--streak 0` used to answer yes on an
-  empty ledger.
-- **A null owned value is silence**, except in a column the binding names in
-  `asserts_null` (an assignment's `end_date`: an open span). A desired row
-  carrying a null claims nothing for that column — the same as no row at all —
-  so the applier never clears a PM value by writing NULL over it.
-- **Column scope is exact:** an `UPDATE` names only the changed owned columns;
-  an `INSERT` names the parent, the changed columns and the manifest's insert
-  defaults. `updated_at` and the touch triggers fire as for any
-  writer; no `source_key_id` is stamped. That makes the applier a **second door**
-  to `organizations.parent_id`, beside the observation API's authoritative
-  reparent: the `provenance_conflict` gate (#334) guards that API, not the
-  column, so it neither blocks nor records an applier reparent.
-- **What the runs find**, in shape rather than tally: person-name updates
-  (punctuation and nickname forms), acronym updates, parent updates on the
-  subcommittees PM parents under their committee, and creates of which most are
-  probable twins — so the verdict stays `blocked` until #501 works the diff. The
-  numbers are re-derived from the artifact, never restated here (`docs/CONTEXT.md`
-  Rule 2 — a doc that repeats a count owns a second copy of it, and the runbook's
-  first copy was already one update behind the run beside it):
-
-  ```bash
-  jq '{verdict, counts, by_table}' "data/applier/$(ls data/applier | grep 'Z$' | tail -1)/summary.json"
-  # The streak: the last `streak` lines (manifest: 3) must all be dry and clean,
-  # carry the digest the execute will reproduce, and read "-" in both last
-  # columns — producer-stale (#551) and inputs behind usa-wa's offer (#535).
-  # A refused or execute line among them restarts it. Pre-#551/#535 lines read "-".
-  tail -n 7 data/applier/ledger.jsonl | jq -r '[.run_id, .mode, .verdict, .digest[:12],
-          (if .producer_stale then "producer-stale" else "-" end),
-          (.inputs_behind // [] | if length > 0 then join("; ") else "-" end)] | @tsv'
-  ```
-
-Install the nightly chain once (`docs/COMMANDS.md` § Scheduled timers lists it):
-
-```bash
-sudo cp infra/power-map-desired-state.service infra/power-map-desired-state.timer /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now power-map-desired-state.timer
-```
-
-Design: `docs/plans/2026-09-10-diff-applier-design.md`.
-
----

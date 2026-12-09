@@ -4,8 +4,9 @@
 
 **Python client (#618):** `clients/python` (`power-map-client`) is generated from `/openapi.json`, which lists `/api/v1/*` and `/health` only, and is pinned by tag `v<version>`. Install, `connect()` and versioning are in `clients/python/README.md`.
 
-Meta-level contracts: auth, scopes, rate limits, pagination, conditional requests and
-shared observation-write behaviour. Per-resource endpoint detail is in
+Meta-level contracts: auth, scopes, rate limits, pagination and conditional requests.
+Shared observation-write behaviour — the response every write returns, event
+observations — is in [PRODUCER_CONTRACT.md](PRODUCER_CONTRACT.md). Per-resource endpoint detail is in
 `docs/API_ENTITIES.md`. The change feed is retired (§ Change feed — retired).
 
 ---
@@ -217,48 +218,6 @@ Past about 10,000 levels the body cannot be parsed at all. A route that reads JS
 Path-versioned (`/api/v1/`). Breaking changes introduce a new prefix (`/api/v2/`). Additive changes (new optional fields, new endpoints) may appear within a version without notice.
 
 **Recorded exception — #497 (2026-09-10).** `POST /roles/observations` requires `title` again for a role with a jurisdiction, reversing #267's loosening. This is a breaking tightening shipped under `/api/v1/` with a minor version bump, on the record that no live producer sends seat observations: usa-wa's key was last used at the #494 freeze, and the one other `observations:write` holder never emits them. The contract returns to its pre-#267 shape rather than to a new one.
-
----
-
-## Observation writes — shared behavior
-
-
-All `POST /*/observations` endpoints return an `ObservationResponse` with the following fields:
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `disposition` | `string` | `"new"`, `"auto-attached"`, or `"rejected"` |
-| `entity_id` | `string \| null` | ULID of the matched or created entity; `null` on `rejected` |
-| `entity_type` | `string \| null` | Entity type string; `null` on `rejected` |
-| `reason` | `string \| null` | Human-readable rejection cause; `null` on non-rejected responses |
-| `reason_code` | `ObservationReasonCode \| null` | #882: the stable code for a rejection, set on every `rejected` and `null` otherwise. The contract to act on; see "Reason codes" below |
-| `unapplied` | `list[string] \| null` | #311: fields supplied but not applied on a natural-key auto-attach (see the assignments section). Populated by assignment observations, and by org observations whose parent fill a subscribed dataset owns (#882: the parent field supplied); `null` elsewhere and on clean attaches |
-| `events` | `list[EventObservationResult] \| null` | #321: per-event dispositions when the payload carried `events`. `null` when none submitted. On this all-or-nothing embedded path a rejected event raises → whole observation `rejected`, so `events` is present only on full success. Each item: `{disposition, event_id?, reason?}` |
-| `citations` | `list[CitationObservationResult] \| null` | #319: per-citation dispositions when the payload carried `citations[]`; `null` when none were submitted, and present only on full success (the embedded path is all-or-nothing) |
-| `names` | `list[NameObservationResult] \| null` | #845: per-name dispositions on a people observation that carried `names[]` (`new`, `auto-attached`, `retracted`, `not-public`), each `{disposition, name_id?, citations?}`; `null` when none were submitted, and present only on full success. See `docs/API_PEOPLE.md` § Name observations |
-| `attached_archived` | `bool \| null` | #477: `true` when an `auto-attached` addressed an **archived** row rather than a live one — the #391 anti-resurrection attach, or a re-emitted `op="retract"`. Absent/`null` otherwise, never `false`. Treat `true` as "PM asserts this never happened — stop re-emitting it"; `unapplied` never carried that meaning. Currently populated only by assignment observations; the per-item results for events / citations / relationships carry their own. See [OBSERVATIONS.md](OBSERVATIONS.md) §"Anti-resurrection is labelled" |
-| `provenance_claimed` | `bool \| null` | #478: `true` when this observation stamped `source_key_id` onto a row that had none. Absent/`null` otherwise, never `false`. Assignment observations only, on the `pm_assignment_id` path — asserting a span **identical** to what an unowned row already stores now claims it, so a producer can backfill provenance without falsifying a date, and can tell "already yours" from "now yours" without a read-back per row. An *owned* row (same-source or foreign) is untouched by an identical assertion. See [API_ASSIGNMENTS.md](API_ASSIGNMENTS.md) §"Write semantics & provenance" |
-
-**Act on `reason_code`; log `reason`.** `reason_code` (#882) is an enum in the OpenAPI schema, so the generated client carries it, and a value is never renamed without a deprecation release. A minor release may **add** codes: treat one you don't recognise as an ordinary refusal, never as a parse error (the generated client passes an unknown code through as a plain string). `reason` is a diagnostic aid, not a stable API contract. Its format (e.g. `"unknown_identifier_type: 'org_wa_legislature_chamber'"`) may change across releases. Do not pattern-match on specific reason strings in production code; use it for logging and debugging only. To avoid `unknown_identifier_type` in the first place, discover the registered slugs from `GET /api/v1/entity-identifier-types` instead of hardcoding them (#459) — value conventions per slug are in [OBSERVATIONS.md](OBSERVATIONS.md).
-
-#### Reason codes
-
-Every `reason_code`, what each means and which are transient: [PRODUCER_CONTRACT.md](PRODUCER_CONTRACT.md) § Reason codes.
-
-**Event `reason` slugs are a contract, though.** Unlike the top-level `reason`, per-event `EventObservationResult.reason` (#321) is a stable machine-readable slug: one transient — `linked_entity_unresolved` (self-heals once the linked entity anchors) — and the rest terminal: `identity_immutable`, `event_not_found`, `provenance_conflict`, `applies_to_mismatch`, `missing_required_field`, `unknown_event_type`, `invalid`, `event_owned_by_dataset` (#592: a `succeeded_by`/`merged_with`/`split_from` link between two orgs a subscribed dataset anchors — create, refine and retract alike; correct it at the dataset).
-
-### Event observations — refine-in-place & partial-success (#321)
-
-Events reach PM two ways. **Embedded** (`events: [...]` in a `POST /*/observations` payload) is all-or-nothing. The **event-native** surface `POST /api/v1/orgs/{org_id}/events/observations` (`observations:write`; body `{ "events": [...] }`) is **partial-success** — each event lands under its own savepoint and returns its own disposition in `EventObservationsResponse.results` (`{disposition, event_id?, reason?}`), so one rejected event never rolls back its siblings. 404 if the org id doesn't resolve.
-
-Each event item is the shape listed under people/org observations, plus:
-
-| Field | Notes |
-|-------|-------|
-| `pm_event_id` | optional. When set, **refines an existing event in place**: the mutable set (`date`/`notes`/`place`/`visibility`) is replaced; identity (`event_type`, `linked_entity`) is immutable — a change there → `identity_immutable`. An unchanged re-emit is a no-op (`auto-attached`, no clock bump). Gated on `source_key_id` provenance (`provenance_conflict` on a foreign source). Absent → natural create with content dedup. |
-| `op` | `observe` (default) or `retract` (#322). `retract` **archives** the `pm_event_id` event (`archived_at`, never hard-delete) → `retracted`; the owning entity's detail ETag changes. The only correction for a mis-linked **dateless** linked event (`succeeded_by`/`split_from`/`merged_with`), so a re-link = create-new + retract-old. Requires `pm_event_id` (else `invalid`); `event_type` must match the stored row (else `identity_immutable`); same-or-NULL provenance (`provenance_conflict`); refine payload ignored. Re-retracting an already-archived event is a no-op (`auto-attached`, no clock bump). |
-
-Per-event `disposition` ∈ `new｜auto-attached｜updated｜retracted｜rejected`. The `succeeded_by` event type (org renamed-continuity link) lives on the **predecessor**, `linked_entity_id` → successor; a `succeeded_by` whose successor isn't anchored yet returns `linked_entity_unresolved` and self-heals on a later cycle.
 
 ---
 

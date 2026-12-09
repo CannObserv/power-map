@@ -270,7 +270,7 @@ Files that do NOT need this block:
 ## Worktree test parity (#450, #482, #554)
 
 Why `scripts/worktree-setup.sh` provisions what it does; the command and its list are in
-`docs/COMMANDS.md` § Worktree setup. Besides its own `.venv` and the SocratiCode settings, it
+`docs/DEVELOPMENT.md` § Worktree setup. Besides its own `.venv` and the SocratiCode settings, it
 initialises the `skills-vendor/` submodules, symlinks `data/cannabis_observer`, and installs `node_modules`.
 
 The rest exist so a worktree's first test run matches the main checkout's (#482).

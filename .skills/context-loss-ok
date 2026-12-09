@@ -347,3 +347,102 @@ docs/PUBLIC_API.md :: disproven :: | `GET /orgs/{id}`, `/assignments/{id}` | `"<
 # @run base=a311061c75a4 file=docs/CONVENTIONS.md
 # #899 CR 2: make_etag's relative args now also carry an embedded row's clock_token, so 'caller-relative' alone is incomplete; line extended in place, no claim dropped. Refute: grep -nF 'embedded row' src/api/public/etag.py
 docs/CONVENTIONS.md :: disproven :: - Conditional GET (#292/#392): everything a route needs lives in `src/api/public/etag.py` — `make_etag` (strong detail tag `"<id>-<updated_at_ms>"`, plus any caller-relative value, #882), `cache_headers` (ETag + `Cache-Control: no-cache` + `Vary: X-API-Key`, `Last-Modified` only when there is one) via `http_date` (`email.utils.format_datetime(…, usegmt=True)` — **never** `strftime("%a, %d %b …")`: `%a`/`%b` are locale-dependent, so one `setlocale(LC_TIME, …)` in-process would emit an invalid HTTP-date from every conditional GET at once; naive input is stamped UTC, offset-aware input converted rather than relabelled `GMT`), `NOT_MODIFIED` (the `responses=` 304 declaration), and `conditional_response(request, response, etag, last_modified)` — the one call a route makes: returns a 304 `Response` to return immediately, or None having stamped the headers. **A route must never read the `if-none-match` header itself.** Raw equality against the whole header (the pre-#392 shape at all seven sites) fails a comma-separated list, a `W/`-prefixed weak tag, and `*`; `If-None-Match` on GET is compared **weakly**, so `W/"x"` matches `"x"`, and a comma inside a quoted tag is not a separator. Partial adoption is worse than none — a client that learns list syntax works on `/people/{id}` but not elsewhere is a nastier bug than uniform strictness — so `tests/api/public/test_conditional_get.py` sweeps `src/api/public/*.py` (AST) for any module other than `etag.py` **reading** the header — `headers.get("if-none-match")` args and `headers["if-none-match"]` subscripts; prose mentions in a docstring or comment are fine, and indirection through a constant would slip past (ratchet, not proof). Two validator shapes, no third — both in `etag.py`: **watermark** `collection_etag(prefix, count, last, *params)` (`count(*)` + `max(updated_at)` over the *visible* set; count catches a row entering/leaving the filtered set — a retract **archives**, so the row's own bump is invisible once the active-only filter excludes it — and max catches an in-place edit; every filter *and* the `limit`/`offset` window is baked in, `-` escaped per param so adjacent values can't fuse) for a table carrying `updated_at`; **content hash** `catalog_validator(rows)` (sha256 over `repr(tuple(row.items()))` per row — keys included so a column rename is caught, `repr` keeps `None`/`""` and `True`/`1` distinct, row order significant) for a small fully-materialized resource whose table has none. The aggregate **must** use the same `WHERE` as the body minus LIMIT/OFFSET. The hash saves serialization + transfer, not the query — on a catalog of tens of rows that is the whole win. Search/list endpoints deliberately have none (a validator over a filtered, paginated, ranked set costs about as much as serving it). A mutable table with no `updated_at` cannot host a watermark at all — `jurisdiction_relationships` shipped that way and #392 added the column + `trg_updated_at_jurisdiction_relationships` (with an idempotent `ADD COLUMN IF NOT EXISTS` → backfill from `COALESCE(superseded_at, created_at)` → `SET DEFAULT`/`SET NOT NULL` reconciliation, per the #315 drift rule; a straight `ADD COLUMN ... NOT NULL DEFAULT NOW()` would stamp every historical row with the deploy time). **Ordering rule (CR #392/11):** when a table gains both a backfilled column and a `set_updated_at()` trigger, the reconciliation must sit **before** the trigger in `schema.sql` — `apply_schema` runs the file top-to-bottom in one transaction and the BEFORE-UPDATE trigger overwrites `NEW.updated_at` with NOW() unconditionally, so a trigger created first silently clobbers the backfill into the deploy timestamp. A fresh-DB test cannot catch this (the inline column makes the backfill a zero-row no-op) — `tests/core/test_schema_jurisdiction_rel_updated_at.py` rebuilds the pre-migration shape and replays the real statements in file order. A traversal endpoint (`/jurisdictions/{id}/lineage`) takes the content hash over its **result** and deliberately omits the `depth` param — the hash already tracks what was returned, so baking depth in would only manufacture misses. New conditional GETs also declare `responses=NOT_MODIFIED` and join `_CONDITIONAL_GETS` in `tests/api/public/test_openapi_responses.py`. A 304 still consumes a rate-limit token (the limiter runs in the auth dep, ahead of the handler)
+
+# @run base=7ccb7135
+# #969 full curation run (docs split across 9 over-budget docs). Every entry below
+# was read against its replacement. retarget: a pointer or scope line rewritten
+# because this run moved what it describes (IDENTIFIERS, PRODUCER_CONTRACT,
+# DEVELOPMENT, GUARDS, RUNBOOK_DIFF_APPLIER, UI_TABLES, ADMIN_ARCHIVE, the pull
+# section into RUNBOOK_DESIRED_STATE). tighten: AGENTS.md index labels shortened
+# `[docs/X.md](docs/X.md)` -> `[X](docs/X.md)`, same target and description
+# (--claims: claims_dropped 0). disproven: CONTEXT.md "carries zero" (measure-context
+# --exact reports two unindexed annexes) and TESTING.md's weekly-run reason (main
+# is PRs-only: `gh api repos/CannObserv/power-map/rulesets/28907941` -> active, 0 bypass).
+docs/ACCESSIBILITY.md :: retarget :: Each sortable heading's label sits in a `<button>` inside its `<th>`. `aria-sort` goes on the primary key's `<th>` only, never `aria-sort="none"`. The other key
+docs/ADMIN.md :: retarget :: Server-side conventions for the Jinja2 + HTMX admin dashboard: auth, the archive
+docs/ADMIN.md :: retarget :: model, HTMX partial responses, flash notifications, and the per-panel rules each
+docs/ADMIN.md :: retarget :: admin surface follows. Client-side patterns live in `docs/STYLE.md`, `docs/UI.md`,
+docs/ADMIN_PANELS.md :: retarget :: auth, the archive model, HTMX partial responses, flash — stay in `docs/ADMIN.md`.
+docs/ALERTING.md :: retarget :: (issue #566). What each timer checks is in [AUDITS.md](AUDITS.md) and the
+docs/ALERTING.md :: retarget :: → [AUDITS.md § Root disk](AUDITS.md#root-disk-the-cohort-disk-gc-issue-705).
+docs/ANCILLARY.md :: retarget :: stays unsafe, as for any attach (`docs/OBSERVATIONS.md` § Identifier types): an
+docs/API_ASSIGNMENTS.md :: retarget :: | `identifier_type` + `identifier_value` | (none) | Both or neither (else 422). Narrows to assignments holding that identifier (#809) — **every** holder, pagina
+docs/API_ASSIGNMENTS.md :: retarget :: | `additional_identifiers` | optional | List of `{identifier_type_slug, identifier_value}` (#809) — `role_assignment_cannabis_observer`, `role_wa_pdc`. Same rul
+docs/API_ENTITIES.md :: retarget :: Cross-resource: `GET /api/v1/entity-identifier-types` is the identity vocabulary **every** observation addresses by (#459) — query it instead of hardcoding slug
+docs/API_JURISDICTIONS.md :: retarget :: conventions per slug are in [OBSERVATIONS.md](OBSERVATIONS.md) §"Identifier types",
+docs/API_ORGS.md :: retarget :: | `additional_identifiers` | optional | List of `{identifier_type_slug, identifier_value}` — for attaching secondary identifier schemes. **Internal (`pm_*`) typ
+docs/API_ORGS.md :: retarget :: holds, and the rest — are in [OBSERVATIONS.md](OBSERVATIONS.md) §"Identifier types",
+docs/API_PEOPLE.md :: retarget :: | `additional_identifiers` | optional | List of `{identifier_type_slug, identifier_value}` — for attaching secondary identifier schemes. **Internal (`pm_*`) typ
+docs/API_PEOPLE.md :: retarget :: rest — are in [OBSERVATIONS.md](OBSERVATIONS.md) §"Identifier types", the single home
+docs/API_ROLES.md :: retarget :: | `identifier_type` + `identifier_value` | (none) | Both or neither (else 422). Narrows to roles holding that identifier (#808) — **every** holder, paginated an
+docs/API_ROLES.md :: retarget :: | `additional_identifiers` | optional | List of `{identifier_type_slug, identifier_value}` (#808) — `role_cannabis_observer`. Same rules as on people and orgs: 
+docs/AUDITS.md :: retarget :: guards at the end carry timers too: readiness (#347), egress IP (#410), OpenAPI
+docs/AUDITS.md :: retarget :: disk GC and sensor (#705). Every timer, these and the rest in
+docs/COMMANDS.md :: retarget :: Everyday commands: setup, env files, provisioning, deploy, the dev loop, linting, and
+docs/COMMANDS.md :: retarget :: the scheduled timers. Test commands are in `docs/TESTING.md`; one-off seeds, backfills,
+docs/COMMANDS.md :: retarget :: migrations in `docs/RUNBOOKS.md` and the scheduled audits in `docs/AUDITS.md`.
+docs/COMMANDS.md :: retarget :: | `power-map-ready` | 2 min | `check_ready.py` — probes `/ready`; exit 3 only when two attempts fail | [AUDITS.md](AUDITS.md) |
+docs/COMMANDS.md :: retarget :: | `power-map-egress-ip` | 5 min | `check_egress_ip.py` — egress IP vs the cluster's live Trusted Sources | [AUDITS.md](AUDITS.md) |
+docs/COMMANDS.md :: retarget :: | `power-map-infra-drift` | daily | `check_infra_drift.py` — `infra/` vs the installed copies | [AUDITS.md](AUDITS.md) |
+docs/COMMANDS.md :: retarget :: Not in `infra/`: `cannobserv-disk-gc` (05:15 UTC) and `cannobserv-disk-headroom` (10 min), the cohort's disk GC (#705) → [AUDITS.md § Root disk](AUDITS.md#root-
+docs/COMMANDS.md :: retarget :: | `power-map-openapi-parity` | daily | `check_openapi_parity.py` — served vs committed `openapi.json`, and its `v<version>` tag | [AUDITS.md](AUDITS.md) |
+docs/CONTEXT.md :: disproven :: and this repo now carries **zero**.
+docs/HTMX.md :: retarget :: HTMX overrides the client-side `hx-target` / `hx-swap` with the header values. The triggering element (e.g. the `<tr>` form row) stays untouched in the DOM. The
+docs/OBSERVATIONS.md :: retarget :: How the public observation path writes: the identifier-type vocabulary entities are
+docs/OBSERVATIONS.md :: retarget :: addressed by and its per-slug value conventions, what counts as identity versus payload, when a re-emitted observation
+docs/PRODUCER_CONTRACT.md :: retarget :: # power-map — The producer contract: refusal codes, record ownership, minted ids
+docs/PRODUCER_CONTRACT.md :: retarget :: What a producer acts on around an observation write (#882): the stable `reason_code` on a refusal, and a record's `ownership` before a write; and how it creates
+docs/PRODUCER_CONTRACT.md :: retarget :: - **One value, one record.** The value is under `uq_identifiers_cannabis_observer` ([OBSERVATIONS.md](OBSERVATIONS.md) § Identifier types): attaching it to a se
+docs/PUBLIC_API.md :: retarget :: Meta-level contracts: auth, scopes, rate limits, pagination, conditional requests and
+docs/PUBLIC_API.md :: retarget :: shared observation-write behaviour. Per-resource endpoint detail is in
+docs/PUBLIC_API.md :: retarget :: **Act on `reason_code`; log `reason`.** `reason_code` (#882) is an enum in the OpenAPI schema, so the generated client carries it, and a value is never renamed 
+docs/PUBLIC_API.md :: retarget :: Every `reason_code`, what each means and which are transient: [PRODUCER_CONTRACT.md](PRODUCER_CONTRACT.md) § Reason codes.
+docs/RUNBOOKS.md :: retarget :: ## Build and apply the desired state (#497, #499)
+docs/RUNBOOKS.md :: retarget :: three-step chain (export → `dbt build` → dry-run applier), the ownership
+docs/RUNBOOKS.md :: retarget :: manifest, the applier's entry kinds, verdicts, exit codes and thresholds, the
+docs/RUNBOOKS.md :: retarget :: flip's flags, and the first production measurement.
+docs/RUNBOOK_DB_TRIAGE.md :: retarget :: cadence, hatches and overrides are in [AUDITS.md](AUDITS.md). `power-map-egress-ip.timer`
+docs/RUNBOOK_DESIRED_STATE.md :: retarget :: # Runbook — the desired state: build it, apply it (#497, #499)
+docs/RUNBOOK_DESIRED_STATE.md :: retarget :: that grows a doc past 10k moves whole, it is not shortened). The two steps of
+docs/RUNBOOK_DESIRED_STATE.md :: retarget :: the #490 PM-side chain after the puller (#496): the mapping project's build and
+docs/RUNBOOK_DESIRED_STATE.md :: retarget :: the diff-applier's dry run / execute. `docs/COMMANDS.md` § Scheduled timers
+docs/RUNBOOK_DESIRED_STATE.md :: retarget :: names the nightly unit that runs both.
+docs/RUNBOOK_DESIRED_STATE.md :: retarget :: `docs/RUNBOOKS.md` § Pull usa-wa dataset snapshots. That gate covers
+docs/RUNBOOK_DESIRED_STATE.md :: retarget :: (steps 2–3 above): the old build still asks to create each minted row, which
+docs/SCHEMA.md :: retarget :: - Polymorphic FK emulation (#608/#615/#622/#630): `entity_events.linked_entity_id` and `identifiers.entity_id` have no real FK, so triggers stand in — a write n
+docs/SKILLS.md :: retarget :: This project follows the [agentskills.io](https://agentskills.io) spec. It also covers the tooling the skills run in: SessionStart hooks, SocratiCode's MCP tool
+docs/SKILLS.md :: retarget :: adopted here. Details → `docs/COMMANDS.md` § Development.
+docs/SKILLS.md :: retarget :: None. A committed directory in `skills/` would completely supersede its vendor skill (no inheritance) and must be fully self-contained. The last, `brainstorming
+docs/TESTING.md :: disproven :: The weekly run covers pushes no PR carries: the skills-refresh hook's and the
+docs/TESTING.md :: disproven :: operator's. It is **advisory**, not a required status (operator, 2026-11-06).
+docs/UI.md :: retarget :: Reusable admin dashboard components and the table/list conventions built on them:
+docs/UI.md :: retarget :: buttons, badges, modals, page headers, empty states, inline-row controls, and the
+docs/UI.md :: retarget :: row-key contract every multi-instance partial follows.
+docs/UI.md :: retarget :: Even the create route uses `_rows.html` (not the new single row) when the new row must be inserted in sorted position rather than prepended. Contrast with § Sec
+AGENTS.md :: tighten :: - [docs/SCHEMA.md](docs/SCHEMA.md) — tables, column conventions, display-name views, links schema; routes on to [SCHEMA_INDEXES](docs/SCHEMA_INDEXES.md) and [SC
+AGENTS.md :: retarget :: - [docs/OBSERVATIONS.md](docs/OBSERVATIONS.md) — identifier types; writes: identity vs payload, refine-in-place, `op="retract"`, `source_key_id` gate; routes on
+AGENTS.md :: tighten :: - [docs/NAMES.md](docs/NAMES.md) — person and org names: the canonical/display pointer, visibility rules, structured parts, readings, locale/script tables, org 
+AGENTS.md :: tighten :: - [docs/PUBLIC_API.md](docs/PUBLIC_API.md) — auth, scopes, rate limits, pagination, conditional requests
+AGENTS.md :: tighten :: - [docs/API_ENTITIES.md](docs/API_ENTITIES.md) — one-table index over the resource docs below; load one, not the set
+AGENTS.md :: tighten :: - [docs/CONVENTIONS.md](docs/CONVENTIONS.md) — request/response contracts every route follows, the API request log, ingestion
+AGENTS.md :: retarget :: - [docs/ADMIN.md](docs/ADMIN.md) — server side: auth, archive model, HTMX partials, flash, status filters; routes on to [ADMIN_PANELS](docs/ADMIN_PANELS.md) and
+AGENTS.md :: tighten :: - [docs/ADMIN_OVERLAY.md](docs/ADMIN_OVERLAY.md) — the curation overlay: editing a field a dataset owns, and what survives a re-apply
+AGENTS.md :: tighten :: - [docs/HTMX.md](docs/HTMX.md) — interaction patterns: swaps, redirects, flash, pagination, inline edit, guarded deletes, live header sync
+AGENTS.md :: retarget :: - [docs/UI.md](docs/UI.md) — components and table/list conventions: buttons, badges, modals, page headers, empty states, the row-key contract
+AGENTS.md :: tighten :: - [docs/FORMS.md](docs/FORMS.md) — the hand-built composite controls: typeahead, address confirm, paired dates
+AGENTS.md :: tighten :: - [docs/MERGE.md](docs/MERGE.md) — the server-side merge data contract, duplicate detection, and the merge-bar pattern across people, orgs and roles
+AGENTS.md :: tighten :: - [docs/STYLE.md](docs/STYLE.md) — visual system: brand, colour, dark mode, CSS tokens, layout, breakpoints, i18n, performance
+AGENTS.md :: tighten :: - [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) — WCAG 2.1 AA markup rules and the a11y test tiers
+AGENTS.md :: retarget :: - [docs/COMMANDS.md](docs/COMMANDS.md) — everyday commands: setup, env files, provisioning, deploy, the dev loop, linting, timers, the ship gate
+AGENTS.md :: tighten :: - [docs/TESTING.md](docs/TESTING.md) — each test tier and when it runs (integration: only on request), endpoint-test client, Vitest, browser a11y sweep, ship ga
+AGENTS.md :: retarget :: - [docs/RUNBOOK_DESIRED_STATE.md](docs/RUNBOOK_DESIRED_STATE.md) — the dataset-subscription chain: pull, build, apply, and what a nightly run blocks on
+AGENTS.md :: retarget :: - [docs/AUDITS.md](docs/AUDITS.md) — the recurring integrity audits and uptime guards, and which carry systemd timers
+AGENTS.md :: tighten :: - [docs/ALERTING.md](docs/ALERTING.md) — how a failed or missed run reaches a person
+AGENTS.md :: tighten :: - [docs/RUNBOOK_DB_TRIAGE.md](docs/RUNBOOK_DB_TRIAGE.md) — DB unreachable: `/ready` reasons, egress-IP drift
+AGENTS.md :: tighten :: - [docs/RUNBOOK_DB_MIGRATION.md](docs/RUNBOOK_DB_MIGRATION.md) — DB cutover checklist, maintenance window, rollback
+AGENTS.md :: tighten :: - [docs/SKILLS.md](docs/SKILLS.md) — vendored skill inventory, submodule refresh, hook command form, index health (the daily `unresolved %` line is not a defect
+AGENTS.md :: tighten :: - [docs/SOCRATICODE.md](docs/SOCRATICODE.md) — the exploration policy's other half: full tool table, prefetch, per-tool notes, graph health
+AGENTS.md :: retarget :: What it provisions → `docs/COMMANDS.md` § Worktree setup.
+AGENTS.md :: tighten :: - [docs/RUNBOOKS.md](docs/RUNBOOKS.md) — data operations: importer, seeds, role sweep, TTL prune, operational-script dry
+AGENTS.md :: tighten :: - [docs/CONTEXT.md](docs/CONTEXT.md) — the rules this file obeys: its token budget, index lines that stay pointers
+# @run end

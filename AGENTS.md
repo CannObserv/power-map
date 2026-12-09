@@ -94,7 +94,7 @@ Single VM: production API on 8000 (`--workers 2`, systemd `power-map.service`); 
 
 **All development work must be done in a git worktree** — never edit the main checkout directly. After teardown, run `git worktree prune`. Sole exemption (#505): a **spike** — a read-only or throwaway probe answering a feasibility question, keeping no code. Keeping anything re-classifies the task, and that lands in a worktree.
 
-**Worktree setup (required after creation, #450):** `bash scripts/worktree-setup.sh <worktree-path>`. **Never share a venv with the main checkout**: production's units `uv run` / `ExecStartPre=uv sync` there, rewriting a shared venv mid-suite. What it provisions → `docs/COMMANDS.md` § Worktree setup.
+**Worktree setup (required after creation, #450):** `bash scripts/worktree-setup.sh <worktree-path>`. **Never share a venv with the main checkout**: production's units `uv run` / `ExecStartPre=uv sync` there, rewriting a shared venv mid-suite. What it provisions → `docs/DEVELOPMENT.md` § Worktree setup.
 
 Only the hazards are here; every command, and the timer roster, is in `docs/COMMANDS.md`.
 
@@ -117,9 +117,7 @@ Skills in `skills/` (agentskills.io) and `.claude/skills/` (Claude Code). Refere
 Project preferences over the defaults of `brainstorming` and `writing-plans`, both linked from `skills-vendor/`, never overridden.
 
 - **When:** an explicit "brainstorm" / "design this", a new feature, or ambiguous scope. A bug fix with an agreed cause, a directed task with no design ambiguity, or more work on an approved design needs no brainstorming.
-- **Design doc:** `docs/plans/YYYY-MM-DD-<topic>-design.md`, committed as `#<n> docs: add design doc for <topic>`. Goal, approved approach, key decisions with rationale, out of scope.
-- **After approval:** `gh issue create` (summary, the design doc's path, scope), then `using-git-worktrees` for a feature branch.
-- **Plan:** after a design, `writing-plans` isn't automatic (obra's `brainstorming` makes it the next step). Its own Phase 1 decides: multi-session work or work across subsystems gets a plan; otherwise straight to TDD.
+- **Design doc, issue, plan:** `docs/DEVELOPMENT.md` § Design & Planning.
 
 ## Conventions
 
@@ -143,43 +141,50 @@ Each line says what a task would need the doc for — load the one that matches,
 
 **Domain & data**
 
-- [docs/SCHEMA.md](docs/SCHEMA.md) — tables, column conventions, display-name views, links schema; routes on to [SCHEMA_INDEXES](docs/SCHEMA_INDEXES.md) and [SCHEMA_VALIDITY](docs/SCHEMA_VALIDITY.md)
-- [docs/OBSERVATIONS.md](docs/OBSERVATIONS.md) — identifier types; writes: identity vs payload, refine-in-place, `op="retract"`, `source_key_id` gate; routes on to [ANCILLARY](docs/ANCILLARY.md)
-- [docs/NAMES.md](docs/NAMES.md) — person and org names: the canonical/display pointer, visibility rules, structured parts, readings, locale/script tables, org display-identity invariants
+- [SCHEMA](docs/SCHEMA.md) — tables, column conventions, display-name views, links schema; routes on to [SCHEMA_INDEXES](docs/SCHEMA_INDEXES.md) and [SCHEMA_VALIDITY](docs/SCHEMA_VALIDITY.md)
+- [OBSERVATIONS](docs/OBSERVATIONS.md) — writes: identity vs payload, refine-in-place, `op="retract"`, `source_key_id` gate; routes on to [ANCILLARY](docs/ANCILLARY.md)
+  - [IDENTIFIERS](docs/IDENTIFIERS.md) — identifier types, per-slug values
+- [NAMES](docs/NAMES.md) — person and org names: the canonical/display pointer, visibility rules, structured parts, readings, locale/script tables, org display-identity invariants
 
 **Public API**
 
-- [docs/PUBLIC_API.md](docs/PUBLIC_API.md) — auth, scopes, rate limits, pagination, conditional requests
-- [docs/API_ENTITIES.md](docs/API_ENTITIES.md) — one-table index over the resource docs below; load one, not the set
+- [PUBLIC_API](docs/PUBLIC_API.md) — auth, scopes, rate limits, pagination, conditional requests
+- [PRODUCER_CONTRACT](docs/PRODUCER_CONTRACT.md) — the observation-write response, refusal codes, record ownership
+- [API_ENTITIES](docs/API_ENTITIES.md) — one-table index over the resource docs below; load one, not the set
   - [API_PEOPLE](docs/API_PEOPLE.md) — people, identify, name reads
   - [API_ORGS](docs/API_ORGS.md) — orgs, hierarchy, lifespan
   - [API_ROLES](docs/API_ROLES.md) — roles and the role-type catalog
   - [API_ASSIGNMENTS](docs/API_ASSIGNMENTS.md) — assignments, RA→RA relationships
   - [API_EVENTS](docs/API_EVENTS.md) — entity events
   - [API_JURISDICTIONS](docs/API_JURISDICTIONS.md) — jurisdictions and districts
-- [docs/CONVENTIONS.md](docs/CONVENTIONS.md) — request/response contracts every route follows, the API request log, ingestion
+- [CONVENTIONS](docs/CONVENTIONS.md) — request/response contracts every route follows, the API request log, ingestion
 
 **Admin dashboard**
 
-- [docs/ADMIN.md](docs/ADMIN.md) — server side: auth, archive model, HTMX partials, flash, status filters; routes on to [ADMIN_PANELS](docs/ADMIN_PANELS.md) and [ADMIN_NAMES](docs/ADMIN_NAMES.md)
-- [docs/ADMIN_OVERLAY.md](docs/ADMIN_OVERLAY.md) — the curation overlay: editing a field a dataset owns, and what survives a re-apply
-- [docs/HTMX.md](docs/HTMX.md) — interaction patterns: swaps, redirects, flash, pagination, inline edit, guarded deletes, live header sync
-- [docs/UI.md](docs/UI.md) — components and table/list conventions: buttons, badges, modals, page headers, empty states, the row-key contract
-- [docs/FORMS.md](docs/FORMS.md) — the hand-built composite controls: typeahead, address confirm, paired dates
-- [docs/MERGE.md](docs/MERGE.md) — the server-side merge data contract, duplicate detection, and the merge-bar pattern across people, orgs and roles
-- [docs/STYLE.md](docs/STYLE.md) — visual system: brand, colour, dark mode, CSS tokens, layout, breakpoints, i18n, performance
-- [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) — WCAG 2.1 AA markup rules and the a11y test tiers
+- [ADMIN](docs/ADMIN.md) — server side: auth, HTMX partials, flash, status filters; routes on to [ADMIN_PANELS](docs/ADMIN_PANELS.md) and [ADMIN_NAMES](docs/ADMIN_NAMES.md)
+  - [ADMIN_ARCHIVE](docs/ADMIN_ARCHIVE.md) — archive, unarchive, hard delete
+- [ADMIN_OVERLAY](docs/ADMIN_OVERLAY.md) — the curation overlay: editing a field a dataset owns, and what survives a re-apply
+- [HTMX](docs/HTMX.md) — interaction patterns: swaps, redirects, flash, pagination, inline edit, guarded deletes, live header sync
+- [UI](docs/UI.md) — components: buttons, badges, modals, page headers
+  - [UI_TABLES](docs/UI_TABLES.md) — tables: empty states, sorting, the row-key contract
+- [FORMS](docs/FORMS.md) — the hand-built composite controls: typeahead, address confirm, paired dates
+- [MERGE](docs/MERGE.md) — the server-side merge data contract, duplicate detection, and the merge-bar pattern across people, orgs and roles
+- [STYLE](docs/STYLE.md) — visual system: brand, colour, dark mode, CSS tokens, layout, breakpoints, i18n, performance
+- [ACCESSIBILITY](docs/ACCESSIBILITY.md) — WCAG 2.1 AA markup rules and the a11y test tiers
 
 **Operating it**
 
-- [docs/COMMANDS.md](docs/COMMANDS.md) — everyday commands: setup, env files, provisioning, deploy, the dev loop, linting, timers, the ship gate
-- [docs/TESTING.md](docs/TESTING.md) — each test tier and when it runs (integration: only on request), endpoint-test client, Vitest, browser a11y sweep, ship gate
-- [docs/RUNBOOKS.md](docs/RUNBOOKS.md) — data operations: importer, seeds, role sweep, TTL prune, operational-script dry-run rules
-- [docs/RUNBOOK_DESIRED_STATE.md](docs/RUNBOOK_DESIRED_STATE.md) — the dataset-subscription chain: pull, build, apply, and what a nightly run blocks on
-- [docs/AUDITS.md](docs/AUDITS.md) — the recurring integrity audits and uptime guards, and which carry systemd timers
-- [docs/ALERTING.md](docs/ALERTING.md) — how a failed or missed run reaches a person
-- [docs/RUNBOOK_DB_TRIAGE.md](docs/RUNBOOK_DB_TRIAGE.md) — DB unreachable: `/ready` reasons, egress-IP drift
-- [docs/RUNBOOK_DB_MIGRATION.md](docs/RUNBOOK_DB_MIGRATION.md) — DB cutover checklist, maintenance window, rollback
-- [docs/SKILLS.md](docs/SKILLS.md) — vendored skill inventory, submodule refresh, hook command form, index health (the daily `unresolved %` line is not a defect)
-- [docs/SOCRATICODE.md](docs/SOCRATICODE.md) — the exploration policy's other half: full tool table, prefetch, per-tool notes, graph health
-- [docs/CONTEXT.md](docs/CONTEXT.md) — the rules this file obeys: its token budget, index lines that stay pointers, why a count carries a command or no number
+- [COMMANDS](docs/COMMANDS.md) — everyday commands: setup, env files, provisioning, deploy, timers
+- [DEVELOPMENT](docs/DEVELOPMENT.md) — the dev loop: worktree setup, dev server, linting, pre-commit
+- [TESTING](docs/TESTING.md) — each test tier and when it runs (integration: only on request), endpoint-test client, Vitest, browser a11y sweep, ship gate
+- [RUNBOOKS](docs/RUNBOOKS.md) — data operations: importer, seeds, role sweep, TTL prune, operational-script dry-run rules
+- [RUNBOOK_DESIRED_STATE](docs/RUNBOOK_DESIRED_STATE.md) — the dataset-subscription chain: pull, build
+  - [RUNBOOK_DIFF_APPLIER](docs/RUNBOOK_DIFF_APPLIER.md) — apply; what a nightly run blocks on
+- [AUDITS](docs/AUDITS.md) — the recurring integrity audits, and which carry systemd timers
+- [GUARDS](docs/GUARDS.md) — uptime and drift guards: readiness, egress IP, OpenAPI, infra, disk
+- [ALERTING](docs/ALERTING.md) — how a failed or missed run reaches a person
+- [RUNBOOK_DB_TRIAGE](docs/RUNBOOK_DB_TRIAGE.md) — DB unreachable: `/ready` reasons, egress-IP drift
+- [RUNBOOK_DB_MIGRATION](docs/RUNBOOK_DB_MIGRATION.md) — DB cutover checklist, maintenance window, rollback
+- [SKILLS](docs/SKILLS.md) — vendored skill inventory, submodule refresh, hook command form, index health (the daily `unresolved %` line is not a defect)
+- [SOCRATICODE](docs/SOCRATICODE.md) — the exploration policy's other half: full tool table, prefetch, per-tool notes, graph health
+- [CONTEXT](docs/CONTEXT.md) — the rules this file obeys: its token budget, index lines that stay pointers, why a count carries a command or no number

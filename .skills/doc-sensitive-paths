@@ -53,7 +53,7 @@ skills/
 .socraticodecontextartifacts.json
 
 # Repo-wide tooling described elsewhere: the pre-commit hook roster
-# (docs/COMMANDS.md § Linting), the submodule roster (docs/SKILLS.md § External
+# (docs/DEVELOPMENT.md § Pre-commit hooks), the submodule roster (docs/SKILLS.md § External
 # Skill Repos), and the weekly context cadence (docs/CONTEXT.md, #471)
 .pre-commit-config.yaml
 .gitmodules

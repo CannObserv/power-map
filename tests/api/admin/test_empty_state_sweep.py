@@ -19,7 +19,7 @@ and route so a new table can't quietly regress to per-row swaps:
 5. A detail table's empty row spans its header: the ``colspan`` (in the rows
    partial) equals the ``<th>`` count (on the detail page).
 
-Rules → ``docs/UI.md`` § Empty-State Table Rows.
+Rules → ``docs/UI_TABLES.md`` § Empty-State Table Rows.
 """
 
 import ast
