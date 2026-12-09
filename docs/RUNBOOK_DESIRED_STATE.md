@@ -5,7 +5,8 @@ that grows a doc past 10k moves whole, it is not shortened). The #490 PM-side
 chain's first two steps: the puller (#496) and the mapping project's build. The
 third, the diff-applier's dry run / execute, is in
 [RUNBOOK_DIFF_APPLIER.md](RUNBOOK_DIFF_APPLIER.md). `docs/COMMANDS.md` §
-Scheduled timers names the nightly unit that runs all three.
+Scheduled timers names the two nightly units: the 09:00 pull and the 09:30
+build-and-apply.
 
 ---
 

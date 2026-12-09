@@ -4,7 +4,8 @@ The last step of the #490 PM-side chain: `scripts/apply_desired_state.py`'s dry
 run and supervised `--execute` — entry kinds, verdicts and exit codes, the
 streak gate, thresholds, and what a nightly run blocks on. The pull and the
 build that feed it are in [RUNBOOK_DESIRED_STATE.md](RUNBOOK_DESIRED_STATE.md);
-`docs/COMMANDS.md` § Scheduled timers names the nightly unit that runs all three.
+`docs/COMMANDS.md` § Scheduled timers names the two nightly units: the 09:00
+pull and the 09:30 build-and-apply.
 
 ---
 
