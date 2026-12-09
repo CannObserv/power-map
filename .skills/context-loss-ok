@@ -459,4 +459,6 @@ docs/AUDITS.md :: tighten :: Also an uptime guard rather than an integrity audit
 docs/AUDITS.md :: tighten :: reason. Moved from `docs/COMMANDS.md` § Scheduled timers; it existed nowhere
 docs/AUDITS.md :: tighten :: else.
 AGENTS.md :: tighten :: Only the hazards are here; every command, and the timer roster, is in `docs/COMMANDS.md`.
+docs/COMMANDS.md :: retarget :: Postgres and, only under `--execute` after a clean streak, writes. Runbook:
+docs/COMMANDS.md :: retarget :: `docs/RUNBOOK_DESIRED_STATE.md`.
 # @run end

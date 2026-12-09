@@ -70,8 +70,8 @@ uv run --group mapping "${env_args[@]}" python -m scripts.apply_desired_state # 
 
 `export_pm_tables` is read-only but connects (DSN echoed, `--test` available);
 `build_desired_state` never opens a database; `apply_desired_state` reads live
-Postgres and, only under `--execute` after a clean streak, writes. Runbook:
-`docs/RUNBOOK_DESIRED_STATE.md`.
+Postgres and, only under `--execute` after a clean streak, writes. Runbooks:
+`docs/RUNBOOK_DESIRED_STATE.md`, `docs/RUNBOOK_DIFF_APPLIER.md`.
 
 ### Applying a schema change during development
 
