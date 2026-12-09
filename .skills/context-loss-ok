@@ -461,4 +461,6 @@ docs/AUDITS.md :: tighten :: else.
 AGENTS.md :: tighten :: Only the hazards are here; every command, and the timer roster, is in `docs/COMMANDS.md`.
 docs/COMMANDS.md :: retarget :: Postgres and, only under `--execute` after a clean streak, writes. Runbook:
 docs/COMMANDS.md :: retarget :: `docs/RUNBOOK_DESIRED_STATE.md`.
+docs/TESTING_INGESTION.md :: retarget :: fixture tier and the diff-applier's database-free engine tier; the runbook for
+docs/TESTING_INGESTION.md :: retarget :: the chain they test is `docs/RUNBOOK_DESIRED_STATE.md`.
 # @run end
