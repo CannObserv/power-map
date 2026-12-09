@@ -452,4 +452,10 @@ docs/TESTING.md :: retarget :: `docs/COMMANDS.md` § Worktree setup. Besides its
 docs/HTMX.md :: retarget :: The control is a bare button, never a `<form>` — the admin requires JS by policy (#287); see `docs/ADMIN.md § JavaScript is required` and `§ Danger Zone interac
 docs/COMMANDS.md :: retarget :: | `power-map-desired-state` | 09:30 UTC | export → build → apply, the applier **dry run**; a failed step stops the chain; exit 4 = entries unapplied > 3 days (#
 docs/PUBLIC_API.md :: tighten :: **Event `reason` slugs are a contract, though.** Unlike the top-level `reason`, per-event `EventObservationResult.reason` (#321) is a stable machine-readable sl
+docs/AUDITS.md :: tighten :: Not an integrity audit — an uptime guard — but it carries a timer and surfaces
+docs/AUDITS.md :: tighten :: the same way, so its detail lives here with the rest of the roster. Moved from
+docs/AUDITS.md :: tighten :: `docs/COMMANDS.md` § Scheduled timers (#518-class curation); it existed nowhere
+docs/AUDITS.md :: tighten :: Also an uptime guard rather than an integrity audit, and here for the same
+docs/AUDITS.md :: tighten :: reason. Moved from `docs/COMMANDS.md` § Scheduled timers; it existed nowhere
+docs/AUDITS.md :: tighten :: else.
 # @run end

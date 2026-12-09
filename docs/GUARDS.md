@@ -12,10 +12,8 @@ audits are in [AUDITS.md](AUDITS.md); every other timer in `docs/COMMANDS.md`
 
 ## Readiness uptime guard (issue #347)
 
-Not an integrity audit — an uptime guard — but it carries a timer and surfaces
-the same way, so its detail lives here with the rest of the roster. Moved from
-`docs/COMMANDS.md` § Scheduled timers (#518-class curation); it existed nowhere
-else.
+Moved from `docs/COMMANDS.md` § Scheduled timers (#518-class curation); it
+existed nowhere else.
 
 `scripts/check_ready.py` probes `GET localhost:8000/ready` every two minutes,
 retries once after 10s, and exits 3 only when **both** attempts fail — a lone
@@ -45,9 +43,7 @@ sudo journalctl -u power-map-ready -f                       # reason slug on fai
 
 ## Egress-IP drift guard (issue #410)
 
-Also an uptime guard rather than an integrity audit, and here for the same
-reason. Moved from `docs/COMMANDS.md` § Scheduled timers; it existed nowhere
-else.
+Moved from `docs/COMMANDS.md` § Scheduled timers; it existed nowhere else.
 
 `scripts/check_egress_ip.py` runs every five minutes and compares this host's
 public egress IP against the cluster's **live** Trusted Sources, read from the
