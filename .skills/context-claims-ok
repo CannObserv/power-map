@@ -104,4 +104,5 @@ docs/ACCESSIBILITY.md :: retarget :: UI.md#sortable-table-headings-895-and-archi
 docs/ALERTING.md :: retarget :: AUDITS.md#root-disk-the-cohort-disk-gc-issue-705
 docs/COMMANDS.md :: retarget :: AUDITS.md#root-disk-the-cohort-disk-gc-issue-705
 docs/SKILLS.md :: retarget :: #claude-code-on-this-host-542
+docs/API_ASSIGNMENTS.md :: retarget :: docs/ADMIN.md § Archive model
 # @run end

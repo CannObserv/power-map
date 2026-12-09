@@ -445,4 +445,8 @@ AGENTS.md :: tighten :: - [docs/SOCRATICODE.md](docs/SOCRATICODE.md) — the exp
 AGENTS.md :: retarget :: What it provisions → `docs/COMMANDS.md` § Worktree setup.
 AGENTS.md :: tighten :: - [docs/RUNBOOKS.md](docs/RUNBOOKS.md) — data operations: importer, seeds, role sweep, TTL prune, operational-script dry
 AGENTS.md :: tighten :: - [docs/CONTEXT.md](docs/CONTEXT.md) — the rules this file obeys: its token budget, index lines that stay pointers
+docs/ADMIN.md :: retarget :: - Archive model: `archived_at TIMESTAMPTZ` — NULL = active, non-NULL = archived; hard delete requires archived (409 otherwise); archive/unarchive both return 40
+docs/API_ASSIGNMENTS.md :: retarget :: - **Anti-resurrection — the load-bearing half.** `resolve_assignment` now attaches to an **archived twin**
+docs/COMMANDS.md :: retarget :: | `power-map-datasets-pull` | 09:00 UTC | `pull_datasets.py` — lands usa-wa snapshots; writes no DB rows | [RUNBOOKS.md](RUNBOOKS.md) |
+docs/TESTING.md :: retarget :: `docs/COMMANDS.md` § Worktree setup. Besides its own `.venv` and the SocratiCode settings, it
 # @run end
