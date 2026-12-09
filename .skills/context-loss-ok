@@ -451,4 +451,5 @@ docs/COMMANDS.md :: retarget :: | `power-map-datasets-pull` | 09:00 UTC | `pull_
 docs/TESTING.md :: retarget :: `docs/COMMANDS.md` § Worktree setup. Besides its own `.venv` and the SocratiCode settings, it
 docs/HTMX.md :: retarget :: The control is a bare button, never a `<form>` — the admin requires JS by policy (#287); see `docs/ADMIN.md § JavaScript is required` and `§ Danger Zone interac
 docs/COMMANDS.md :: retarget :: | `power-map-desired-state` | 09:30 UTC | export → build → apply, the applier **dry run**; a failed step stops the chain; exit 4 = entries unapplied > 3 days (#
+docs/PUBLIC_API.md :: tighten :: **Event `reason` slugs are a contract, though.** Unlike the top-level `reason`, per-event `EventObservationResult.reason` (#321) is a stable machine-readable sl
 # @run end
