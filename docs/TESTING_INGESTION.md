@@ -2,8 +2,9 @@
 
 Moved whole out of `docs/TESTING.md` for its token budget (the #444 rule) when
 #890 added the commit hook's routing there. The mapping project's dbt-duckdb
-fixture tier and the diff-applier's database-free engine tier; the runbook for
-the chain they test is `docs/RUNBOOK_DESIRED_STATE.md`.
+fixture tier and the diff-applier's database-free engine tier; the runbooks for
+the chain they test are `docs/RUNBOOK_DESIRED_STATE.md` (build) and
+`docs/RUNBOOK_DIFF_APPLIER.md` (apply).
 
 ---
 

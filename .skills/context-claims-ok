@@ -93,3 +93,17 @@ docs/API_ASSIGNMENTS.md :: duplicate :: archived: false
 # @run base=a311061c75a4 file=docs/PUBLIC_API.md
 # #899 CR 1: survives as `GET /assignments/{id}` on its own row. Refute: grep -nF 'GET /assignments/{id}` | as orgs' docs/PUBLIC_API.md
 docs/PUBLIC_API.md :: disproven :: /assignments/{id}
+
+# @run base=7ccb7135
+# --- #969: anchor links retargeted because this run moved the section they name.
+#     Each section still exists under the same heading in its new doc:
+#       grep -c '^## Sortable Table Headings (#895) and Archived Rows (#897)' docs/UI_TABLES.md -> 1
+#       grep -c '^## Root disk: the cohort disk GC (issue #705)' docs/GUARDS.md               -> 1
+#       grep -c '^## Claude Code on this host (#542)' docs/DEVELOPMENT.md                      -> 1
+docs/ACCESSIBILITY.md :: retarget :: UI.md#sortable-table-headings-895-and-archived-rows-897
+docs/ALERTING.md :: retarget :: AUDITS.md#root-disk-the-cohort-disk-gc-issue-705
+docs/COMMANDS.md :: retarget :: AUDITS.md#root-disk-the-cohort-disk-gc-issue-705
+docs/SKILLS.md :: retarget :: #claude-code-on-this-host-542
+docs/API_ASSIGNMENTS.md :: retarget :: docs/ADMIN.md § Archive model
+docs/HTMX.md :: retarget :: § Danger Zone interaction model
+# @run end

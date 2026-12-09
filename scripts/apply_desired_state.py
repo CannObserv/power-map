@@ -245,7 +245,7 @@ def _unapplied_too_long(ledger_path: Path, started: datetime) -> bool:
         return False
     logger.warning(
         "  entries pending since %s (%d day(s)) wait on a supervised --execute;"
-        " see docs/RUNBOOK_DESIRED_STATE.md",
+        " see docs/RUNBOOK_DIFF_APPLIER.md",
         since,
         waited.days,
     )

@@ -26,7 +26,7 @@ import asyncpg
 
 #: Requests per key per hour at (or above) which a key is anomalous. <= 0
 #: disables anomaly surfacing (mirrors the RATE_LIMIT_* "refill <= 0 disables"
-#: convention). Env-tunable; see AGENTS.md § Environment Variables.
+#: convention). Env-tunable; see docs/COMMANDS.md § Environment Variables.
 HOURLY_REQUEST_THRESHOLD = int(os.environ.get("API_ANOMALY_HOURLY_THRESHOLD", "5000"))
 
 

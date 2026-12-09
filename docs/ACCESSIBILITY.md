@@ -146,7 +146,7 @@ During requests, `aria-busy="true"` is automatically set on the swap target via 
 
 ## Sortable headings (#895)
 
-Each sortable heading's label sits in a `<button>` inside its `<th>`. `aria-sort` goes on the primary key's `<th>` only, never `aria-sort="none"`. The other keys' state is visually hidden text inside the button, after the visible label (2.5.3, Label in Name). One `role="status"` line announces each change. On a server-sorted list (#936) the status line stays outside the swapped region, and the heading button's `id` keeps focus across the swap. Contract: [UI.md § Sortable Table Headings](UI.md#sortable-table-headings-895-and-archived-rows-897).
+Each sortable heading's label sits in a `<button>` inside its `<th>`. `aria-sort` goes on the primary key's `<th>` only, never `aria-sort="none"`. The other keys' state is visually hidden text inside the button, after the visible label (2.5.3, Label in Name). One `role="status"` line announces each change. On a server-sorted list (#936) the status line stays outside the swapped region, and the heading button's `id` keeps focus across the swap. Contract: [UI_TABLES.md § Sortable Table Headings](UI_TABLES.md#sortable-table-headings-895-and-archived-rows-897).
 
 ## Form labels
 

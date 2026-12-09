@@ -45,7 +45,7 @@ Upserts a jurisdiction by identifier using the same match-or-create semantics as
 **Jurisdiction identifier types:** the registered set is a live catalog — query
 `GET /api/v1/entity-identifier-types` (filter `entity_type == "jurisdiction"`
 client-side) rather than hardcoding slugs, since admin curates the table. Value
-conventions per slug are in [OBSERVATIONS.md](OBSERVATIONS.md) §"Identifier types",
+conventions per slug are in [IDENTIFIERS.md](IDENTIFIERS.md) §"Identifier types",
 the single home for them; the catalog carries no value-format column.
 
 **Disposition semantics:**

@@ -55,7 +55,7 @@ async def fetch_person_assignments(person_id: str, db) -> list:
     admin/macros/assignment_sort_attrs.html emits), then start ascending, then
     end ascending, then id. Unknown values go last; a current row's end is
     "present", after every date. The
-    page's sortable-table.js applies the same order client-side (docs/UI.md
+    page's sortable-table.js applies the same order client-side (docs/UI_TABLES.md
     § Sortable Table Headings), so a swap never visibly reorders.
     """
     return await db.fetch(

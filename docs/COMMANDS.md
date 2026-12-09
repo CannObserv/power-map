@@ -1,8 +1,9 @@
 # Common Commands
 
-Everyday commands: setup, env files, provisioning, deploy, the dev loop, linting, and
-the scheduled timers. Test commands are in `docs/TESTING.md`; one-off seeds, backfills,
-migrations in `docs/RUNBOOKS.md` and the scheduled audits in `docs/AUDITS.md`.
+Everyday commands: setup, env files, provisioning, deploy and the scheduled timers.
+The dev loop — worktree setup, the dev server, linting, pre-commit hooks — is in
+[DEVELOPMENT.md](DEVELOPMENT.md). Test commands are in `docs/TESTING.md`; one-off seeds, backfills,
+migrations in `docs/RUNBOOKS.md` and the scheduled audits and guards in `docs/AUDITS.md` and `docs/GUARDS.md`.
 
 ---
 
@@ -316,153 +317,6 @@ warning), the target echo, the flags (`--test`, `--yes`, `--dry-run`) and the ex
 
 ---
 
-## Development
-
-
-Dev server runs on port 8001 with `--reload`. Always run from a git worktree — never the main checkout.
-Accessible via exe.dev proxy at `https://power-map.exe.xyz:8001/`.
-
-### Worktree setup (run once, right after `worktree-create.sh`)
-
-```bash
-bash scripts/worktree-setup.sh <worktree-path>   # default: current directory
-```
-
-Gives the worktree **its own** `.venv` (`uv sync --group browser --group seed --group mapping`)
-and **its own** `node_modules` (`npm ci`, skipped when `node_modules/.bin` is already there), initialises
-the `skills-vendor/` submodules, and symlinks the gitignored `.env` and
-`data/cannabis_observer` from the main checkout. Refuses (exit 2) against the main checkout.
-
-It also merges `.claude/settings.local.json` with `SOCRATICODE_AUTO_RESUME=off`,
-`SOCRATICODE_WATCHER=off` and the co-index key copied from the main checkout's copy (#568).
-On the shared store every checkout addresses the same collections, and a session's auto-resume
-and watcher would write the worktree's branch into them: a worktree searches, only the main
-checkout writes. An explicit `codebase_index` from a worktree is still a write; don't. Nothing
-is written unless git ignores the path — the key is shared by every cohort VM.
-
-Why each piece exists (first-run test parity, the JS toolchain, the shared-venv trap) →
-[TESTING.md § Worktree test parity](TESTING.md#worktree-test-parity-450-482-554).
-
-```bash
-# Build --env-file flags (see § Environment)
-env_args=()
-[ -f /etc/power-map/.env ] && env_args+=(--env-file /etc/power-map/.env)
-[ -f .env ] && env_args+=(--env-file .env)
-
-# Kill any existing dev server on 8001, then start fresh from your worktree
-fuser -k 8001/tcp 2>/dev/null; sleep 1
-uv run "${env_args[@]}" uvicorn src.api.main:app --host 0.0.0.0 --port 8001 --reload --log-config src/core/log_config.json
-
-# Inject admin auth headers locally via mitmdump reverse proxy (port 3000 → 8001)
-mitmdump \
-  --mode reverse:http://localhost:8001 \
-  --listen-port 3000 \
-  --set modify_headers='/~q/X-Exedev-Email/admin@example.com' \
-  --set modify_headers='/~q/X-Exedev-Userid/usr_local_dev'
-```
-
-### Mapping project (dbt-duckdb, #497)
-
-The `mapping` group is synced by `worktree-setup.sh`. The models' tests build the
-project against fixtures and run in the unit tier; the real-snapshot check needs
-the store provisioned in that checkout:
-
-```bash
-uv run --group mapping pytest tests/core/ingestion/mapping        # fixture tier (~20 builds, ~60s)
-uv run "${env_args[@]}" python -m scripts.pull_datasets            # provision the store …
-uv run --group mapping "${env_args[@]}" python -m scripts.export_pm_tables   # … and the export
-uv run --group mapping "${env_args[@]}" pytest tests/core/ingestion/mapping/test_real_snapshot.py -m integration
-uv run --group mapping "${env_args[@]}" python -m scripts.build_desired_state # the operator run
-uv run --group mapping "${env_args[@]}" python -m scripts.apply_desired_state # the dry run (#499); --execute is gated
-```
-
-`export_pm_tables` is read-only but connects (DSN echoed, `--test` available);
-`build_desired_state` never opens a database; `apply_desired_state` reads live
-Postgres and, only under `--execute` after a clean streak, writes. Runbook:
-`docs/RUNBOOK_DESIRED_STATE.md`.
-
-### Applying a schema change during development
-
-From a worktree, apply to the **test** database — the bare command targets production and
-refuses to run here (#398):
-
-```bash
-bash scripts/apply-schema.sh --test
-```
-
-Uses `TEST_DATABASE_URL`, the same DB the integration suite applies the schema to
-(`tests/conftest.py`). Production picks the change up on the next `systemctl restart` after merge.
-
-### Python client (#618)
-
-`clients/python/` is generated from the published schema. After a version bump (then also
-`npm install --package-lock-only`, #672) or any change to the public schema, run `uv run python -m scripts.regenerate_client` and commit its diff.
-The drift test blocks the commit until you do. Never edit `generated/` by hand. Details:
-[`clients/python/README.md`](../clients/python/README.md) § Development.
-
----
-
-## JS Linting & Formatting
-
-
-```bash
-# Lint JS (ESLint)
-npm run lint:js
-
-# Auto-fix lint issues
-npm run lint:js:fix
-
-# Format JS (Prettier)
-npm run format:js
-
-# Check formatting without writing
-npm run format:js:check
-```
-
-ESLint config: `eslint.config.js` (flat config). Targets: `src/static/admin/` (browser globals, `no-eval` warn) and `tests/js/` (`no-eval` off — intentional in IIFE test harness).
-
----
-
-## Pre-commit hooks
-
-
-Hooks run automatically on `git commit`. Covers: ruff, pytest (unit), ESLint, Prettier check, vitest.
-
-Install from the main checkout only (#715). The hook is shared by every worktree and pins the
-installing venv (`INSTALL_PYTHON`). Once a worktree's venv is deleted, the hook falls back to the
-`pre-commit` on `PATH`, which `uv.lock` doesn't govern.
-
-```bash
-# Install hooks (once per clone, main checkout)
-uv run pre-commit install
-
-# Run all hooks manually against all files
-uv run pre-commit run --all-files
-
-# Run a single hook by id
-uv run pre-commit run pytest --all-files
-```
-
-Hook ids: `ruff`, `pytest`, `pytest-vendored`, `bats-vendored`, `eslint`, `prettier`, `vitest`, `bats`, `shellcheck`
-
-Ship gate: `bash scripts/pre-ship.sh` — both a11y tiers on an admin diff (#740),
-then the vendored gate → [TESTING.md](TESTING.md) § Ship gate.
-
----
-
-## Linting
-
-
-```bash
-# Check
-uv run ruff check .
-
-# Fix auto-fixable issues
-uv run ruff check --fix .
-```
-
----
-
 ## Operational script targets (#399)
 
 Every script in `scripts/` that opens a connection takes the same two flags and
@@ -506,21 +360,21 @@ row names**; this is a roster, not a reference.
 
 | Timer | Cadence | Runs | Detail |
 |---|---|---|---|
-| `power-map-ready` | 2 min | `check_ready.py` — probes `/ready`; exit 3 only when two attempts fail | [AUDITS.md](AUDITS.md) |
-| `power-map-egress-ip` | 5 min | `check_egress_ip.py` — egress IP vs the cluster's live Trusted Sources | [AUDITS.md](AUDITS.md) |
+| `power-map-ready` | 2 min | `check_ready.py` — probes `/ready`; exit 3 only when two attempts fail | [GUARDS.md](GUARDS.md) |
+| `power-map-egress-ip` | 5 min | `check_egress_ip.py` — egress IP vs the cluster's live Trusted Sources | [GUARDS.md](GUARDS.md) |
 | `power-map-anomaly` | hourly | `check_api_anomalies.py` — per-key request-rate threshold | [AUDITS.md](AUDITS.md) |
-| `power-map-datasets-pull` | 09:00 UTC | `pull_datasets.py` — lands usa-wa snapshots; writes no DB rows | [RUNBOOKS.md](RUNBOOKS.md) |
-| `power-map-desired-state` | 09:30 UTC | export → build → apply, the applier **dry run**; a failed step stops the chain; exit 4 = entries unapplied > 3 days (#656) | [RUNBOOK_DESIRED_STATE.md](RUNBOOK_DESIRED_STATE.md) |
+| `power-map-datasets-pull` | 09:00 UTC | `pull_datasets.py` — lands usa-wa snapshots; writes no DB rows | [RUNBOOK_DESIRED_STATE.md](RUNBOOK_DESIRED_STATE.md) |
+| `power-map-desired-state` | 09:30 UTC | export → build → apply, the applier **dry run**; a failed step stops the chain; exit 4 = entries unapplied > 3 days (#656) | [RUNBOOK_DESIRED_STATE.md](RUNBOOK_DESIRED_STATE.md), [RUNBOOK_DIFF_APPLIER.md](RUNBOOK_DIFF_APPLIER.md) |
 | `power-map-prune` | daily | `prune.py --execute` — per-table TTL: bare tombstones, request log | [RUNBOOKS.md](RUNBOOKS.md) |
 | `power-map-schema-parity` | daily | `audit_schema_constraint_parity.py` — prod vs reference DDL | [AUDITS.md](AUDITS.md) |
 | `power-map-ancillary-orphans` | daily | `audit_ancillary_orphans.py` — no-FK polymorphic orphans | [AUDITS.md](AUDITS.md) |
 | `power-map-seat-occupancy` | daily | `audit_seat_occupancy.py` — two holders of one single seat; ratchet over a baseline | [AUDITS.md](AUDITS.md) |
 | `power-map-assignment-rel-windows` | daily | `audit_assignment_relationship_windows.py` — drifted RA→RA edge windows | [AUDITS.md](AUDITS.md) |
 | `power-map-classification` | daily | `classify_suggestions.py --source all --execute` — org-kind suggestions (rules, then Jev); exit 3 = `jev_failed` | [RUNBOOKS.md](RUNBOOKS.md) |
-| `power-map-infra-drift` | daily | `check_infra_drift.py` — `infra/` vs the installed copies | [AUDITS.md](AUDITS.md) |
+| `power-map-infra-drift` | daily | `check_infra_drift.py` — `infra/` vs the installed copies | [GUARDS.md](GUARDS.md) |
 
-Not in `infra/`: `cannobserv-disk-gc` (05:15 UTC) and `cannobserv-disk-headroom` (10 min), the cohort's disk GC (#705) → [AUDITS.md § Root disk](AUDITS.md#root-disk-the-cohort-disk-gc-issue-705).
-| `power-map-openapi-parity` | daily | `check_openapi_parity.py` — served vs committed `openapi.json`, and its `v<version>` tag | [AUDITS.md](AUDITS.md) |
+Not in `infra/`: `cannobserv-disk-gc` (05:15 UTC) and `cannobserv-disk-headroom` (10 min), the cohort's disk GC (#705) → [GUARDS.md § Root disk](GUARDS.md#root-disk-the-cohort-disk-gc-issue-705).
+| `power-map-openapi-parity` | daily | `check_openapi_parity.py` — served vs committed `openapi.json`, and its `v<version>` tag | [GUARDS.md](GUARDS.md) |
 
 An audit timer exits **3** on a finding, which is what puts it in
 `systemctl --failed` (exit 4 fails openapi-parity, a tag finding, but is a

@@ -76,7 +76,8 @@ exception held:fwupd 2026-12-13 conffile prompt stops the maintenance lane until
 # The restarter scan can't follow a uv-run module. None of these starts or
 # restarts a unit: they audit the DB, probe /ready or the egress IP, prune
 # TTL rows, or pull and dry-run datasets, and report to co-status (infra/,
-# docs/AUDITS.md). A new uv-run timer needs its line (the guard reds).
+# docs/AUDITS.md, docs/GUARDS.md). A new uv-run timer needs its line (the guard
+# reds).
 exception not-restarter:power-map-ancillary-orphans.service 2027-05-13 uv-run audit or report; starts and restarts no unit
 exception not-restarter:power-map-anomaly.service 2027-05-13 uv-run audit or report; starts and restarts no unit
 exception not-restarter:power-map-assignment-rel-windows.service 2027-05-13 uv-run audit or report; starts and restarts no unit

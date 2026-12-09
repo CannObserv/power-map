@@ -2,7 +2,8 @@
 
 Per-panel rules for the admin dashboard: the surfaces that only matter when you are
 working on that panel. The conventions every admin route follows regardless of panel —
-auth, the archive model, HTMX partial responses, flash — stay in `docs/ADMIN.md`.
+auth, HTMX partial responses, flash — stay in `docs/ADMIN.md`; the archive model is in
+`docs/ADMIN_ARCHIVE.md`.
 
 ## Per-panel rules
 

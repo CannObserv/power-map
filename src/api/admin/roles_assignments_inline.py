@@ -41,7 +41,7 @@ async def fetch_role_assignments(role_id: str, db) -> list:
     Status first (Current, Former, Archived — the rank
     admin/macros/assignment_sort_attrs.html emits), then person name ascending
     with unnamed rows last, then id. The page's sortable-table.js applies the
-    same order client-side (docs/UI.md § Sortable Table Headings), so a swap
+    same order client-side (docs/UI_TABLES.md § Sortable Table Headings), so a swap
     never visibly reorders.
     """
     return await db.fetch(

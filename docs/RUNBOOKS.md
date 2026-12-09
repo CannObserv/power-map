@@ -167,89 +167,14 @@ uv run "${env_args[@]}" python -m scripts.sweep_role_data_quality --execute  # c
 
 ---
 
-## Pull usa-wa dataset snapshots (idempotent, #496)
-
-
-`scripts/pull_datasets.py` is step 1 of the #490 PM-side pipeline: catalog →
-verified, verbatim, versioned local snapshots.
-
-```bash
-uv run "${env_args[@]}" python -m scripts.pull_datasets                     # every pinned dataset
-uv run "${env_args[@]}" python -m scripts.pull_datasets --dataset persons   # one of them
-```
-
-**Auth is an exe.dev VM bearer token in `USA_WA_TOKEN`** (header
-`X-Exedev-Authorization`), minted with
-`ssh exe.dev ssh-key generate-api-key --vm=usa-wa`. usa-wa's `/datasets` surface
-sits behind a **private** proxy, and this is the failure worth knowing: an
-absent or wrong token does not produce a 401. The proxy answers 307 with an HTML
-login page, so a client that follows redirects and checks only for a 2xx parses
-that page as a catalog and reports an empty one. The puller therefore does not
-follow redirects, asserts the content type, and names every auth-shaped outcome
-as authentication — and the script refuses to start with no token at all.
-
-- **The subscription is the pins (#536).** Each `usa_wa` source in
-  `src/core/ingestion/mapping/models/sources.yml` carries `meta.schema_major` and
-  `meta.contract_hash` — the contract its model was written against — and those
-  sources are the whole subscription, so the nightly takes no flags. `--dataset`
-  only narrows it; an unpinned name exits 2. A version whose `contract_hash`
-  differs from its pin is refused, not landed; the major only words the refusal
-  (moved: the models need a change; same: review, then re-pin). The INCOMPATIBLE
-  line names the published schema and contract hash — both values a re-pin
-  needs. Re-pinning is a diff to that file, reviewed with the model change it
-  implies. Majors are per
-  dataset and never compared across datasets (usa-wa#385).
-- **Hash-skip.** A version already in the store is not re-fetched; a night with
-  nothing new upstream costs one catalog request.
-- **Landing is atomic.** Files are verified into a staging directory and moved
-  into place, so a version directory exists only when the snapshot in it is
-  complete. Presence means completeness. Verification is the length the catalog
-  states, then its digest — a truncated transfer says so in bytes rather than as
-  two unequal hashes.
-- **A snapshot lands without `datapackage.json` only on a 404**, the publisher
-  stating there is none (logged at WARNING). Any other failure fetching it — a
-  500 that outlasts the retry, an expired token — fails the dataset instead,
-  because hash-skip would otherwise make a one-second blip a permanently
-  schema-less snapshot for the life of that version.
-- **A transient failure is waited out (#833).** Every request (the catalog and
-  each file) retries a connect or DNS failure, a timeout, a 5xx or a 429 on one
-  645 s budget for the whole run, then fails in that run; a 401/403, a 404 or
-  the login page answers at once. A run that recovered logs one WARNING
-  (`GET … succeeded after N attempts`). The unit's `TimeoutStartSec=1260` ends
-  the worst case before desired-state can fire at 09:30
-  ([ALERTING.md § Transient failures](ALERTING.md#transient-failures-833)).
-- **Each version carries `snapshot.json`** — name, version, schema version,
-  digest, contract hash, row count, `generated_at`. That is what lets a consumer verify a
-  snapshot without a second catalog fetch that may answer with a newer version
-  by then.
-- **Pruning spares the version just landed**, whatever `--keep` says.
-- **The catalog carries the publisher's heartbeat (#551, usa-wa#386).**
-  `checked_at` says the publisher completed a run — it advances every night
-  whether or not anything minted — and `stale_after` is the deadline for the
-  next one (the 08:00 run plus 45 minutes of grace). Both are written verbatim
-  to `pull.json` at the store root, which the build reads — beside `offered`,
-  the version the catalog names for every dataset, landed or not (#535). A fresh `checked_at`
-  covers the **publisher**, not everything upstream of it: a failed source
-  harvest and a registrar conflict both leave it fresh. A catalog published
-  before usa-wa#386 carries neither, and absent is never late.
-- **Exit 1** on a failed verification, a contract its pin refuses, a subscribed
-  dataset the catalog does not carry, or a pull past `stale_after`. The last two
-  matter for the same reason: a renamed dataset that pulls nothing, and a
-  producer behind its clock, are both indistinguishable from a quiet night —
-  every dataset reads `unchanged` and the run is otherwise green.
-
-Writes only into `data/usa_wa_snapshots/` (gitignored) — never the database, so
-there is no `--execute` gate here. The gated step is the applier (#499).
-
----
-
-## Build and apply the desired state (#497, #499)
+## Pull, build and apply the desired state (#496, #497, #499)
 
 
 Moved to [`docs/RUNBOOK_DESIRED_STATE.md`](RUNBOOK_DESIRED_STATE.md): the
-three-step chain (export → `dbt build` → dry-run applier), the ownership
-manifest, the applier's entry kinds, verdicts, exit codes and thresholds, the
-flip's flags, and the first production measurement.
+dataset pull, the export and `dbt build` steps, and the ownership manifest. The
+dry-run applier — its entry kinds, verdicts, exit codes and thresholds, the
+flip's flags, and the first production measurement — is in
+[`docs/RUNBOOK_DIFF_APPLIER.md`](RUNBOOK_DIFF_APPLIER.md).
 
 ---
 

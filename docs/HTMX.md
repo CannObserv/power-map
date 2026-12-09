@@ -103,7 +103,7 @@ return templates.TemplateResponse(
 )
 ```
 
-HTMX overrides the client-side `hx-target` / `hx-swap` with the header values. The triggering element (e.g. the `<tr>` form row) stays untouched in the DOM. The modal portal receives the response body. The modal's own action forms then target the table's tbody (#683, `docs/UI.md` § The tbody contract).
+HTMX overrides the client-side `hx-target` / `hx-swap` with the header values. The triggering element (e.g. the `<tr>` form row) stays untouched in the DOM. The modal portal receives the response body. The modal's own action forms then target the table's tbody (#683, `docs/UI_TABLES.md` § The tbody contract).
 
 **Portal pattern — first-class use case:** `HX-Retarget` is also the right tool when a mutation *may or may not* produce a secondary UI element (confirm dialog, validation step). The form row's `hx-target` stays put (the tbody, for a detail table); the server conditionally redirects the response to a dedicated portal `<div>` elsewhere in the page. The row is never touched. See `docs/FORMS.md` § Address Confirm Flow (Address confirm flow) for the full example.
 
@@ -233,7 +233,7 @@ Use `.danger-zone` component for destructive actions on detail views:
 </div>
 ```
 
-The control is a bare button, never a `<form>` — the admin requires JS by policy (#287); see `docs/ADMIN.md § JavaScript is required` and `§ Danger Zone interaction model` for the response shapes (`HX-Location` for archive/unarchive, `HX-Redirect` for delete). `tests/api/admin/test_js_required_policy.py` enforces the shape.
+The control is a bare button, never a `<form>` — the admin requires JS by policy (#287); see `docs/ADMIN.md § JavaScript is required` and `docs/ADMIN_ARCHIVE.md § Danger Zone interaction model` for the response shapes (`HX-Location` for archive/unarchive, `HX-Redirect` for delete). `tests/api/admin/test_js_required_policy.py` enforces the shape.
 
 ### Flash confirmation
 

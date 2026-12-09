@@ -1,7 +1,7 @@
 /* server-sort.js — Shift-click on a server-sorted list's headings (#936).
  *
  * Design: docs/plans/2026-12-05-role-assignments-list-sort-design.md (Q4).
- * Contract: docs/UI.md § Sortable Table Headings.
+ * Contract: docs/UI_TABLES.md § Sortable Table Headings.
  *
  * A server-sorted heading button (admin/macros/sortable.html, sort_th with
  * `server`) carries the plain-click URL as hx-get and the Shift-click URL as

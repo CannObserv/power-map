@@ -122,7 +122,8 @@ reached such a child 2/12 times against 12/12 with a line of its own. This repo
 read `docs_orphaned: 0` while eight docs — the six `API_*` resources behind
 `API_ENTITIES.md`, plus `RUNBOOK_DESIRED_STATE.md` and `ADMIN_OVERLAY.md` — were
 in exactly that state. `measure-context.sh` reports them as `links.unindexed`,
-and this repo now carries **zero**.
+and this repo carries none bar two annexes (#969): `NAME_TYPES.md`, which says it
+is one of `NAMES.md`, and `TESTING_INGESTION.md`, moved whole out of `TESTING.md`.
 
 So a split does add lines to `AGENTS.md`, and the budget has to pay for them: a
 short description directly under its parent routes as well as a full clause

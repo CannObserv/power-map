@@ -1,7 +1,7 @@
 /* archived-toggle.js — show/hide a table's archived rows (#897).
  *
  * Design: docs/plans/2026-12-01-person-assignments-sort-filter-design.md.
- * Contract: docs/UI.md § Sortable Table Headings (archived rows).
+ * Contract: docs/UI_TABLES.md § Sortable Table Headings (archived rows).
  *
  *   <button data-archived-toggle="<table id>" data-archived-noun="assignment">
  *   <table id="…" class="table--hide-archived">

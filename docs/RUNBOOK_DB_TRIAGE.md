@@ -161,7 +161,7 @@ outage).
 
 `power-map-ready.timer` (every 2 min, #347) catches the effect and alerts
 `not-ready` through co-status (#566); the journal carries the slug. Both guards'
-cadence, hatches and overrides are in [AUDITS.md](AUDITS.md). `power-map-egress-ip.timer`
+cadence, hatches and overrides are in [GUARDS.md](GUARDS.md). `power-map-egress-ip.timer`
 (every 5 min, #410) catches this specific cause and names the new address in its journal.
 Install / update either:
 

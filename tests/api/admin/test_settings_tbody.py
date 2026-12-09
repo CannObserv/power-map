@@ -1,7 +1,7 @@
 """Settings tables re-render their whole ``<tbody>`` on every write (#687, #683).
 
 The settings pages (API keys, identifier types, general/social link types)
-follow ``docs/UI.md`` § The tbody contract: create, edit and delete answer
+follow ``docs/UI_TABLES.md`` § The tbody contract: create, edit and delete answer
 with the table's rows partial, so the server owns the empty-state row; a bad
 save answers with the form row, retargeted onto itself (``HX-Retarget``),
 200 for HTMX and 422 for everyone else.

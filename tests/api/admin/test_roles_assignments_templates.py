@@ -2,7 +2,7 @@
 
 The person page's sortable headings (#895) and archived toggle (#897), rolled
 out to ``/admin/roles/<id>/``. Same scripts, same macro, same contract
-(docs/UI.md § Sortable Table Headings); this table sorts by person, and its
+(docs/UI_TABLES.md § Sortable Table Headings); this table sorts by person, and its
 default is Status ↑, Person ↑ (operator decision on #935): current members
 first, alphabetical within each status.
 """

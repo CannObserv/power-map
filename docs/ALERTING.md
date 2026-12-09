@@ -2,7 +2,7 @@
 
 How a failure reaches a person: every scheduled timer's co-status check-in, and
 the API service's own `OnFailure=` dispatch, both delivered through Notifier
-(issue #566). What each timer checks is in [AUDITS.md](AUDITS.md) and the
+(issue #566). What each timer checks is in [AUDITS.md](AUDITS.md) or [GUARDS.md](GUARDS.md), and the
 roster in [COMMANDS.md § Scheduled timers](COMMANDS.md#scheduled-timers);
 `systemctl --failed` stays the ambient signal beside both paths.
 
@@ -23,7 +23,7 @@ disabled, unit not reinstalled, VM down, tailnet gone) goes `missing` there.
 Root disk is the one exception (#705): the cohort's canonical sensor,
 `cannobserv-disk-headroom`, checks in itself to `co-power-map-disk-headroom`
 (`low-headroom`, `gc-failed`, `gc-stale`), alerting at 85% and held until ≤ 80%
-→ [AUDITS.md § Root disk](AUDITS.md#root-disk-the-cohort-disk-gc-issue-705).
+→ [GUARDS.md § Root disk](GUARDS.md#root-disk-the-cohort-disk-gc-issue-705).
 `tests/test_infra_alerting.py` fails on a timer without the hook.
 
 - **Best-effort.** The command carries `-` and always exits 0: a check-in that
