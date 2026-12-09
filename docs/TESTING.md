@@ -350,8 +350,9 @@ the wrapper.
 
 `.github/workflows/gate.yml` runs `pre-commit run --all-files`, the definition every
 commit runs, on every PR (Dependabot's included), on dispatch, and weekly on `main`.
-The weekly run covers pushes no PR carries: the skills-refresh hook's and the
-operator's. It is **advisory**, not a required status (operator, 2026-11-06).
+The weekly run checks `main`'s merged tree, which no PR's run checks. It is
+**advisory**, not a required status (operator, 2026-11-06); `main` is PRs-only
+(ruleset 28907941; #807: census 7469316721, decision 7470664988).
 `tests/ci/test_gate_workflow.py` fails when the two drift: a hook whose tool no step
 installs, an optional group CI doesn't sync, a `SKIP=`, a second command, a path
 filter.

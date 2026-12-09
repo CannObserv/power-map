@@ -8,8 +8,8 @@ name: gate
 # docs/TESTING.md § CI.
 #
 # ADVISORY: not a required status on main (operator decision, 2026-11-06).
-# The skills-refresh hook and the operator push straight to main. Revisit
-# after a few weeks of stable runs.
+# main is PRs-only since 2026-12-07 (ruleset 28907941, no bypass); the gate
+# stays advisory (#807: census 7469316721, decision 7470664988).
 #
 # Measured on the 2-core dev host (2026-11-06): pre-commit --all-files 569 s,
 # the vendored ship gate 491 s. The unit pytest was 474-520 s of either.
@@ -21,8 +21,8 @@ on:
   # replayed over 151 merged PRs, 3 skips, all 3 false.
   pull_request:
   workflow_dispatch:
-  # No `push: main`, since a PR already checked that tree. This weekly run
-  # covers the pushes no PR carries.
+  # No `push: main`: main is PRs-only (#807). This weekly run checks main's
+  # merged tree, which no PR's run checks.
   schedule:
     - cron: "23 6 * * 0"
 
