@@ -96,7 +96,7 @@ Single VM: production API on 8000 (`--workers 2`, systemd `power-map.service`); 
 
 **Worktree setup (required after creation, #450):** `bash scripts/worktree-setup.sh <worktree-path>`. **Never share a venv with the main checkout**: production's units `uv run` / `ExecStartPre=uv sync` there, rewriting a shared venv mid-suite. What it provisions → `docs/DEVELOPMENT.md` § Worktree setup.
 
-Only the hazards are here; every command, and the timer roster, is in `docs/COMMANDS.md`.
+Only the hazards are here; commands → `docs/COMMANDS.md`, dev loop → `docs/DEVELOPMENT.md`.
 
 - `bash scripts/apply-schema.sh` **targets PRODUCTION from any directory** — main checkout only, and it refuses in a linked worktree (exit 2, #398). From a worktree, `--test`.
 - `bash scripts/pre-restart-check.sh && sudo systemctl restart power-map`: the restart also applies any pending schema change, and without the check a DB outage loops it in `start-pre` (#748).
@@ -149,7 +149,7 @@ Each line says what a task would need the doc for — load the one that matches,
 **Public API**
 
 - [PUBLIC_API](docs/PUBLIC_API.md) — auth, scopes, rate limits, pagination, conditional requests
-- [PRODUCER_CONTRACT](docs/PRODUCER_CONTRACT.md) — the observation-write response, refusal codes, record ownership
+- [PRODUCER_CONTRACT](docs/PRODUCER_CONTRACT.md) — observation-write response, refusal codes, record ownership
 - [API_ENTITIES](docs/API_ENTITIES.md) — one-table index over the resource docs below; load one, not the set
   - [API_PEOPLE](docs/API_PEOPLE.md) — people, identify, name reads
   - [API_ORGS](docs/API_ORGS.md) — orgs, hierarchy, lifespan
@@ -175,12 +175,12 @@ Each line says what a task would need the doc for — load the one that matches,
 **Operating it**
 
 - [COMMANDS](docs/COMMANDS.md) — everyday commands: setup, env files, provisioning, deploy, timers
-- [DEVELOPMENT](docs/DEVELOPMENT.md) — the dev loop: worktree setup, dev server, linting, pre-commit
+- [DEVELOPMENT](docs/DEVELOPMENT.md) — dev loop: worktree setup, linting, pre-commit, Claude Code, design docs
 - [TESTING](docs/TESTING.md) — each test tier and when it runs (integration: only on request), endpoint-test client, Vitest, browser a11y sweep, ship gate
 - [RUNBOOKS](docs/RUNBOOKS.md) — data operations: importer, seeds, role sweep, TTL prune, operational-script dry-run rules
 - [RUNBOOK_DESIRED_STATE](docs/RUNBOOK_DESIRED_STATE.md) — the dataset-subscription chain: pull, build
   - [RUNBOOK_DIFF_APPLIER](docs/RUNBOOK_DIFF_APPLIER.md) — apply; what a nightly run blocks on
-- [AUDITS](docs/AUDITS.md) — the recurring integrity audits, and which carry systemd timers
+- [AUDITS](docs/AUDITS.md) — recurring integrity audits and their timers
 - [GUARDS](docs/GUARDS.md) — uptime and drift guards: readiness, egress IP, OpenAPI, infra, disk
 - [ALERTING](docs/ALERTING.md) — how a failed or missed run reaches a person
 - [RUNBOOK_DB_TRIAGE](docs/RUNBOOK_DB_TRIAGE.md) — DB unreachable: `/ready` reasons, egress-IP drift

@@ -458,4 +458,5 @@ docs/AUDITS.md :: tighten :: `docs/COMMANDS.md` § Scheduled timers (#518-class 
 docs/AUDITS.md :: tighten :: Also an uptime guard rather than an integrity audit, and here for the same
 docs/AUDITS.md :: tighten :: reason. Moved from `docs/COMMANDS.md` § Scheduled timers; it existed nowhere
 docs/AUDITS.md :: tighten :: else.
+AGENTS.md :: tighten :: Only the hazards are here; every command, and the timer roster, is in `docs/COMMANDS.md`.
 # @run end
