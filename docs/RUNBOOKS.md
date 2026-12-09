@@ -171,9 +171,9 @@ uv run "${env_args[@]}" python -m scripts.sweep_role_data_quality --execute  # c
 
 
 Moved to [`docs/RUNBOOK_DESIRED_STATE.md`](RUNBOOK_DESIRED_STATE.md): the
-dataset pull, the three-step chain (export → `dbt build` → dry-run applier) and
-the ownership manifest. The applier's entry kinds, verdicts, exit codes and
-thresholds, the flip's flags, and the first production measurement are in
+dataset pull, the export and `dbt build` steps, and the ownership manifest. The
+dry-run applier — its entry kinds, verdicts, exit codes and thresholds, the
+flip's flags, and the first production measurement — is in
 [`docs/RUNBOOK_DIFF_APPLIER.md`](RUNBOOK_DIFF_APPLIER.md).
 
 ---
