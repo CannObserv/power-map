@@ -324,7 +324,7 @@ async def _run(conn: Connection, st: Statement) -> None:
     if len(rows) != st.expect_rows:
         raise VerificationFailed(
             f"{st.entry_id}: {st.kind} matched {len(rows)} row(s), not {st.expect_rows} —"
-            " the anchor changed since the diff; rolled back, nothing written. Re-run."
+            " what it guards changed since the diff; rolled back, nothing written. Re-run."
         )
 
 
