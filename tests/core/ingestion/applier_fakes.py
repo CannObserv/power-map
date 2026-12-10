@@ -178,19 +178,24 @@ class FakeLiveStore:
 
 
 class FakeConn:
-    """Records every statement and the transaction outcome; executes nothing."""
+    """Records every statement and the transaction outcome; executes nothing.
 
-    def __init__(self):
+    ``returning`` answers a RETURNING statement (#998's guarded re-key); by default
+    it matches nothing.
+    """
+
+    def __init__(self, *, returning=None):
         self.statements: list[tuple[str, tuple]] = []
         self.events: list[str] = []
+        self._returning = returning or (lambda sql, args: [])
 
     async def execute(self, sql: str, *args) -> None:
         self.statements.append((sql, args))
 
     async def fetch(self, sql: str, *args) -> list:
-        """A statement with RETURNING (the crosswalk re-point, #514); matches nothing."""
+        """A statement with RETURNING (#514's re-point, #998's re-key): ``returning``'s rows."""
         self.statements.append((sql, args))
-        return []
+        return list(self._returning(sql, args))
 
     def transaction(self):
         return _FakeTransaction(self)
@@ -306,6 +311,7 @@ ASSIGNMENT_TABLES: dict[str, dict] = {
             },
             "unique_live": ["person_id", "role_id", "start_date"],
             "supersession": ["person_id", "role_id"],
+            "rekey": {"window": ["start_date", "end_date"]},
             "cascades": {
                 "role_assignment_relationships": ["from_assignment_id", "to_assignment_id"]
             },

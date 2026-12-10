@@ -2,10 +2,14 @@
 
 A usa-wa ``span_key`` ends in its tenure's start biennium, so a tenure that
 starts earlier (usa-wa deepened its history) or is re-keyed to a neighbouring
-biennium gets a new key. The applier joins the crosswalk on ``span_key``, so on
-its own it reads a moved key as an **archive** of the old PM row plus a
-**create** under the new key: a new PM id, and the links, confidence rows and
-anything else hanging off the old one left on an archived row.
+biennium gets a new key. Since #998 the applier re-keys such a move itself when
+the pairing is 1:1 on (person, role) with overlapping dates. This script is the
+manual fallback for a pair it refuses (``effects.rekey_refused`` in its
+summary: ``many_to_one``, ``one_to_many``, ``anchor_merged``), which it would
+otherwise read as an **archive** of the old PM row plus a **create** under the
+new key: a new PM id, and the links, confidence rows and anything else hanging
+off the old one left on an archived row. Runbook: ``docs/RUNBOOK_DIFF_APPLIER.md``
+§ Re-key.
 
 This script moves ``producer_crosswalk.producer_id`` from old to new for each
 pair in a CSV, so the next build and diff see the same PM row under its new key

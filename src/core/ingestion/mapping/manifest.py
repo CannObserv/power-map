@@ -48,11 +48,13 @@ __all__ = [
     "Lookup",
     "Manifest",
     "ManifestError",
+    "Rekey",
     "TableSpec",
     "Target",
     "Thresholds",
     "load_manifest",
     "parse_manifest",
+    "window_sources",
 ]
 
 MANIFEST_PATH = Path(__file__).resolve().parent / "manifest.yml"
@@ -65,10 +67,20 @@ TYPES = ("VARCHAR", "INTEGER", "DATE", "BOOLEAN")
 # The merge primitives a `merge` binding may name — each is a core merge function
 # the applier's registry (`applier_merge.MERGE_PRIMITIVES`) knows how to call.
 MERGE_PRIMITIVES = ("person",)
-_THRESHOLD_KEYS = ("creates", "merges", "conflicts", "stale", "archives", "restores", "updates")
+_THRESHOLD_KEYS = (
+    "creates",
+    "merges",
+    "conflicts",
+    "stale",
+    "archives",
+    "restores",
+    "rekeys",
+    "updates",
+)
 # The keys only an entity binding carries (#527), and the one only a column
 # binding does — each is refused on any other shape rather than ignored.
-_ENTITY_KEYS = ("identity", "unique_live", "supersession", "cascades", "dependents")
+_ENTITY_KEYS = ("identity", "unique_live", "supersession", "cascades", "dependents", "rekey")
+_REKEY_KEYS = ("window",)
 _IDENTITY_KEYS = ("column", "entity", "lookup")
 _LOOKUP_KEYS = ("table", "from", "to")
 # One `unique_live` entry (#529): the columns, an optional per-column fold and the
@@ -92,6 +104,7 @@ class Thresholds:
     stale: int = 0
     archives: int = 0  # #527: gated like creates — the first run is #501's to size
     restores: int = 0
+    rekeys: int = 0  # #998: a re-key rewrites identity — gated like archives
     updates: int | None = None
 
 
@@ -136,6 +149,18 @@ class Index:
 
 
 @dataclass(frozen=True)
+class Rekey:
+    """#998: an absent key whose row a published key 1:1 continues moves, not archives.
+
+    The match is the binding's `supersession` tuple plus overlapping ``window``s:
+    the PM columns, from and to, of the span a key names. The published value of
+    each comes from the binding of the same table that writes it.
+    """
+
+    window: tuple[str, str]
+
+
+@dataclass(frozen=True)
 class Target:
     """How one desired-state table binds to a PM table."""
 
@@ -176,6 +201,8 @@ class Target:
     # column (#527): desired columns whose null is a value — "clear it" — rather
     # than silence (CR 5's default)
     asserts_null: list[str] = field(default_factory=list)
+    # entity (#998): a dropped key 1:1 continued by a published one re-keys its row
+    rekey: Rekey | None = None
 
 
 @dataclass(frozen=True)
@@ -302,6 +329,26 @@ def _indexes(where: str, raw: object) -> list[Index]:
     return out
 
 
+def _rekey(where: str, raw: object) -> Rekey:
+    if not isinstance(raw, dict):
+        raise ManifestError(f"{where}: rekey must be a mapping with a window")
+    unknown = set(raw) - set(_REKEY_KEYS)
+    if unknown:
+        raise ManifestError(f"{where}: rekey: unknown key(s) {sorted(unknown)}")
+    window = raw.get("window")
+    if (
+        not isinstance(window, list)
+        or len(window) != 2
+        or not all(isinstance(c, str) for c in window)
+    ):
+        raise ManifestError(f"{where}: rekey window names two PM columns, from and to")
+    if window[0] == window[1]:
+        raise ManifestError(
+            f"{where}: rekey window names two different columns, not {window[0]!r} twice"
+        )
+    return Rekey(window=(window[0], window[1]))
+
+
 def _target(name: str, raw: object) -> Target:
     where = f"{name}: target"
     if not isinstance(raw, dict):
@@ -343,6 +390,7 @@ def _target(name: str, raw: object) -> Target:
         cascades={t: list(cols or []) for t, cols in (raw.get("cascades") or {}).items()},
         dependents={t: list(cols or []) for t, cols in (raw.get("dependents") or {}).items()},
         asserts_null=list(raw.get("asserts_null") or []),
+        rekey=_rekey(where, raw["rekey"]) if "rekey" in raw else None,
     )
     # The tuples are computed from what a create writes, so each names one of its
     # columns — a column the create never writes could not be checked at all.
@@ -361,6 +409,8 @@ def _target(name: str, raw: object) -> Target:
     for col in target.supersession:
         if col not in written:
             raise ManifestError(f"{where}: supersession column {col!r} is not an identity column")
+    if target.rekey is not None and not target.supersession:
+        raise ManifestError(f"{where}: rekey matches on the supersession tuple; name one")
     for table, cols in target.cascades.items():
         if not cols:
             raise ManifestError(f"{where}: cascades {table!r} names no column pointing at the row")
@@ -574,12 +624,51 @@ def parse_manifest(raw: dict) -> Manifest:
     streak = raw.get("streak", 3)
     if not isinstance(streak, int) or isinstance(streak, bool) or streak < 1:
         raise ManifestError("streak: a positive integer is required")
+    tables = {name: _table(name, spec) for name, spec in tables_raw.items()}
+    _check_rekeys(tables)
     return Manifest(
         version=version,
-        tables={name: _table(name, spec) for name, spec in tables_raw.items()},
+        tables=tables,
         thresholds=_thresholds(raw.get("thresholds")),
         streak=streak,
     )
+
+
+def window_sources(tables: dict[str, TableSpec], spec: TableSpec) -> dict[str, list[tuple]]:
+    """#998: per `rekey` window column, where a published row's value is read —
+    ``(table, desired column)`` pairs, the column bindings of the same PM table
+    first (the value's owner), then the entity's own identity."""
+    out: dict[str, list[tuple]] = {}
+    for col in spec.target.rekey.window if spec.target.rekey else ():
+        found = [
+            (name, desired)
+            for name, other in tables.items()
+            if other.target.shape == "column"
+            and other.entity == spec.entity
+            and other.target.table == spec.target.table
+            for desired, pm in other.target.columns.items()
+            if pm == col
+        ]
+        found += [
+            (spec.name, desired)
+            for desired, ident in spec.target.identity.items()
+            if ident.column == col and ident.entity is None and ident.lookup is None
+        ]
+        out[col] = found
+    return out
+
+
+def _check_rekeys(tables: dict[str, TableSpec]) -> None:
+    """Every `rekey` window column is one a binding of the same table supplies."""
+    for name, spec in tables.items():
+        if spec.target.rekey is not None and spec.retraction != "archive":
+            raise ManifestError(f"{name}: rekey replaces an archive; it needs retraction: archive")
+        for col, sources in window_sources(tables, spec).items():
+            if not sources:
+                raise ManifestError(
+                    f"{name}: target: rekey window column {col!r} is written by no binding"
+                    f" of {spec.target.table}"
+                )
 
 
 def load_manifest(path: Path | str = MANIFEST_PATH) -> Manifest:

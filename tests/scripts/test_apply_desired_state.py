@@ -285,6 +285,22 @@ def test_main_wires_the_archive_and_restore_allowances(monkeypatch):
     assert seen["thresholds"].creates == MANIFEST.thresholds.creates
 
 
+def test_main_wires_the_rekey_allowance(monkeypatch):
+    """#998: a re-key rewrites identity, so a run allows it by count, like an archive."""
+    seen = {}
+
+    async def fake_run_against(dsn, **kw):
+        seen.update(kw)
+        return 0
+
+    monkeypatch.setenv("DATABASE_URL", "postgres://u:p@db.example/pm")
+    monkeypatch.setattr(cli, "_run_against", fake_run_against)
+
+    assert cli.main(["--allow-rekeys", "68"]) == 0
+    assert seen["thresholds"].rekeys == 68
+    assert seen["thresholds"].archives == MANIFEST.thresholds.archives
+
+
 def test_main_defaults_to_a_dry_run_with_the_manifests_thresholds(monkeypatch):
     seen = {}
 
@@ -331,6 +347,7 @@ def test_the_applier_scopes_by_the_crosswalk_source():
         ["--allow-merges", "-1"],
         ["--allow-archives", "-1"],
         ["--allow-restores", "-1"],
+        ["--allow-rekeys", "-1"],
     ],
     ids=[
         "zero streak",
@@ -340,6 +357,7 @@ def test_the_applier_scopes_by_the_crosswalk_source():
         "negative merges",
         "negative archives",
         "negative restores",
+        "negative rekeys",
     ],
 )
 def test_a_count_flag_that_could_only_weaken_the_gate_is_a_usage_error(flag, monkeypatch):

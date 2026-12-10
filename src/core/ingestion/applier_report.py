@@ -90,6 +90,7 @@ THRESHOLD_KINDS: dict[str, tuple[str, ...]] = {
     "stale": ("stale",),
     "archives": ("archive",),  # #527: gated like creates; #501 sizes the first
     "restores": ("restore",),
+    "rekeys": ("rekey",),  # #998: a re-key rewrites identity, gated like archives
     "updates": ("update", "insert"),
 }
 
@@ -261,6 +262,8 @@ def _markdown(summary: dict) -> str:
         lines += _merge_lines(summary)
     if summary.get("supersessions"):
         lines += _supersession_lines(summary)
+    if summary.get("rekeys") or summary.get("rekey_refused"):
+        lines += _rekey_lines(summary)
     lines += [
         "",
         "| table | " + " | ".join(ENTRY_KINDS) + " |",
@@ -284,6 +287,30 @@ def _supersession_lines(summary: dict) -> list[str]:
             for a in summary["supersessions"]
         ),
     ]
+
+
+def _rekey_lines(summary: dict) -> list[str]:
+    """Each anchor a re-key moves, and each archive whose published successor was not
+    paired 1:1 (#998) — `scripts/repoint_assignment_anchors.py` is the manual path."""
+    lines: list[str] = []
+    if summary.get("rekeys"):
+        lines += [
+            "",
+            "**Re-keys:** anchors that move to the key now published; each row stays.",
+            "",
+            *(f"- `{r['pm_id']}`: {r['old']} → {r['new']}" for r in summary["rekeys"]),
+        ]
+    if summary.get("rekey_refused"):
+        lines += [
+            "",
+            "**Not re-keyed:** archived, though a published span on the same tuple overlaps.",
+            "",
+            *(
+                f"- `{r['pm_id']}` ({r['producer_id']}): {r['why']}"
+                for r in summary["rekey_refused"]
+            ),
+        ]
+    return lines
 
 
 def _merge_effect(merge: dict) -> str:
@@ -368,6 +395,26 @@ def write_report(
             }
             for e in actionable
             if e.kind == "archive" and e.effects.get("superseded_by")
+        ],
+        "rekeys": [
+            {
+                "entry_id": e.entry_id,
+                "pm_id": e.pm_id,
+                "old": e.changes["producer_id"][0],
+                "new": e.changes["producer_id"][1],
+            }
+            for e in actionable
+            if e.kind == "rekey"
+        ],
+        "rekey_refused": [
+            {
+                "entry_id": e.entry_id,
+                "pm_id": e.pm_id,
+                "producer_id": e.producer_id,
+                "why": e.effects["rekey_refused"],
+            }
+            for e in actionable
+            if e.kind == "archive" and e.effects.get("rekey_refused")
         ],
         "counts": diff.counts,
         "by_table": _by_table(diff),

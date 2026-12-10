@@ -149,14 +149,25 @@ async def test_a_create_onto_a_slot_a_live_row_holds_is_a_conflict():
     assert A9 in entry.reason
 
 
+def _without_rekey():
+    """The assignment manifest with no `rekey` (#998): archive + create, as before it."""
+    raw = raw_with_assignments()
+    raw["tables"][TABLE]["target"].pop("rekey")
+    return parse_manifest(raw)
+
+
 async def test_a_create_onto_a_slot_this_plan_archives_is_a_create():
-    """A re-segmentation keeps its start: the old key archives first, then the new lands."""
+    """A re-segmentation keeps its start: the old key archives first, then the new lands.
+
+    Under `rekey` the same pair is one row re-keyed (test_applier_rekey.py); a binding
+    without it is what this holds.
+    """
     store = FakeLiveStore(
         crosswalk=[*ANCHORS, xw("assignment", OLD, A_OLD)],
         tables={"role_assignments": [ra(A_OLD)]},
     )
 
-    entries = _by_producer(await _diff(store, span(NEW)))
+    entries = _by_producer(await _diff(store, span(NEW), manifest=_without_rekey()))
 
     assert entries[OLD].kind == "archive"
     assert entries[NEW].kind == "create"

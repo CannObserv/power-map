@@ -846,3 +846,71 @@ def test_an_exclusive_key_on_a_non_varchar_column_fails_at_load():
 
     with pytest.raises(ManifestError, match="exclusive"):
         parse_manifest(raw)
+
+
+# --- #998: a moved key re-keys its row ------------------------------------------
+
+
+def test_the_assignment_binding_re_keys_on_its_supersession_tuple_and_dates():
+    target = load_manifest().tables["desired_role_assignments"].target
+
+    assert target.rekey is not None
+    assert target.rekey.window == ("start_date", "end_date")
+    assert target.supersession == ["person_id", "role_id"]
+
+
+def test_no_other_binding_re_keys():
+    """Other datasets' identity rules are out of scope (#998)."""
+    rekeying = [n for n, s in load_manifest().tables.items() if s.target.rekey is not None]
+
+    assert rekeying == ["desired_role_assignments"]
+
+
+def test_rekeys_default_to_a_threshold_of_zero():
+    """A re-key rewrites identity: gated like archives, nothing re-keys until a run allows it."""
+    assert parse_manifest(_raw()).thresholds.rekeys == 0
+    assert load_manifest().thresholds.rekeys == 0
+
+
+def test_a_rekeys_threshold_is_read_from_the_manifest():
+    raw = _raw()
+    raw["thresholds"] = {**raw["thresholds"], "rekeys": 68}
+
+    assert parse_manifest(raw).thresholds.rekeys == 68
+
+
+REKEY_REFUSALS = [
+    # the matching tuple is the supersession tuple: without one, nothing pairs
+    ("desired_role_assignments", _drop("supersession"), "supersession"),
+    # the window is two PM columns, from and to
+    (
+        "desired_role_assignments",
+        _set(("target", "rekey"), {"window": ["start_date"]}),
+        "window",
+    ),
+    ("desired_role_assignments", _set(("target", "rekey"), {"windw": ["a", "b"]}), "windw"),
+    # CR 1: from and to are two columns; one named twice would read only the start
+    (
+        "desired_role_assignments",
+        _set(("target", "rekey"), {"window": ["start_date", "start_date"]}),
+        "two different",
+    ),
+    # a window column some binding of the table must supply
+    (
+        "desired_role_assignments",
+        _set(("target", "rekey"), {"window": ["start_date", "ended_on"]}),
+        "ended_on",
+    ),
+    # entity-only
+    (
+        "desired_role_assignment_dates",
+        _set(("target", "rekey"), {"window": ["start_date", "end_date"]}),
+        "rekey",
+    ),
+]
+
+
+@pytest.mark.parametrize(("table", "edit", "named"), REKEY_REFUSALS)
+def test_a_rekey_the_applier_cannot_honour_fails_at_load(table, edit, named):
+    with pytest.raises(ManifestError, match=named):
+        parse_manifest(_with_assignments(**{table: edit}))
