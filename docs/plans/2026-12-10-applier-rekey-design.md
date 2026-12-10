@@ -43,8 +43,8 @@ desired_role_assignments:
 - `rekey` requires `supersession`, which is also the matching tuple. One tuple, so the report's
   pairing and the re-key's can't drift apart.
 - `window` names two PM columns of the target table, in the order from and to. The published
-  value of each comes from the binding that owns it: a column binding on the same table, else the
-  entity's `identity`. For assignments, `start_date` and `end_date` both come from
+  value of each comes from the binding that owns it, a column binding on the same table; where
+  that binding is silent (no row, or a null), the entity's `identity` stands in. For assignments, `start_date` and `end_date` both come from
   `desired_role_assignment_dates`. The loader refuses a window column that no binding supplies.
 - Only bindings that declare `rekey` get the behaviour. Roles and every other binding are
   unchanged (out of scope: other datasets' identity rules).
@@ -143,8 +143,9 @@ RETURNING id
 ```
 
 That is the script's `_write`, plus its plan-time checks repeated at write time. Exactly one row
-must return, otherwise `ApplierError` and the whole transaction rolls back (the script's "anchor
-moved under the run"). The re-key can't collide on `(source, kind, producer_id)`. Its new key has
+must return, otherwise `VerificationFailed` and the whole transaction rolls back (the script's
+"anchor moved under the run"). The CLI records it as `rolled_back` and exits 1, like a failed
+re-diff: re-run. The re-key can't collide on `(source, kind, producer_id)`. Its new key has
 no crosswalk row (`scope_rows`), no create in the plan mints that key, since it is not a create,
 and an old key is absent from the snapshot, so nothing re-mints it. Running re-keys first is
 therefore a choice, not a need: identity settles before any row write, which keeps the order
@@ -154,10 +155,10 @@ readable.
 creates?** Yes, and it goes through the existing path, not a new one. The move is the date
 binding's ordinary `update`, so `_diff_moves` checks its new slot `(person_id, role_id,
 start_date)` against live holders, this plan's creates (`create_slots`), restores and other moves,
-and any of those makes it a `conflict`. In the other direction, a create or restore that wants the
-re-keyed row's **current** slot conflicts with it, because the row stays live and out of
-`archived_now`. That is conservative: the move frees the slot only at the columns stage, after the
-creates have run. #993's rebuild dry run (`142224Z`, after the re-point) had 216 creates beside
+and any of those makes it a `conflict`. In the other direction, the row stays live and out of
+`archived_now`, so a restore onto its **current** slot conflicts with it. A create can't want that
+slot: it would share the row's start, so it overlaps, the pairing becomes one-to-many, and the row
+falls back to archive + create. #993's rebuild dry run (`142224Z`, after the re-point) had 216 creates beside
 the 61 start moves and 0 conflicts, so its shape doesn't hit this.
 
 ### 4. Merge phase (#514): re-keys defer

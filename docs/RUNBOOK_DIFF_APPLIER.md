@@ -45,7 +45,7 @@ versions are the ones it offered (`currency`, #535).
   disagrees with the live crosswalk — rebuild), `conflict` (more than one live
   row matches a keyed child — a person decides), `merge` (a producer tombstone —
   acted on when the manifest binds a merge primitive, i.e. persons; report-only
-  for organizations until #520), `archive` and `restore` (below). A producer id
+  for organizations until #520), `archive`, `restore` and `rekey` (below). A producer id
   a tombstone accounts for is never also a `retract` or an `archive`.
 - **Create hints (#533).** A hint compares names by structure, not literally —
   a literal match missed 4 of 17 twins in #501's triage — and says which tier
@@ -76,8 +76,21 @@ versions are the ones it offered (`currency`, #535).
   and the relationships the #301 trigger archives with it, which a restore does
   not revive. A date that shrinks a span's window clamps its relationships, or
   archives those left with no window.
-  A moved `span_key` is an archive + create; to keep the row, re-point its
-  anchor first (`scripts/repoint_assignment_anchors.py`, #993).
+- **Re-key (#998, assignments).** A moved `span_key` keeps its row. A binding
+  with `rekey` pairs a dropped key that would archive with an unanchored
+  published key on the same `supersession` tuple (person, role) whose dates
+  overlap the live row's (inclusive; a null end is open). Pairs that are 1:1
+  both ways become a `rekey`: the anchor's `producer_id` moves (`pm_id`,
+  `exported_producer_id` untouched) and the row's dates update in place as
+  ordinary `update`s, with the usual move check. Re-keys are written first,
+  guarded (anchor still `live`, unretracted, naming that row); one that matches
+  nothing rolls the plan back (`rolled_back`, exit 1). Anything else stays an
+  archive + create, its `effects.rekey_refused` saying why: `many_to_one`,
+  `one_to_many` or `anchor_merged`. `summary.md` lists **Re-keys** and **Not
+  re-keyed**. A retracted anchor never re-keys. For a refused pair you want
+  kept, re-point it by hand first (`scripts/repoint_assignment_anchors.py`,
+  #993). Capacity periods stay archive + insert (design:
+  `docs/plans/2026-12-10-applier-rekey-design.md`).
 - **Org links (#592).** A child binding archives too: a link between two
   in-scope orgs that the snapshot dropped (usa-wa superseded it) is an
   `archive` of that `entity_events` row, counted under `archives` — so the
@@ -206,9 +219,9 @@ versions are the ones it offered (`currency`, #535).
   `After=` the pull, never `Requires=` it — a nightly diff that names what is
   behind beats none.
 - **Thresholds** live in `manifest.yml` (`creates 0`, `merges 0`, `conflicts 0`,
-  `stale 0`, `archives 0`, `restores 0`, `updates` unlimited). The flip (#501)
+  `stale 0`, `archives 0`, `restores 0`, `rekeys 0`, `updates` unlimited). The flip (#501)
   passes `--allow-creates N`, `--allow-merges N`, `--allow-archives N`,
-  `--allow-restores N`, `--max-updates N`, `--streak N` for one run. Each has a floor: the thresholds
+  `--allow-restores N`, `--allow-rekeys N`, `--max-updates N`, `--streak N` for one run. Each has a floor: the thresholds
   refuse a negative, `--streak` refuses anything below 1, and the gate refuses a
   non-positive streak whoever asks it — `--streak 0` used to answer yes on an
   empty ledger.
