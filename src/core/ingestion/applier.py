@@ -850,9 +850,10 @@ def _published_windows(
 ) -> dict[str, tuple[object, object]]:
     """Per published producer id, its `rekey` window: each end read from the binding
     that owns it, the entity's identity standing in where that binding is silent."""
+    sources = window_sources(manifest.tables, spec)
     values: dict[str, list[object]] = {}
-    for i, sources in enumerate(window_sources(manifest.tables, spec).values()):
-        for name, desired in reversed(sources):  # the owner last, so it wins
+    for i, col in enumerate(spec.target.rekey.window):
+        for name, desired in reversed(sources[col]):  # the owner last, so it wins
             for r in state.tables[name]:
                 if r.get(desired) is not None:
                     values.setdefault(r["producer_id"], [None, None])[i] = r[desired]
