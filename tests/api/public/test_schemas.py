@@ -14,6 +14,7 @@ from src.api.public.schemas import (
     OrgAcronym,
     OrgAffiliationType,
     OrgDetail,
+    OrgExactMatch,
     OrgIdentifier,
     OrgJurisdictionAffiliation,
     OrgLifespan,
@@ -27,6 +28,8 @@ from src.core.citations import CitationState
 
 # #877 D9: required on every org read (no default), so a handler can't forget them.
 _NO_KIND = {"org_kind_slug": None, "org_kind_source": None}
+# #1001: exact_match is required on a search result (no default), as _NO_KIND.
+_SEARCH = {**_NO_KIND, "exact_match": None}
 
 
 # ---------------------------------------------------------------------------
@@ -95,24 +98,56 @@ def testfmt_ts_naive_datetime_returns_no_z_suffix():
 
 def test_org_search_result_archived_at_serialized_to_z():
     dt = datetime(2024, 1, 1, tzinfo=UTC)
-    result = OrgSearchResult(id="abc", archived_at=dt, lifespan=OrgLifespan(), **_NO_KIND)
+    result = OrgSearchResult(id="abc", archived_at=dt, lifespan=OrgLifespan(), **_SEARCH)
     dumped = result.model_dump(mode="json")
     assert dumped["archived_at"].endswith("Z")
 
 
 def test_org_search_result_archived_at_none_stays_none():
-    result = OrgSearchResult(id="abc", lifespan=OrgLifespan(), **_NO_KIND)
+    result = OrgSearchResult(id="abc", lifespan=OrgLifespan(), **_SEARCH)
     dumped = result.model_dump(mode="json")
     assert dumped["archived_at"] is None
 
 
 def test_org_search_result_optional_fields_default_none():
-    r = OrgSearchResult(lifespan=OrgLifespan(), **_NO_KIND, id="x")
+    r = OrgSearchResult(lifespan=OrgLifespan(), **_SEARCH, id="x")
     assert r.name is None
     assert r.acronym is None
     assert r.slug is None
     assert r.parent_id is None
     assert r.archived_at is None
+
+
+def test_org_search_result_requires_exact_match():
+    """#1001: required (no default), so a search handler can't forget it."""
+    with pytest.raises(ValidationError):
+        OrgSearchResult(id="x", lifespan=OrgLifespan(), **_NO_KIND)
+
+
+def test_org_search_result_exact_match_serialized():
+    r = OrgSearchResult(
+        id="x",
+        lifespan=OrgLifespan(),
+        **_NO_KIND,
+        exact_match=OrgExactMatch(field="acronym", value="DBHR", is_canonical=False),
+    )
+    assert r.model_dump(mode="json")["exact_match"] == {
+        "field": "acronym",
+        "value": "DBHR",
+        "is_canonical": False,
+        "name_type": None,
+    }
+
+
+def test_org_exact_match_field_is_name_or_acronym():
+    with pytest.raises(ValidationError):
+        OrgExactMatch(field="notes", value="x", is_canonical=False)
+
+
+def test_org_detail_has_no_exact_match():
+    """#1001: exact_match describes a search hit; getOrg / batch-get never carry it."""
+    assert "exact_match" in OrgSearchResult.model_fields
+    assert "exact_match" not in OrgDetail.model_fields
 
 
 # ---------------------------------------------------------------------------
@@ -135,7 +170,7 @@ def test_org_search_meta_all_fields():
 
 def test_org_search_response_shape():
     response = OrgSearchResponse(
-        data=[OrgSearchResult(lifespan=OrgLifespan(), **_NO_KIND, id="x", name="Foo")],
+        data=[OrgSearchResult(lifespan=OrgLifespan(), **_SEARCH, id="x", name="Foo")],
         meta=SearchMeta(limit=10, offset=0, count=1, has_more=False),
     )
     dumped = response.model_dump(mode="json")

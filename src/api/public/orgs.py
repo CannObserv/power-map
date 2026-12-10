@@ -322,6 +322,62 @@ _KIND_JOIN = """LEFT JOIN org_kinds k ON k.id = o.org_kind_id
         ) km ON o.org_kind_id IS NOT NULL"""
 
 
+def _exact_key(expr: str) -> str:
+    """SQL for the exact-match key of ``expr`` (#1001): lowercased, whitespace runs
+    collapsed to one space, trimmed. Punctuation is kept, so it is stricter than FTS."""
+    return rf"lower(btrim(regexp_replace({expr}, '\s+', ' ', 'g')))"
+
+
+def _exact_cte(q_param: str) -> str:
+    """A CTE ``_exact``: per org, the best stored name or acronym equal to ``q_param``.
+
+    One row per org whose names or acronyms hold q exactly, ranked by ``prio``:
+    canonical name 0, canonical acronym 1, other names 2, other acronyms 3; ``id``
+    breaks a tie. A NULL ``q_param`` yields no rows. Every exact hit is also an FTS
+    hit (equal text tokenizes the same), so callers keep their FTS ``WHERE``.
+    """
+    key_q = _exact_key(q_param)
+    return f"""_exact AS (
+        SELECT DISTINCT ON (m.organization_id)
+            m.organization_id, m.field, m.value, m.is_canonical, m.name_type, m.prio
+        FROM (
+            SELECT organization_id, 'name' AS field, name AS value, is_canonical,
+                   name_type, CASE WHEN is_canonical THEN 0 ELSE 2 END AS prio, id
+            FROM organization_names
+            WHERE {_exact_key("name")} = {key_q}
+            UNION ALL
+            SELECT organization_id, 'acronym', acronym, is_canonical,
+                   NULL, CASE WHEN is_canonical THEN 1 ELSE 3 END, id
+            FROM organization_acronyms
+            WHERE {_exact_key("acronym")} = {key_q}
+        ) m
+        ORDER BY m.organization_id, m.prio, m.id
+    )"""
+
+
+_EXACT_COLUMNS = (
+    "ex.field AS exact_field, ex.value AS exact_value,"
+    " ex.is_canonical AS exact_is_canonical, ex.name_type AS exact_name_type"
+)
+_NO_EXACT_COLUMNS = (
+    "NULL::text AS exact_field, NULL::text AS exact_value,"
+    " NULL::boolean AS exact_is_canonical, NULL::text AS exact_name_type"
+)
+_EXACT_JOIN = "LEFT JOIN _exact ex ON ex.organization_id = o.id"
+
+
+def _exact_match(r: Any) -> dict[str, Any] | None:
+    """Map a search row's ``exact_*`` columns to an ``OrgExactMatch`` body, or None."""
+    if r["exact_field"] is None:
+        return None
+    return {
+        "field": r["exact_field"],
+        "value": r["exact_value"],
+        "is_canonical": r["exact_is_canonical"],
+        "name_type": r["exact_name_type"],
+    }
+
+
 def _org_row_to_dict(r: Any) -> dict[str, Any]:
     """Map an org row to the common base fields shared by search and detail."""
     acronym = r["acronym"]
@@ -343,7 +399,7 @@ def _org_row_to_dict(r: Any) -> dict[str, Any]:
 async def _org_search_page(db: Any, rows: list, limit: int, offset: int) -> dict[str, Any]:
     """Shape ``limit + 1`` fetched rows into one search page with a real has_more."""
     page = rows[:limit]
-    data = [_org_row_to_dict(r) for r in page]
+    data = [{**_org_row_to_dict(r), "exact_match": _exact_match(r)} for r in page]
     await _annotate_succession(db, data)
     return {
         "data": data,
@@ -381,6 +437,9 @@ async def search_orgs(
     2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further
        narrows by name when provided.
     3. q alone — substring search across names and acronyms.
+
+    Each result's ``exact_match`` names the stored name or acronym that q equals
+    (case and whitespace aside), or is null; exact hits sort first (#1001).
     """
     limit = min(limit, 50)
     id_type, id_value = id_filter
@@ -394,7 +453,8 @@ async def search_orgs(
                 a.acronym,
                 o.parent_id,
                 o.archived_at,
-                {_KIND_COLUMNS}
+                {_KIND_COLUMNS},
+                {_NO_EXACT_COLUMNS}
             FROM organizations o
             LEFT JOIN organization_names n ON n.organization_id = o.id AND n.is_canonical = TRUE
             LEFT JOIN organization_acronyms a ON a.organization_id = o.id AND a.is_canonical = TRUE
@@ -426,21 +486,25 @@ async def search_orgs(
     # Fetch limit+1 to determine has_more without a COUNT(*) query.
     rows = await db.fetch(
         f"""
+        WITH {_exact_cte("$1")}
         SELECT
             o.id,
             n.name,
             a.acronym,
             o.parent_id,
             o.archived_at,
-            {_KIND_COLUMNS}
+            {_KIND_COLUMNS},
+            {_EXACT_COLUMNS}
         FROM (SELECT pm_prefix_tsquery('pm_simple', $1) AS tsq) _q,
              organizations o
         LEFT JOIN organization_names n ON n.organization_id = o.id AND n.is_canonical = TRUE
         LEFT JOIN organization_acronyms a ON a.organization_id = o.id AND a.is_canonical = TRUE
+        {_EXACT_JOIN}
         {_KIND_JOIN}
         WHERE ($3 OR o.archived_at IS NULL)
           AND o.search_tsv @@ _q.tsq
         ORDER BY
+            ex.prio NULLS LAST,  -- exact hits first (#1001)
             ts_rank(o.search_tsv, _q.tsq) DESC,
             n.name NULLS LAST,
             o.id  -- unique tiebreaker: stable offset pagination under rank/name ties (#297)
@@ -473,25 +537,29 @@ async def _search_by_jurisdiction(
     # ORDER BY ranks as NULL LAST.
     rows = await db.fetch(
         f"""
+        WITH {_exact_cte("$5")}
         SELECT
             o.id,
             n.name,
             a.acronym,
             o.parent_id,
             o.archived_at,
-            {_KIND_COLUMNS}
+            {_KIND_COLUMNS},
+            {_EXACT_COLUMNS}
         FROM organizations o
         JOIN organization_jurisdiction_affiliations aff ON aff.organization_id = o.id
         JOIN organization_jurisdiction_affiliation_types at_ ON at_.id = aff.affiliation_type_id
         JOIN jurisdictions j ON j.id = aff.jurisdiction_id
         LEFT JOIN organization_names n ON n.organization_id = o.id AND n.is_canonical = TRUE
         LEFT JOIN organization_acronyms a ON a.organization_id = o.id AND a.is_canonical = TRUE
+        {_EXACT_JOIN}
         {_KIND_JOIN}
         WHERE at_.slug = 'governing'
           AND (j.id = $1 OR j.slug = $1)
           AND ($2 OR o.archived_at IS NULL)
           AND ($5::text IS NULL OR o.search_tsv @@ pm_prefix_tsquery('pm_simple', $5))
         ORDER BY
+            ex.prio NULLS LAST,  -- exact hits first (#1001)
             ts_rank(o.search_tsv, pm_prefix_tsquery('pm_simple', $5)) DESC NULLS LAST,
             n.name NULLS LAST,
             o.id  -- unique tiebreaker: stable offset pagination under rank/name ties (#297)

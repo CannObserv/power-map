@@ -10,6 +10,7 @@ from attrs import field as _attrs_field
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.org_exact_match import OrgExactMatch
     from ..models.org_lifespan import OrgLifespan
 
 
@@ -28,6 +29,7 @@ class OrgSearchResult:
             succeeded_by event). Either side null when no dated event bounds it.
         org_kind_slug (None | str):
         org_kind_source (None | str):
+        exact_match (None | OrgExactMatch):
         name (None | str | Unset):
         acronym (None | str | Unset):
         slug (None | str | Unset):
@@ -41,6 +43,7 @@ class OrgSearchResult:
     lifespan: OrgLifespan
     org_kind_slug: None | str
     org_kind_source: None | str
+    exact_match: None | OrgExactMatch
     name: None | str | Unset = UNSET
     acronym: None | str | Unset = UNSET
     slug: None | str | Unset = UNSET
@@ -51,6 +54,8 @@ class OrgSearchResult:
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.org_exact_match import OrgExactMatch  # noqa: PLC0415
+
         id = self.id
 
         lifespan = self.lifespan.to_dict()
@@ -60,6 +65,12 @@ class OrgSearchResult:
 
         org_kind_source: None | str
         org_kind_source = self.org_kind_source
+
+        exact_match: dict[str, Any] | None
+        if isinstance(self.exact_match, OrgExactMatch):
+            exact_match = self.exact_match.to_dict()
+        else:
+            exact_match = self.exact_match
 
         name: None | str | Unset
         if isinstance(self.name, Unset):
@@ -113,6 +124,7 @@ class OrgSearchResult:
                 "lifespan": lifespan,
                 "org_kind_slug": org_kind_slug,
                 "org_kind_source": org_kind_source,
+                "exact_match": exact_match,
             }
         )
         if name is not UNSET:
@@ -134,6 +146,7 @@ class OrgSearchResult:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.org_exact_match import OrgExactMatch  # noqa: PLC0415
         from ..models.org_lifespan import OrgLifespan  # noqa: PLC0415
 
         d = dict(src_dict)
@@ -154,6 +167,21 @@ class OrgSearchResult:
             return cast(None | str, data)
 
         org_kind_source = _parse_org_kind_source(d.pop("org_kind_source"))
+
+        def _parse_exact_match(data: object) -> None | OrgExactMatch:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                exact_match_type_0 = OrgExactMatch.from_dict(data)
+
+                return exact_match_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(None | OrgExactMatch, data)
+
+        exact_match = _parse_exact_match(d.pop("exact_match"))
 
         def _parse_name(data: object) -> None | str | Unset:
             if data is None:
@@ -231,6 +259,7 @@ class OrgSearchResult:
             lifespan=lifespan,
             org_kind_slug=org_kind_slug,
             org_kind_source=org_kind_source,
+            exact_match=exact_match,
             name=name,
             acronym=acronym,
             slug=slug,

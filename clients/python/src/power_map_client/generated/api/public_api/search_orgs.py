@@ -133,6 +133,9 @@ def sync_detailed(
        narrows by name when provided.
     3. q alone — substring search across names and acronyms.
 
+    Each result's ``exact_match`` names the stored name or acronym that q equals
+    (case and whitespace aside), or is null; exact hits sort first (#1001).
+
     Args:
         q (str | Unset):  Default: ''.
         limit (int | Unset):  Default: 10.
@@ -191,6 +194,9 @@ def sync(
        narrows by name when provided.
     3. q alone — substring search across names and acronyms.
 
+    Each result's ``exact_match`` names the stored name or acronym that q equals
+    (case and whitespace aside), or is null; exact hits sort first (#1001).
+
     Args:
         q (str | Unset):  Default: ''.
         limit (int | Unset):  Default: 10.
@@ -243,6 +249,9 @@ async def asyncio_detailed(
     2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further
        narrows by name when provided.
     3. q alone — substring search across names and acronyms.
+
+    Each result's ``exact_match`` names the stored name or acronym that q equals
+    (case and whitespace aside), or is null; exact hits sort first (#1001).
 
     Args:
         q (str | Unset):  Default: ''.
@@ -299,6 +308,9 @@ async def asyncio(
     2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further
        narrows by name when provided.
     3. q alone — substring search across names and acronyms.
+
+    Each result's ``exact_match`` names the stored name or acronym that q equals
+    (case and whitespace aside), or is null; exact hits sort first (#1001).
 
     Args:
         q (str | Unset):  Default: ''.
