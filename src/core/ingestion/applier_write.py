@@ -1,17 +1,20 @@
 """The writer and the transaction (#499 step 6).
 
 `plan_statements` turns a diff into parameterised SQL in a fixed order —
-archives, then restores (#527), then entity creates, each followed by its
+re-keys (#998), then archives, then restores (#527), then entity creates, each followed by its
 `producer_crosswalk` row; then child rows; then columns — so an archive frees
 the slot a restore or a re-segmented create takes, and a created parent exists
 before a child or a parent claim names it. A statement names exactly the
 columns the entry changed, plus `id`, the parent column and the manifest's
 insert defaults on an insert; nothing else is ever in a statement, which is the
-column-scoping proof. Only `create`, `insert`, `update`, `archive` and
-`restore` entries produce statements; every other kind is a report, and a
+column-scoping proof. Only `create`, `insert`, `update`, `archive`, `restore`
+and `rekey` entries produce statements; every other kind is a report, and a
 `stale` entry refuses the whole plan. An archive stamps its anchor's
 `retracted_at` and a restore clears it — the provenance that keeps the applier
-to restoring its own archives.
+to restoring its own archives. A re-key moves its anchor's `producer_id` under
+the guards of `scripts/repoint_assignment_anchors.py` — the anchor still live,
+unretracted and naming the row the diff saw — and must move exactly one, or the
+whole plan rolls back.
 
 `apply_diff` runs the plan in one transaction, re-diffs inside it, and rolls
 back unless nothing is left to write — nor left for a person: a `conflict` the
@@ -32,7 +35,7 @@ desired state.
 
 import json
 from collections.abc import Awaitable, Callable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from src.core.db import generate_id
@@ -42,6 +45,7 @@ from src.core.ingestion.applier import (
     Entry,
     Minted,
     actionable_merges,
+    rekeyed_anchors,
     sql_identifier,
 )
 from src.core.ingestion.applier_merge import MERGE_PRIMITIVES, MergePrimitive
@@ -60,7 +64,7 @@ __all__ = [
     "plan_statements",
 ]
 
-WRITE_KINDS = ("create", "insert", "update", "archive", "restore")
+WRITE_KINDS = ("create", "insert", "update", "archive", "restore", "rekey")
 # What the in-transaction re-diff refuses to commit over: anything still to
 # write, a desired state that drifted, and a `conflict` — which the verdict
 # would have blocked on, but the verdict is computed before the write and never
@@ -71,6 +75,14 @@ _CROSSWALK_SQL = (
     " (id, source, kind, producer_id, exported_pm_id, pm_id, resolution)"
     " VALUES ($1, $2, $3, $4, $5, $6, $7)"
 )
+# #998: the repoint script's guards, at write time — a diff is a snapshot, and an
+# anchor retracted, merged or re-pointed since must refuse the plan, not move.
+_REKEY_SQL = (
+    "UPDATE producer_crosswalk SET producer_id = $4"
+    " WHERE source = $1 AND kind = $2 AND producer_id = $3"
+    " AND pm_id = $5 AND resolution = 'live' AND retracted_at IS NULL"
+    " RETURNING id"
+)
 _RETRACTED_SQL = (
     "UPDATE producer_crosswalk SET retracted_at = {value}"
     " WHERE source = $1 AND kind = $2 AND producer_id = $3"
@@ -78,7 +90,9 @@ _RETRACTED_SQL = (
 
 
 class VerificationFailed(ApplierError):
-    """The re-diff inside the transaction still had writes; nothing was committed."""
+    """The write could not be verified — the re-diff inside the transaction still had
+    writes, or a guarded statement (#998) matched other rows than the diff saw; nothing
+    was committed."""
 
 
 class Connection(Protocol):
@@ -95,11 +109,13 @@ class Connection(Protocol):
 class Statement:
     """One parameterised write, tagged with the entry it comes from."""
 
-    kind: str  # entity | crosswalk | insert | update | column
+    kind: str  # rekey | archive | restore | entity | crosswalk | insert | update | column
     table: str
     sql: str
     args: tuple
     entry_id: str
+    # #998: the rows a RETURNING statement must return; anything else rolls back
+    expect_rows: int | None = None
 
 
 @dataclass(frozen=True)
@@ -112,6 +128,8 @@ class ApplyResult:
     # pair PM merged before #919. A merge the primitive folds now re-points its own
     # rows' anchors (#919), so the applier's calls after it move none.
     anchors: int = 0
+    # #998: (kind, new producer_id) → the row each re-key kept, as the re-diff saw it
+    rekeyed: dict[tuple[str, str], str] = field(default_factory=dict)
 
 
 _ident = sql_identifier
@@ -147,6 +165,17 @@ def plan_statements(
             "beside a stale row; rebuild the desired state first"
         )
     minted: dict[tuple[str, str], str] = {}
+    rekeys = [
+        Statement(
+            "rekey",
+            "producer_crosswalk",
+            _REKEY_SQL,
+            (source, manifest.tables[e.table].entity, *e.changes["producer_id"], e.pm_id),
+            e.entry_id,
+            expect_rows=1,
+        )
+        for e in diff.by_kind("rekey")
+    ]
     retracting: list[Statement] = []
     for kind, archived_at, guard, stamp in (
         ("archive", "NOW()", "IS NULL", "NOW()"),
@@ -247,7 +276,7 @@ def plan_statements(
                 raise ApplierError(f"{e.entry_id}: an update on a child row needs its row id")
             children.append(Statement("update", table, sql, (*args, e.row_id), e.entry_id))
 
-    return [*retracting, *entities, *children, *columns], minted
+    return [*rekeys, *retracting, *entities, *children, *columns], minted
 
 
 async def apply_diff(
@@ -272,17 +301,31 @@ async def apply_diff(
             diff, acted, manifest, conn, source=source, rediff=rediff, merges=merges
         )
     statements, minted = plan_statements(diff, manifest, source=source, ids=ids)
+    rekeyed = rekeyed_anchors(diff, manifest)
     async with conn.transaction():
         for st in statements:
-            await conn.execute(st.sql, *st.args)
-        after = await rediff(minted)
+            await _run(conn, st)
+        after = await rediff({**minted, **rekeyed})
         left = [e for e in after.entries if e.kind in BLOCKING_KINDS]
         if left:
             named = ", ".join(f"{e.entry_id} ({e.kind})" for e in left[:5])
             raise VerificationFailed(
                 f"after writing, {len(left)} entries remain — rolled back: {named}"
             )
-    return ApplyResult(written=len(statements), minted=minted, after=after)
+    return ApplyResult(written=len(statements), minted=minted, after=after, rekeyed=rekeyed)
+
+
+async def _run(conn: Connection, st: Statement) -> None:
+    """One statement; a guarded one must touch exactly the rows it expects (#998)."""
+    if st.expect_rows is None:
+        await conn.execute(st.sql, *st.args)
+        return
+    rows = await conn.fetch(st.sql, *st.args)
+    if len(rows) != st.expect_rows:
+        raise VerificationFailed(
+            f"{st.entry_id}: {st.kind} matched {len(rows)} row(s), not {st.expect_rows} —"
+            " the anchor changed since the diff; rolled back, nothing written. Re-run."
+        )
 
 
 async def _apply_merges(

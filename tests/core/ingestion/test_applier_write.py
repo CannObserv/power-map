@@ -522,3 +522,103 @@ def test_a_reference_to_a_row_no_earlier_create_minted_is_refused():
 
     with pytest.raises(ApplierError, match="Q_GHOST"):
         _plan_asg(span)
+
+
+# --- #998: a re-key moves the anchor, first ---------------------------------------
+
+REKEY_SQL = (
+    "UPDATE producer_crosswalk SET producer_id = $4"
+    " WHERE source = $1 AND kind = $2 AND producer_id = $3"
+    " AND pm_id = $5 AND resolution = 'live' AND retracted_at IS NULL"
+    " RETURNING id"
+)
+
+
+def _rekey(old="S_OLD", new="S_NEW", pm_id="01RA1"):
+    return _span("rekey", old, pm_id=pm_id, changes={"producer_id": (old, new)})
+
+
+def test_a_rekey_moves_its_anchor_with_the_repoint_scripts_guards_before_anything_else():
+    statements, minted = _plan_asg(_span("archive", "S2", pm_id="01RA2"), _rekey())
+
+    assert [s.kind for s in statements] == ["rekey", "archive", "crosswalk"]
+    rekey = statements[0]
+    assert (rekey.table, rekey.sql) == ("producer_crosswalk", REKEY_SQL)
+    assert rekey.args == (PRODUCER_SOURCE, "assignment", "S_OLD", "S_NEW", "01RA1")
+    assert rekey.expect_rows == 1
+    assert minted == {}  # a re-key mints nothing
+
+
+def test_a_rekey_writes_nothing_to_the_row_it_keeps():
+    """Its dates are the date binding's ordinary updates; the row's id never changes."""
+    statements, _ = _plan_asg(_rekey())
+
+    assert [s.table for s in statements] == ["producer_crosswalk"]
+
+
+async def test_apply_re_diffs_with_the_re_keyed_anchors_and_commits():
+    conn = FakeConn(returning=lambda sql, args: [{"id": "XW1"}] if "RETURNING id" in sql else [])
+    seen = []
+
+    async def rediff(minted):
+        seen.append(dict(minted))
+        return Diff([])
+
+    result = await apply_diff(
+        Diff([_rekey()]), ASG, conn, source=PRODUCER_SOURCE, rediff=rediff, ids=_ids()
+    )
+
+    assert conn.events == ["begin", "commit"]
+    assert seen == [{("assignment", "S_NEW"): "01RA1"}]
+    assert (result.written, result.minted, result.rekeyed) == (
+        1,
+        {},
+        {("assignment", "S_NEW"): "01RA1"},
+    )
+
+
+async def test_a_rekey_whose_anchor_moved_under_the_run_rolls_everything_back():
+    """Retracted, merged or re-pointed since the diff: the guarded UPDATE matches
+    nothing, and nothing of the plan is committed (the script's "moved under the run")."""
+    conn = FakeConn()  # RETURNING matches nothing
+
+    async def rediff(minted):
+        return Diff([])
+
+    with pytest.raises(VerificationFailed, match="S_OLD"):
+        await apply_diff(
+            Diff([_rekey(), _span("archive", "S2", pm_id="01RA2")]),
+            ASG,
+            conn,
+            source=PRODUCER_SOURCE,
+            rediff=rediff,
+            ids=_ids(),
+        )
+
+    assert conn.events == ["begin", "rollback"]
+
+
+async def test_a_pending_rekey_in_the_re_diff_blocks_the_commit():
+    conn = FakeConn(returning=lambda sql, args: [{"id": "XW1"}])
+
+    async def rediff(minted):
+        return Diff([_rekey()])
+
+    with pytest.raises(VerificationFailed, match="rekey"):
+        await apply_diff(
+            Diff([_rekey()]), ASG, conn, source=PRODUCER_SOURCE, rediff=rediff, ids=_ids()
+        )
+    assert conn.events == ["begin", "rollback"]
+
+
+async def test_a_merge_phase_writes_no_rekey():
+    """#514: merges are written alone; the re-key waits for the next diff."""
+    conn, primitive = FakeConn(), _Primitive()
+
+    async def rediff(minted):
+        return Diff([merge_entry("noop"), _rekey()])
+
+    await _apply_merges(Diff([merge_entry(), _rekey()]), conn, rediff, primitive)
+
+    assert conn.events == ["begin", "commit"]
+    assert not [s for s, _ in conn.statements if "SET producer_id" in s]

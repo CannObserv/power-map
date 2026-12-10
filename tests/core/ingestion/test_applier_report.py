@@ -9,7 +9,7 @@ one digest, which the current run must reproduce.
 """
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -225,6 +225,7 @@ def test_the_summary_carries_verdict_digest_inputs_and_timestamps(tmp_path):
         "stale": 0,
         "archives": 0,
         "restores": 0,
+        "rekeys": 0,
         "updates": None,
     }
     assert summary["build_info"] == {"datasets": {"persons": "v1"}}
@@ -648,3 +649,122 @@ def test_a_line_from_before_the_phase_key_executed_rows():
     ledger = [_at("r1", 1), _at("r2", 2, mode="execute", verdict="clean", phase=None), _at("r3", 3)]
 
     assert pending_since(ledger) == "2026-10-03T09:30:00.000000Z"
+
+
+# --- #998: re-keys ----------------------------------------------------------------
+
+SPANS = "desired_role_assignments"
+
+
+def _rekey(old="S1", new="S9", pm_id="01RA1"):
+    return E("rekey", old, table=SPANS, pm_id=pm_id, changes={"producer_id": (old, new)})
+
+
+def test_a_rekey_is_gated_like_an_archive():
+    """It rewrites identity, the key the next build joins on: nothing re-keys by default."""
+    verdict = verdict_for(Diff([_rekey()]), Thresholds())
+
+    assert verdict.verdict == "blocked"
+    assert verdict.exceeded == {"rekeys": (1, 0)}
+    assert verdict_for(Diff([_rekey()]), Thresholds(rekeys=1)).verdict == "clean"
+
+
+def test_a_merge_phase_defers_its_rekeys():
+    """#514: merges are written alone; the next diff, against the merged state, decides
+    the re-keys again — a merge can change the person a span's tuple names."""
+    merge = E("merge", "01P9", effects={"primitive": "person", "preview": {}})
+
+    verdict = verdict_for(Diff([merge, _rekey()]), Thresholds(merges=1))
+
+    assert (verdict.phase, verdict.verdict) == ("merge", "clean")
+    assert verdict.deferred == {"rekeys": 1}
+
+
+# Pinned before #998 landed: a diff with no archive has no re-key, so its digest —
+# what the streak compares — is what it was. The empty diff's is the 12-09 confirming
+# dry run's (`2026-12-09T142445Z`, all noop).
+NOOP_DIGEST = "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+UPDATES_DIGEST = "2435600b760709c14d5e8b8e3e39f8fac204487372d8eb7e37148a7de2723784"
+
+
+def test_a_diff_with_no_rekey_hashes_as_it_did_before_rekeys_existed():
+    dates = "desired_role_assignment_dates"
+    diff = Diff(
+        [
+            Entry(
+                f"{dates}:S1",
+                dates,
+                "update",
+                "S1",
+                "01RA1",
+                changes={"end_date": (date(2025, 1, 13), None)},
+            ),
+            Entry(f"{SPANS}:S1", SPANS, "noop", "S1", "01RA1"),
+            Entry(
+                f"{SPANS}:S2",
+                SPANS,
+                "create",
+                "S2",
+                None,
+                changes={"person_id": (None, "01MQ"), "start_date": (None, date(2027, 1, 11))},
+            ),
+        ]
+    )
+
+    assert diff_digest(Diff([E("noop")])) == NOOP_DIGEST
+    assert diff_digest(diff) == UPDATES_DIGEST
+
+
+def test_a_rekeys_target_enters_the_digest():
+    assert diff_digest(Diff([_rekey(new="S9")])) != diff_digest(Diff([_rekey(new="S8")]))
+
+
+def test_the_summary_lists_each_rekey_and_each_archive_that_was_not_one(tmp_path):
+    diff = Diff(
+        [
+            _rekey("S1", "S9", "01RA1"),
+            E(
+                "archive",
+                "S2",
+                table=SPANS,
+                pm_id="01RA2",
+                effects={"superseded_by": ["S7"], "rekey_refused": "many_to_one"},
+            ),
+        ]
+    )
+
+    summary = _report(tmp_path, diff, verdict=verdict_for(diff, Thresholds(rekeys=1, archives=1)))
+
+    assert summary["rekeys"] == [
+        {"entry_id": f"{SPANS}:S1", "pm_id": "01RA1", "old": "S1", "new": "S9"}
+    ]
+    assert summary["rekey_refused"] == [
+        {"entry_id": f"{SPANS}:S2", "pm_id": "01RA2", "producer_id": "S2", "why": "many_to_one"}
+    ]
+    md = (tmp_path / "run" / SUMMARY_MD).read_text()
+    assert "**Re-keys:**" in md
+    assert "- `01RA1`: S1 → S9" in md
+    assert "**Not re-keyed:**" in md
+    assert "- `01RA2` (S2): many_to_one" in md
+    assert "| restore | rekey |" in md  # the per-table column
+
+
+def test_a_dry_runs_ledger_line_counts_rekeys():
+    diff = Diff([_rekey()])
+    verdict = verdict_for(diff, Thresholds())
+    line = ledger_line(
+        {
+            "run_id": "r",
+            "started_at": "t",
+            "mode": "dry",
+            "verdict": verdict.verdict,
+            "phase": verdict.phase,
+            "digest": diff_digest(diff),
+            "counts": diff.counts,
+            "exceeded": {},
+            "build_info": None,
+        }
+    )
+
+    assert line["counts"]["rekey"] == 1
+    assert pending_since([line]) == "t"

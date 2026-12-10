@@ -38,8 +38,11 @@
 #                              (a reference resolves through the crosswalk),
 #                              `unique_live` the partial index a create, restore
 #                              or move must not collide on, `supersession` the
-#                              tuple an archive is paired on in the report, and
-#                              `cascades` the rows the database archives with it
+#                              tuple an archive is paired on in the report,
+#                              `cascades` the rows the database archives with it,
+#                              and `rekey` (#998) the window — PM columns, from
+#                              and to — on which an absent key and a published
+#                              one, 1:1 on the supersession tuple, are one row
 #                    column  — columns on that row (columns: desired → PM);
 #                              `asserts_null` names those whose null clears
 #                    child   — a keyed child row of the entity; `match` is
@@ -69,6 +72,7 @@ thresholds:
   stale: 0
   archives: 0
   restores: 0
+  rekeys: 0          # #998: a re-key rewrites identity, gated like archives
   updates: null
 # Consecutive clean dry runs, with the same diff digest, before --execute is offered.
 streak: 3
@@ -302,6 +306,8 @@ tables:
         start_date: start_date
       unique_live: [person_id, role_id, start_date]   # uq_role_assignment_person_role_start
       supersession: [person_id, role_id]              # usa-wa#289: a collapsed span
+      rekey:                     # #998: a moved span_key keeps its row
+        window: [start_date, end_date]
       cascades:                  # trg_cascade_assignment_relationships (#301)
         role_assignment_relationships: [from_assignment_id, to_assignment_id]
   desired_role_assignment_dates:

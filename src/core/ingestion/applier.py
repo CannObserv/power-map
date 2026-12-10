@@ -25,7 +25,7 @@ from typing import Protocol
 
 from src.core.ingestion.crosswalk import IN_SCOPE, PRODUCER_SOURCE, TOMBSTONE_TYPE
 from src.core.ingestion.mapping import BUILD_INFO, Manifest
-from src.core.ingestion.mapping.manifest import Index, Lookup, TableSpec
+from src.core.ingestion.mapping.manifest import Index, Lookup, TableSpec, window_sources
 from src.core.ingestion.mapping.parquet import read_records
 from src.core.normalizers.name_match import TIERS, NameIndex
 
@@ -43,6 +43,7 @@ __all__ = [
     "actionable_merges",
     "diff_desired",
     "entry_id",
+    "rekeyed_anchors",
     "scope_rows",
     "sql_identifier",
 ]
@@ -62,6 +63,8 @@ __all__ = [
 # archive  an in-scope row the producer no longer publishes, under `retraction:
 #          archive` (#527): archived, and its anchor stamped `retracted_at`
 # restore  a row the applier archived that the producer publishes again (#527)
+# rekey    an absent key a published one continues, 1:1 under `rekey` (#998): the
+#          anchor's producer_id moves and the row stays, its dates updated in place
 ENTRY_KINDS = (
     "noop",
     "create",
@@ -73,6 +76,7 @@ ENTRY_KINDS = (
     "merge",
     "archive",
     "restore",
+    "rekey",
 )
 
 
@@ -352,12 +356,24 @@ def actionable_merges(diff: Diff) -> list[Entry]:
     return [e for e in diff.entries if e.kind == "merge" and e.effects]
 
 
+def rekeyed_anchors(diff: Diff, manifest: Manifest) -> dict[tuple[str, str], str]:
+    """(kind, new producer_id) → the pm_id each `rekey` keeps (#998).
+
+    The shape `minted` has, and read the same way: the re-diff inside the execute
+    sees a re-keyed key's desired rows as anchored, as the next export will."""
+    return {
+        (manifest.tables[e.table].entity, e.changes["producer_id"][1]): e.pm_id
+        for e in diff.entries
+        if e.kind == "rekey"
+    }
+
+
 def _with_minted(
     spec: TableSpec, rows: Sequence[dict], minted: Mapping[tuple[str, str], str]
 ) -> list[dict]:
     """Desired rows with this run's minted ids filled in, so the re-diff inside the
     execute transaction sees a created row as anchored, not as a create the live
-    crosswalk now contradicts."""
+    crosswalk now contradicts. A re-keyed key's row reads the same way (#998)."""
     if not minted or spec.target.shape == "merge":
         return list(rows)
     out = []
@@ -449,6 +465,13 @@ async def diff_desired(
             absent[name] = await _guard_dependents(
                 spec, absent[name], archiving_tables, archived_now[name], store
             )
+    # #998: a re-keyed key is anchored from here on, in every binding of its
+    # entity — its dates diff against the row it keeps, not as a create's.
+    rekeyed = rekeyed_anchors(Diff([e for found in absent.values() for e in found]), manifest)
+    if rekeyed:
+        kept = {
+            name: _with_minted(manifest.tables[name], rows, rekeyed) for name, rows in kept.items()
+        }
     for name, spec in order:
         found = await _diff_entity(
             spec,
@@ -731,15 +754,33 @@ async def _diff_absent(
         return []
     table = spec.target.table
     pairing = spec.target.supersession
+    window = spec.target.rekey.window if spec.target.rekey is not None else ()
     ids = {p: scope.resolve(spec.entity, p) for p in absent}
-    found = await store.entity_rows(table, sorted(set(ids.values())), columns=tuple(pairing))
+    found = await store.entity_rows(
+        table, sorted(set(ids.values())), columns=tuple(dict.fromkeys((*pairing, *window)))
+    )
     published: dict[tuple, list[str]] = {}
+    unanchored: dict[tuple, list[str]] = {}
     if pairing:
         for row in rows:
             resolved = _resolve_identity(spec, row, scope, frozenset(), lookups)
             if isinstance(resolved, dict):
                 key = tuple(resolved.get(c) for c in pairing)
                 published.setdefault(key, []).append(row["producer_id"])
+                if row.get(spec.pm_key) is None:
+                    unanchored.setdefault(key, []).append(row["producer_id"])
+    archivable = [
+        p
+        for p in absent
+        if (live_row := found.get(ids[p])) is not None
+        and live_row.get("archived_at") is None
+        and scope.row(spec.entity, p).retracted_at is None
+    ]
+    rekeys = (
+        _pair_rekeys(spec, archivable, ids, found, unanchored, state, manifest, scope)
+        if window
+        else {}
+    )
     entries: list[Entry] = []
     for producer_id in absent:
         pm_id = ids[producer_id]
@@ -759,19 +800,107 @@ async def _diff_absent(
                     " omits it, PM's restore stands and nothing is written",
                 )
             )
+        elif isinstance(new := rekeys.get(producer_id), _Rekeyed):
+            entries.append(
+                _entry(
+                    spec,
+                    row,
+                    "rekey",
+                    changes={"producer_id": (producer_id, new.producer_id)},
+                    reason=f"published again as {new.producer_id}: the same"
+                    f" {', '.join(pairing)} and overlapping {window[0]}–{window[1]};"
+                    " the anchor moves and the row stays",
+                )
+            )
         else:
             archived_now.add(pm_id)
             covering = published.get(tuple(live_row.get(c) for c in pairing), []) if pairing else []
+            effects: dict = {"superseded_by": sorted(covering)} if covering else {}
+            if isinstance(refused := rekeys.get(producer_id), str):
+                effects["rekey_refused"] = refused
             entries.append(
                 _entry(
                     spec,
                     row,
                     "archive",
                     reason="absent from the snapshot; policy is archive",
-                    effects={"superseded_by": sorted(covering)} if covering else {},
+                    effects=effects,
                 )
             )
     return await _with_cascades(spec, entries, store)
+
+
+@dataclass(frozen=True)
+class _Rekeyed:
+    """The published key an absent one moves to (#998)."""
+
+    producer_id: str
+
+
+def _overlaps(a: tuple[object, object], b: tuple[object, object]) -> bool:
+    """Whether two (from, to) windows share a day, inclusive; a null end is open."""
+    (a_from, a_to), (b_from, b_to) = a, b
+    return (a_from is None or b_to is None or a_from <= b_to) and (
+        b_from is None or a_to is None or b_from <= a_to
+    )
+
+
+def _published_windows(
+    spec: TableSpec, state: DesiredState, manifest: Manifest
+) -> dict[str, tuple[object, object]]:
+    """Per published producer id, its `rekey` window: each end read from the binding
+    that owns it, the entity's identity standing in where that binding is silent."""
+    values: dict[str, list[object]] = {}
+    for i, sources in enumerate(window_sources(manifest.tables, spec).values()):
+        for name, desired in reversed(sources):  # the owner last, so it wins
+            for r in state.tables[name]:
+                if r.get(desired) is not None:
+                    values.setdefault(r["producer_id"], [None, None])[i] = r[desired]
+    return {p: (v[0], v[1]) for p, v in values.items()}
+
+
+def _pair_rekeys(
+    spec: TableSpec,
+    archivable: Sequence[str],
+    ids: Mapping[str, str],
+    found: Mapping[str, dict],
+    unanchored: Mapping[tuple, Sequence[str]],
+    state: DesiredState,
+    manifest: Manifest,
+    scope: Scope,
+) -> dict[str, "_Rekeyed | str"]:
+    """Per absent producer id a would-be archive, its re-key — or why it has none (#998).
+
+    A candidate is an unanchored published key on the row's supersession tuple
+    whose window overlaps the live row's. Only a pairing 1:1 both ways re-keys;
+    an anchor that is not `live` never does (the repoint script's refusal). An
+    id with no candidate at all is left out: its archive is what it always was.
+    """
+    pairing, window = spec.target.supersession, spec.target.rekey.window
+    published = _published_windows(spec, state, manifest)
+    matches: dict[str, list[str]] = {}
+    for producer_id in archivable:
+        live_row = found[ids[producer_id]]
+        own = (live_row.get(window[0]), live_row.get(window[1]))
+        candidates = unanchored.get(tuple(live_row.get(c) for c in pairing), [])
+        hits = [n for n in candidates if _overlaps(own, published.get(n, (None, None)))]
+        if hits:
+            matches[producer_id] = hits
+    claims: dict[str, int] = {}
+    for hits in matches.values():
+        for n in hits:
+            claims[n] = claims.get(n, 0) + 1
+    out: dict[str, _Rekeyed | str] = {}
+    for producer_id, hits in matches.items():
+        if scope.row(spec.entity, producer_id).resolution != "live":
+            out[producer_id] = "anchor_merged"
+        elif len(hits) > 1:
+            out[producer_id] = "one_to_many"
+        elif claims[hits[0]] > 1:
+            out[producer_id] = "many_to_one"
+        else:
+            out[producer_id] = _Rekeyed(hits[0])
+    return out
 
 
 async def _guard_dependents(

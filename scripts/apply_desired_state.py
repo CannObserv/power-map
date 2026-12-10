@@ -32,6 +32,8 @@ Usage:
         --execute --allow-merges 1 --streak 1     # a merge phase: merges only
     uv run --group mapping "${env_args[@]}" python -m scripts.apply_desired_state \\
         --execute --allow-archives 384 --max-updates 400   # #501's supervised pass (#527)
+    uv run --group mapping "${env_args[@]}" python -m scripts.apply_desired_state \\
+        --execute --allow-rekeys 68 --max-updates 70   # moved span_keys keep their rows (#998)
 """
 
 import argparse
@@ -91,6 +93,7 @@ def thresholds_with(
     allow_merges: int | None = None,
     allow_archives: int | None = None,
     allow_restores: int | None = None,
+    allow_rekeys: int | None = None,
     max_updates: int | None = None,
 ) -> Thresholds:
     """The manifest's thresholds with this run's overrides."""
@@ -104,6 +107,8 @@ def thresholds_with(
         changes["archives"] = allow_archives
     if allow_restores is not None:
         changes["restores"] = allow_restores
+    if allow_rekeys is not None:
+        changes["rekeys"] = allow_rekeys
     if max_updates is not None:
         changes["updates"] = max_updates
     return dataclasses.replace(base, **changes)
@@ -203,9 +208,11 @@ async def run(
                     )
                 else:
                     logger.info(
-                        "applied %d statement(s), %d entity(ies) minted; verified in-transaction",
+                        "applied %d statement(s), %d entity(ies) minted, %d anchor(s)"
+                        " re-keyed; verified in-transaction",
                         result.written,
                         len(result.minted),
+                        len(result.rekeyed),
                     )
             except (VerificationFailed, asyncpg.PostgresError) as exc:
                 # A trigger or constraint (the org-cycle guard, a unique index)
@@ -343,6 +350,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Raise the restores threshold for this run (manifest default 0; #527)",
     )
     parser.add_argument(
+        "--allow-rekeys",
+        type=_at_least(0),
+        default=None,
+        metavar="N",
+        help="Raise the re-keys threshold for this run (manifest default 0; #998)",
+    )
+    parser.add_argument(
         "--max-updates",
         type=_at_least(0),
         default=None,
@@ -363,6 +377,7 @@ def main(argv: list[str] | None = None) -> int:
         allow_merges=args.allow_merges,
         allow_archives=args.allow_archives,
         allow_restores=args.allow_restores,
+        allow_rekeys=args.allow_rekeys,
         max_updates=args.max_updates,
     )
     streak = args.streak if args.streak is not None else load_manifest().streak
