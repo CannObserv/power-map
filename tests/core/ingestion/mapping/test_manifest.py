@@ -889,6 +889,12 @@ REKEY_REFUSALS = [
         "window",
     ),
     ("desired_role_assignments", _set(("target", "rekey"), {"windw": ["a", "b"]}), "windw"),
+    # CR 1: from and to are two columns; one named twice would read only the start
+    (
+        "desired_role_assignments",
+        _set(("target", "rekey"), {"window": ["start_date", "start_date"]}),
+        "two different",
+    ),
     # a window column some binding of the table must supply
     (
         "desired_role_assignments",

@@ -342,6 +342,10 @@ def _rekey(where: str, raw: object) -> Rekey:
         or not all(isinstance(c, str) for c in window)
     ):
         raise ManifestError(f"{where}: rekey window names two PM columns, from and to")
+    if window[0] == window[1]:
+        raise ManifestError(
+            f"{where}: rekey window names two different columns, not {window[0]!r} twice"
+        )
     return Rekey(window=(window[0], window[1]))
 
 
