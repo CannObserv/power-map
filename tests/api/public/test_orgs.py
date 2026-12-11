@@ -1450,8 +1450,17 @@ async def test_search_exact_match_non_canonical_acronym(client, api_key, exact_o
 
 
 @pytest.mark.integration
-async def test_search_exact_match_ranks_first(client, api_key, exact_orgs):
+async def test_search_exact_match_ranks_first(client, api_key, exact_orgs, db):
     """An exact hit sorts ahead of a fuzzy hit that out-ranks it on ts_rank."""
+    # Premise: ts_rank alone puts the decoy first, else this test proves nothing.
+    rank = (
+        "SELECT ts_rank(search_tsv, pm_prefix_tsquery('pm_simple', $1))"
+        " FROM organizations WHERE id = $2"
+    )
+    decoy_rank = await db.fetchval(rank, exact_orgs["acr"], exact_orgs["decoy"])
+    target_rank = await db.fetchval(rank, exact_orgs["acr"], exact_orgs["target"])
+    assert decoy_rank > target_rank
+
     r = await _search(client, api_key, exact_orgs["acr"])
     ids = [o["id"] for o in r.json()["data"]]
     assert ids.index(exact_orgs["target"]) < ids.index(exact_orgs["decoy"])
