@@ -3418,7 +3418,7 @@
           "public-api"
         ],
         "summary": "Search Orgs",
-        "description": "Search organizations by name, acronym, or name variant.\n\nParameter precedence (first match wins, others ignored):\n1. identifier_type + identifier_value — every org holding that identifier, ordered by\n   id and paginated by limit and offset (#811). Identifiers are not unique: more\n   than one holder (count > 1, or has_more) is a duplicate link, and an archived\n   holder shows only with include_archived=true.\n2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further\n   narrows by name when provided.\n3. q alone — substring search across names and acronyms.\n\nEach result's ``exact_match`` names the stored name or acronym that q equals\n(case and whitespace aside), or is null; exact hits sort first (#1001).",
+        "description": "Search organizations by name, acronym, or name variant.\n\nParameter precedence (first match wins, others ignored):\n1. identifier_type + identifier_value — every org holding that identifier, ordered by\n   id and paginated by limit and offset (#811). Identifiers are not unique: more\n   than one holder (count > 1, or has_more) is a duplicate link, and an archived\n   holder shows only with include_archived=true.\n2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further\n   narrows as in 3 when provided.\n3. q alone — full-text search over names, acronyms and notes, the last token\n   matching as a prefix (#316); not substring.\n\nEach result's ``exact_match`` names the stored name or acronym that q equals\n(case and whitespace aside), or is null; exact hits sort first (#1001).",
         "operationId": "searchOrgs",
         "security": [
           {

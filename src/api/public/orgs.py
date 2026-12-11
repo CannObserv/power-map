@@ -435,8 +435,9 @@ async def search_orgs(
        than one holder (count > 1, or has_more) is a duplicate link, and an archived
        holder shows only with include_archived=true.
     2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further
-       narrows by name when provided.
-    3. q alone — substring search across names and acronyms.
+       narrows as in 3 when provided.
+    3. q alone — full-text search over names, acronyms and notes, the last token
+       matching as a prefix (#316); not substring.
 
     Each result's ``exact_match`` names the stored name or acronym that q equals
     (case and whitespace aside), or is null; exact hits sort first (#1001).
@@ -529,7 +530,8 @@ async def _search_by_jurisdiction(
 ) -> dict[str, Any]:
     """Return orgs with a governing affiliation for the given jurisdiction slug or ULID.
 
-    When q is non-empty, further narrows by substring match on names and acronyms.
+    When q is non-empty, further narrows by full-text search over names, acronyms and
+    notes, the last token matching as a prefix (#316).
     """
     # $5 is nullable (q omitted → NULL); a lateral subquery would need an extra guard,
     # so pm_prefix_tsquery is called twice instead. It is STRICT, so both calls return
