@@ -41,7 +41,7 @@ implicit rules this collection follows. Auth, pagination and conditional request
 
 ### Detail — `GET /api/v1/orgs/{id}`
 
-Returns the base search-result fields plus:
+Returns every search-result field except `exact_match`, plus:
 
 | Field | Description |
 |-------|-------------|
