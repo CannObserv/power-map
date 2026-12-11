@@ -333,8 +333,10 @@ def _exact_cte(q_param: str) -> str:
 
     One row per org whose names or acronyms hold q exactly, ranked by ``prio``:
     canonical name 0, canonical acronym 1, other names 2, other acronyms 3; ``id``
-    breaks a tie. A NULL ``q_param`` yields no rows. Every exact hit is also an FTS
-    hit (equal text tokenizes the same), so callers keep their FTS ``WHERE``.
+    breaks a tie. A NULL ``q_param`` yields no rows. An exact hit is also an FTS hit
+    (equal text tokenizes the same), so callers keep their FTS ``WHERE``. The one
+    exception: a string with no word in it (``&``) tokenizes to nothing, so FTS, and
+    so search, never returns it.
     """
     key_q = _exact_key(q_param)
     return f"""_exact AS (
