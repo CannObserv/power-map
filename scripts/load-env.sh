@@ -54,6 +54,15 @@ load_env_file() {
     _env_file_each "$1" _env_export
 }
 
+# The retired library flag (#1006) once loaded nothing; ignored, it would export
+# every secret into a shell that asked for none. Only this flag is checked: a
+# bare `source` inherits the caller's own positional arguments.
+if [ "${1:-}" = "--functions-only" ]; then
+    echo "load-env.sh: --functions-only is retired (#1006); loaded nothing. One key: bash skills/using-github-cli/scripts/env-value.sh KEY [file]" >&2
+    # shellcheck disable=SC2317  # the exit runs only when executed, not sourced
+    return 2 2>/dev/null || exit 2
+fi
+
 load_env_file "${POWER_MAP_SYSTEM_ENV_FILE:-/etc/power-map/.env}"
 load_env_file "${POWER_MAP_PROJECT_ENV_FILE:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.env}"
 

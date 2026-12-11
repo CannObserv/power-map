@@ -137,3 +137,27 @@ source_and_probe() {
     source_and_probe 'echo "[$SHARED][$ONLY_SYSTEM]"'
     [ "$output" = "[from-project][sys]" ]
 }
+
+# --- the retired library flag (#1006) ---------------------------------------
+# `--functions-only` once loaded nothing. Ignored, it would export every
+# secret in both files into a shell that asked for none, so it is refused.
+
+@test "--functions-only is refused: nothing loads, exit 2, env-value.sh named" {
+    printf 'SHOULD_NOT_LOAD=1\n' >"$SYS"
+    printf 'SHOULD_NOT_LOAD=1\n' >"$PROJ"
+    run env -i PATH="$PATH" HOME="$HOME" \
+        POWER_MAP_SYSTEM_ENV_FILE="$SYS" POWER_MAP_PROJECT_ENV_FILE="$PROJ" \
+        bash -c 'source "$1" --functions-only; rc=$?; echo "[${SHOULD_NOT_LOAD:-unset}] rc=$rc"' _ "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"env-value.sh"* ]]
+    [ "${lines[-1]}" = "[unset] rc=2" ]
+}
+
+@test "a caller's own positional arguments do not block loading" {
+    printf 'KEY_ARGS=loaded\n' >"$SYS"
+    run env -i PATH="$PATH" HOME="$HOME" \
+        POWER_MAP_SYSTEM_ENV_FILE="$SYS" POWER_MAP_PROJECT_ENV_FILE="$PROJ" \
+        bash -c 'set -- --verbose other; source "$0"; echo "[$KEY_ARGS]"' "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ "$output" = "[loaded]" ]
+}
