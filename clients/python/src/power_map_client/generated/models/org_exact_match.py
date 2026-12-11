@@ -7,7 +7,6 @@ from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
 from ..models.org_exact_match_field import OrgExactMatchField
-from ..types import UNSET, Unset
 
 T = TypeVar("T", bound="OrgExactMatch")
 
@@ -25,13 +24,13 @@ class OrgExactMatch:
             field (OrgExactMatchField):
             value (str):
             is_canonical (bool):
-            name_type (None | str | Unset):
+            name_type (None | str):
     """
 
     field: OrgExactMatchField
     value: str
     is_canonical: bool
-    name_type: None | str | Unset = UNSET
+    name_type: None | str
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -41,11 +40,8 @@ class OrgExactMatch:
 
         is_canonical = self.is_canonical
 
-        name_type: None | str | Unset
-        if isinstance(self.name_type, Unset):
-            name_type = UNSET
-        else:
-            name_type = self.name_type
+        name_type: None | str
+        name_type = self.name_type
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
@@ -54,10 +50,9 @@ class OrgExactMatch:
                 "field": field,
                 "value": value,
                 "is_canonical": is_canonical,
+                "name_type": name_type,
             }
         )
-        if name_type is not UNSET:
-            field_dict["name_type"] = name_type
 
         return field_dict
 
@@ -70,14 +65,12 @@ class OrgExactMatch:
 
         is_canonical = d.pop("is_canonical")
 
-        def _parse_name_type(data: object) -> None | str | Unset:
+        def _parse_name_type(data: object) -> None | str:
             if data is None:
                 return data
-            if isinstance(data, Unset):
-                return data
-            return cast(None | str | Unset, data)
+            return cast(None | str, data)
 
-        name_type = _parse_name_type(d.pop("name_type", UNSET))
+        name_type = _parse_name_type(d.pop("name_type"))
 
         org_exact_match = cls(
             field=field,

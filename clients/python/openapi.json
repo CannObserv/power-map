@@ -9090,7 +9090,8 @@
         "required": [
           "field",
           "value",
-          "is_canonical"
+          "is_canonical",
+          "name_type"
         ],
         "title": "OrgExactMatch",
         "description": "The stored name or acronym that a search's ``q`` named exactly (#1001).\n\nExact means equal after both sides are lowercased, trimmed and have each\nwhitespace run collapsed to one space; punctuation still counts. ``value``\nis the stored string, as written. ``name_type`` is the name's type (legal,\ndba, former) and null for an acronym."

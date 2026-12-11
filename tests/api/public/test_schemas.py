@@ -129,7 +129,9 @@ def test_org_search_result_exact_match_serialized():
         id="x",
         lifespan=OrgLifespan(),
         **_NO_KIND,
-        exact_match=OrgExactMatch(field="acronym", value="DBHR", is_canonical=False),
+        exact_match=OrgExactMatch(
+            field="acronym", value="DBHR", is_canonical=False, name_type=None
+        ),
     )
     assert r.model_dump(mode="json")["exact_match"] == {
         "field": "acronym",
@@ -142,6 +144,12 @@ def test_org_search_result_exact_match_serialized():
 def test_org_exact_match_field_is_name_or_acronym():
     with pytest.raises(ValidationError):
         OrgExactMatch(field="notes", value="x", is_canonical=False)
+
+
+def test_org_exact_match_name_type_is_required():
+    """Always sent (null for an acronym), so required: no `Unset` in the client."""
+    with pytest.raises(ValidationError):
+        OrgExactMatch(field="acronym", value="x", is_canonical=False)
 
 
 def test_org_detail_has_no_exact_match():

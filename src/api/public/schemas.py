@@ -102,7 +102,7 @@ class OrgExactMatch(BaseModel):
     field: Literal["name", "acronym"]
     value: str
     is_canonical: bool
-    name_type: str | None = None
+    name_type: str | None
 
 
 class OrgBase(BaseModel):
