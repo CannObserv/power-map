@@ -96,6 +96,7 @@ To add a new external skill repo: follow the `managing-skills` skill.
 | `using-mayfly-chat` | `gregoryfoster-skills` | mayfly, open a channel, join the channel, `chat with <repo>`, agent chat ⁴ |
 | `maintaining-host-disk` | `gregoryfoster-skills` | disk GC, root disk is full, disk headroom, install the disk GC, update the disk GC, retire disk hygiene, VS Code server builds |
 | `patching-hosts` | `gregoryfoster-skills` | patch the host, OS updates, security updates, apply updates, unattended-upgrades, needrestart, is this host patched |
+| `using-github-cli` | `gregoryfoster-skills` | GH_TOKEN, gh auth, gh 401, Bad credentials, install the gh-env hook, gh version, projectCards, export the token |
 
 ² **Project override — `using-git-worktrees` (#450):** its `worktree-create.sh` links a new
 worktree's `.venv` at the main checkout's. Here the main checkout is production's working
