@@ -96,6 +96,7 @@ To add a new external skill repo: follow the `managing-skills` skill.
 | `using-mayfly-chat` | `gregoryfoster-skills` | mayfly, open a channel, join the channel, `chat with <repo>`, agent chat ⁴ |
 | `maintaining-host-disk` | `gregoryfoster-skills` | disk GC, root disk is full, disk headroom, install the disk GC, update the disk GC, retire disk hygiene, VS Code server builds |
 | `patching-hosts` | `gregoryfoster-skills` | patch the host, OS updates, security updates, apply updates, unattended-upgrades, needrestart, is this host patched |
+| `using-github-cli` | `gregoryfoster-skills` | GH_TOKEN, gh auth, gh 401, Bad credentials, install the gh-env hook, gh version, projectCards, export the token |
 
 ² **Project override — `using-git-worktrees` (#450):** its `worktree-create.sh` links a new
 worktree's `.venv` at the main checkout's. Here the main checkout is production's working
@@ -190,7 +191,7 @@ bash "${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/<script>.sh"
 
 The `:-.` fallback is load-bearing. A bare `$CLAUDE_PROJECT_DIR` becomes `bash "/.claude/hooks/…"` when the variable is unset and errors on every session start; a cwd-relative command runs the wrong file when the hook process starts anywhere but the repo root. Guarded by `tests/sh/claude_hooks.bats`, which also asserts every registered hook exists and every hook symlink resolves.
 
-Entries installed by `managing-skills/scripts/install-hook.sh` carry a trailing `# <marker>` comment (`socraticode-reminder.sh` has `# socraticode-prefetch` since #463; `socraticode-health.sh` has `# socraticode-health` since the 2026-09-19 audit re-run, which also gave the two entries their `timeout` values — 5s and 120s). It is the installer's dedupe key, written into the *command string* so a re-run can recognize its own entry by reading `settings.json` alone — not decoration, and not something to tidy away. **Never hand-wire a vendored hook:** run the installer, which writes the symlink and the registration together and upgrades a legacy hand-typed copy in place.
+Entries installed by `managing-skills/scripts/install-hook.sh` carry a trailing `# <marker>` comment (`socraticode-reminder.sh` has `# socraticode-prefetch` since #463; `socraticode-health.sh` has `# socraticode-health` since the 2026-09-19 audit re-run, which also gave the two entries their `timeout` values — 5s and 120s; `gh-env.sh` has `# gh-env` since #1006, `using-github-cli`'s `GH_TOKEN` hook, 5s). It is the installer's dedupe key, written into the *command string* so a re-run can recognize its own entry by reading `settings.json` alone — not decoration, and not something to tidy away. **Never hand-wire a vendored hook:** run the installer, which writes the symlink and the registration together and upgrades a legacy hand-typed copy in place.
 
 ## Local Overrides
 

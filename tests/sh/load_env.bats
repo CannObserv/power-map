@@ -138,39 +138,26 @@ source_and_probe() {
     [ "$output" = "[from-project][sys]" ]
 }
 
-# --- library mode (the gh-env hook's entry point) ---------------------------
+# --- the retired library flag (#1006) ---------------------------------------
+# `--functions-only` once loaded nothing. Ignored, it would export every
+# secret in both files into a shell that asked for none, so it is refused.
 
-@test "--functions-only defines the parser without loading either file" {
+@test "--functions-only is refused: nothing loads, exit 2, env-value.sh named" {
     printf 'SHOULD_NOT_LOAD=1\n' >"$SYS"
     printf 'SHOULD_NOT_LOAD=1\n' >"$PROJ"
     run env -i PATH="$PATH" HOME="$HOME" \
         POWER_MAP_SYSTEM_ENV_FILE="$SYS" POWER_MAP_PROJECT_ENV_FILE="$PROJ" \
-        bash -c 'set -euo pipefail; source "$1" --functions-only
-                 echo "[${SHOULD_NOT_LOAD:-unset}]"; type -t env_file_value' _ "$SCRIPT"
+        bash -c 'source "$1" --functions-only; rc=$?; echo "[${SHOULD_NOT_LOAD:-unset}] rc=$rc"' _ "$SCRIPT"
     [ "$status" -eq 0 ]
-    [ "${lines[0]}" = "[unset]" ]
-    [ "${lines[1]}" = "function" ]
+    [[ "$output" == *"env-value.sh"* ]]
+    [ "${lines[-1]}" = "[unset] rc=2" ]
 }
 
-@test "env_file_value prints one key's value, applying the same parse rules" {
-    printf '# c\nGH_TOKEN_SKILLS=wrong\nexport GH_TOKEN="ghp_right value"\n' >"$PROJ"
-    run bash -c 'source "$1" --functions-only; env_file_value "$2" GH_TOKEN' _ "$SCRIPT" "$PROJ"
+@test "a caller's own positional arguments do not block loading" {
+    printf 'KEY_ARGS=loaded\n' >"$SYS"
+    run env -i PATH="$PATH" HOME="$HOME" \
+        POWER_MAP_SYSTEM_ENV_FILE="$SYS" POWER_MAP_PROJECT_ENV_FILE="$PROJ" \
+        bash -c 'set -- --verbose other; source "$0"; echo "[$KEY_ARGS]"' "$SCRIPT"
     [ "$status" -eq 0 ]
-    [ "$output" = "ghp_right value" ]
-}
-
-@test "env_file_value takes the last assignment, as loading would" {
-    printf 'GH_TOKEN=first\nGH_TOKEN=second\n' >"$PROJ"
-    run bash -c 'source "$1" --functions-only; env_file_value "$2" GH_TOKEN' _ "$SCRIPT" "$PROJ"
-    [ "$output" = "second" ]
-}
-
-@test "env_file_value fails quietly on an absent key or file" {
-    printf 'OTHER=1\n' >"$PROJ"
-    run bash -c 'source "$1" --functions-only; env_file_value "$2" GH_TOKEN' _ "$SCRIPT" "$PROJ"
-    [ "$status" -eq 1 ]
-    [ -z "$output" ]
-    run bash -c 'source "$1" --functions-only; env_file_value "$2" GH_TOKEN' _ "$SCRIPT" "$BATS_TEST_TMPDIR/nope"
-    [ "$status" -eq 1 ]
-    [ -z "$output" ]
+    [ "$output" = "[loaded]" ]
 }

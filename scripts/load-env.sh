@@ -2,7 +2,6 @@
 # load-env.sh — load power-map's two env files into the CURRENT shell (#570).
 #
 #   source scripts/load-env.sh                    # load both files
-#   source scripts/load-env.sh --functions-only   # define the parser, load nothing
 #
 # Sourced, never executed: the exports have to land in the caller's shell.
 # Ported from CannObserv/watcher's scripts/load-env.sh; tests/sh/load_env.bats
@@ -23,9 +22,7 @@
 # Both paths are overridable (POWER_MAP_SYSTEM_ENV_FILE /
 # POWER_MAP_PROJECT_ENV_FILE) so tests never touch the real files.
 #
-# `--functions-only` is the library entry point: .claude/hooks/gh-env.sh reads
-# one key with `env_file_value` under the same parse rules, without exporting
-# the rest of either file into its own process.
+# One key, without exporting the rest: using-github-cli's env-value.sh (#1006).
 
 # Parse one env file line by line, calling `$2 KEY VALUE` for each assignment.
 # Never sources the file: a secrets file is data, and executing it would run any
@@ -57,28 +54,17 @@ load_env_file() {
     _env_file_each "$1" _env_export
 }
 
-# Callback for env_file_value: writes through bash's dynamic scoping into the
-# caller's locals `_want` / `_found` / `_value`.
-_env_capture() {
-    if [ "$1" = "$_want" ]; then
-        _found=1 _value="$2"
-    fi
-}
-
-# Print the value `load_env_file` would export for key $2 from file $1 — the
-# last assignment wins, as it would when loading. Exit 1, printing nothing, when
-# the file or the key is absent.
-env_file_value() {
-    local _want="$2" _found=0 _value=""
-    _env_file_each "$1" _env_capture
-    [ "$_found" -eq 1 ] || return 1
-    printf '%s\n' "$_value"
-}
-
-if [ "${1:-}" != "--functions-only" ]; then
-    load_env_file "${POWER_MAP_SYSTEM_ENV_FILE:-/etc/power-map/.env}"
-    load_env_file "${POWER_MAP_PROJECT_ENV_FILE:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.env}"
+# The retired library flag (#1006) once loaded nothing; ignored, it would export
+# every secret into a shell that asked for none. Only this flag is checked: a
+# bare `source` inherits the caller's own positional arguments.
+if [ "${1:-}" = "--functions-only" ]; then
+    echo "load-env.sh: --functions-only is retired (#1006); loaded nothing. One key: bash skills/using-github-cli/scripts/env-value.sh KEY [file]" >&2
+    # shellcheck disable=SC2317  # the exit runs only when executed, not sourced
+    return 2 2>/dev/null || exit 2
 fi
+
+load_env_file "${POWER_MAP_SYSTEM_ENV_FILE:-/etc/power-map/.env}"
+load_env_file "${POWER_MAP_PROJECT_ENV_FILE:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.env}"
 
 # End on a success so that sourcing under `set -e` cannot kill the caller when
 # the last file happened to be absent.
