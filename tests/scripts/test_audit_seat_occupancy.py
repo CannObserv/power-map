@@ -30,7 +30,7 @@ INFRA = Path(__file__).resolve().parents[2] / "infra"
 # --------------------------------------------------------------------------- #
 
 
-def test_baseline_only_ratchets_down_from_the_993_raise():
+def test_baseline_only_ratchets_down():
     """Lowering it as triage lands is the point; raising it to clear a failure is not.
 
     56 on 2026-10-10; 55 once #639 truncated Robinson's legacy LD-38 Pos. 1 row;
@@ -42,14 +42,15 @@ def test_baseline_only_ratchets_down_from_the_993_raise():
 
     27 is the one raise (#993, operator decision 2026-12-08), announced before the
     data landed rather than made to clear a failure: usa-wa's pre-2008 House seats
-    bring six source-gap pairs, the same six its own may-tier check lists.
+    bring six source-gap pairs, the same six its own may-tier check lists. 21 again
+    once #1003's execute dated those six seatings (usa-wa#709, measured 2026-12-11).
     """
-    assert 0 <= BASELINE <= 27
+    assert 0 <= BASELINE <= 21
 
 
-def test_baseline_is_the_993_raise():
-    """The cap above alone would pass at 21 and fail the first audit after #993's execute."""
-    assert BASELINE == 27
+def test_baseline_is_the_1003_measurement():
+    """Below 21 the next audit fails; above it, a new overlap up to 27 passes unseen."""
+    assert BASELINE == 21
 
 
 def test_exit_code_at_baseline_is_zero():

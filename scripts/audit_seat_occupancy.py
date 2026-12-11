@@ -30,9 +30,10 @@ It is a **ratchet**, not a zero gate. ``BASELINE`` is the count measured on
 production — 56 on 2026-10-10 (#506), 55 after #639, 48 after #671's re-pin
 (2026-10-23), 25 after #671's execute (2026-10-25, equal to usa-wa's may-tier
 list on usa-wa#501), 22 after #703's execute (2026-10-27, again equal pair for
-pair), 21 after #717's execute (2026-10-30), listed on usa-wa#489 and broken
-down in ``docs/AUDITS.md`` — and the run exits 3 only when the count rises above
-it.
+pair), 21 after #717's execute (2026-10-30), 27 from #993 (2026-12-08), 21 after
+#1003's execute (usa-wa#709's dated seatings, 2026-12-11), listed on usa-wa#489
+and broken down in ``docs/AUDITS.md`` — and the run exits 3 only when the count
+rises above it.
 A lower count passes with a WARNING naming the number to lower ``BASELINE``
 to. Every pair is logged each run, so a day-over-day journal diff names the
 pair a failure added. A count cannot see a fix and a new defect landing
@@ -62,8 +63,9 @@ logger = get_logger(__name__)
 #: #993 (operator decision 2026-12-08): usa-wa's pre-2008 House seats bring six
 #: source-gap pairs (LD 29-1, 35-2, 43-1, 7-2, 8-2, 9-1), each a mid-biennium
 #: appointee with no dated seating. Announced before the data landed, not raised to
-#: clear a failure. Lower it as triage lands; never raise it to clear a failure.
-BASELINE = 27
+#: clear a failure. 21 after #1003's execute (usa-wa#709's dated seatings,
+#: 2026-12-11). Lower it as triage lands; never raise it to clear a failure.
+BASELINE = 21
 
 _OVERLAPS_SQL = """
 WITH principals AS (
