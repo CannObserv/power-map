@@ -130,8 +130,12 @@ def sync_detailed(
        than one holder (count > 1, or has_more) is a duplicate link, and an archived
        holder shows only with include_archived=true.
     2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further
-       narrows by name when provided.
-    3. q alone — substring search across names and acronyms.
+       narrows as in 3 when provided.
+    3. q alone — full-text search over names, acronyms and notes, the last token
+       matching as a prefix (#316); not substring.
+
+    Each result's ``exact_match`` names the stored name or acronym that q equals
+    (case and whitespace aside), or is null; exact hits sort first (#1001).
 
     Args:
         q (str | Unset):  Default: ''.
@@ -188,8 +192,12 @@ def sync(
        than one holder (count > 1, or has_more) is a duplicate link, and an archived
        holder shows only with include_archived=true.
     2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further
-       narrows by name when provided.
-    3. q alone — substring search across names and acronyms.
+       narrows as in 3 when provided.
+    3. q alone — full-text search over names, acronyms and notes, the last token
+       matching as a prefix (#316); not substring.
+
+    Each result's ``exact_match`` names the stored name or acronym that q equals
+    (case and whitespace aside), or is null; exact hits sort first (#1001).
 
     Args:
         q (str | Unset):  Default: ''.
@@ -241,8 +249,12 @@ async def asyncio_detailed(
        than one holder (count > 1, or has_more) is a duplicate link, and an archived
        holder shows only with include_archived=true.
     2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further
-       narrows by name when provided.
-    3. q alone — substring search across names and acronyms.
+       narrows as in 3 when provided.
+    3. q alone — full-text search over names, acronyms and notes, the last token
+       matching as a prefix (#316); not substring.
+
+    Each result's ``exact_match`` names the stored name or acronym that q equals
+    (case and whitespace aside), or is null; exact hits sort first (#1001).
 
     Args:
         q (str | Unset):  Default: ''.
@@ -297,8 +309,12 @@ async def asyncio(
        than one holder (count > 1, or has_more) is a duplicate link, and an archived
        holder shows only with include_archived=true.
     2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further
-       narrows by name when provided.
-    3. q alone — substring search across names and acronyms.
+       narrows as in 3 when provided.
+    3. q alone — full-text search over names, acronyms and notes, the last token
+       matching as a prefix (#316); not substring.
+
+    Each result's ``exact_match`` names the stored name or acronym that q equals
+    (case and whitespace aside), or is null; exact hits sort first (#1001).
 
     Args:
         q (str | Unset):  Default: ''.

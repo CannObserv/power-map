@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "power-map",
-    "version": "0.96.1"
+    "version": "0.97.0"
   },
   "paths": {
     "/health": {
@@ -3418,7 +3418,7 @@
           "public-api"
         ],
         "summary": "Search Orgs",
-        "description": "Search organizations by name, acronym, or name variant.\n\nParameter precedence (first match wins, others ignored):\n1. identifier_type + identifier_value — every org holding that identifier, ordered by\n   id and paginated by limit and offset (#811). Identifiers are not unique: more\n   than one holder (count > 1, or has_more) is a duplicate link, and an archived\n   holder shows only with include_archived=true.\n2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further\n   narrows by name when provided.\n3. q alone — substring search across names and acronyms.",
+        "description": "Search organizations by name, acronym, or name variant.\n\nParameter precedence (first match wins, others ignored):\n1. identifier_type + identifier_value — every org holding that identifier, ordered by\n   id and paginated by limit and offset (#811). Identifiers are not unique: more\n   than one holder (count > 1, or has_more) is a duplicate link, and an archived\n   holder shows only with include_archived=true.\n2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further\n   narrows as in 3 when provided.\n3. q alone — full-text search over names, acronyms and notes, the last token\n   matching as a prefix (#316); not substring.\n\nEach result's ``exact_match`` names the stored name or acronym that q equals\n(case and whitespace aside), or is null; exact hits sort first (#1001).",
         "operationId": "searchOrgs",
         "security": [
           {
@@ -9056,6 +9056,46 @@
         "title": "OrgEventObservationsRequest",
         "description": "Payload for POST /api/v1/orgs/{org_id}/events/observations (#321)."
       },
+      "OrgExactMatch": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "name",
+              "acronym"
+            ],
+            "title": "Field"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "is_canonical": {
+            "type": "boolean",
+            "title": "Is Canonical"
+          },
+          "name_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "value",
+          "is_canonical",
+          "name_type"
+        ],
+        "title": "OrgExactMatch",
+        "description": "The stored name or acronym that a search's ``q`` named exactly (#1001).\n\nExact means equal after both sides are lowercased, trimmed and have each\nwhitespace run collapsed to one space; punctuation still counts. ``value``\nis the stored string, as written. ``name_type`` is the name's type (legal,\ndba, former) and null for an acronym."
+      },
       "OrgIdentifier": {
         "properties": {
           "id": {
@@ -9357,6 +9397,16 @@
               }
             ],
             "title": "Org Kind Source"
+          },
+          "exact_match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrgExactMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -9364,7 +9414,8 @@
           "id",
           "lifespan",
           "org_kind_slug",
-          "org_kind_source"
+          "org_kind_source",
+          "exact_match"
         ],
         "title": "OrgSearchResult",
         "description": "Single item in a search response."

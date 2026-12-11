@@ -90,8 +90,23 @@ class OrgLifespan(BaseModel):
     end: date | None = None
 
 
-class OrgSearchResult(BaseModel):
-    """Single item in a search response."""
+class OrgExactMatch(BaseModel):
+    """The stored name or acronym that a search's ``q`` named exactly (#1001).
+
+    Exact means equal after both sides are lowercased, trimmed and have each
+    whitespace run collapsed to one space; punctuation still counts. ``value``
+    is the stored string, as written. ``name_type`` is the name's type (legal,
+    dba, former) and null for an acronym.
+    """
+
+    field: Literal["name", "acronym"]
+    value: str
+    is_canonical: bool
+    name_type: str | None
+
+
+class OrgBase(BaseModel):
+    """Fields shared by an org search result and the org detail record."""
 
     id: str
     name: str | None = None
@@ -117,6 +132,17 @@ class OrgSearchResult(BaseModel):
     @field_serializer("archived_at")
     def _serialize_archived_at(self, v: datetime | None) -> TimestampStr | None:
         return fmt_ts(v)
+
+
+class OrgSearchResult(OrgBase):
+    """Single item in a search response."""
+
+    # #1001: how q named this org exactly; null for a fuzzy or prefix hit, and in
+    # identifier or q-less jurisdiction mode. When several stored strings equal q,
+    # the first of canonical name, canonical acronym, other names, other acronyms.
+    # Required (no default), as `lifespan`: a handler that forgot it would read as
+    # "no exact match" and send a client to ask its operator.
+    exact_match: OrgExactMatch | None
 
 
 class SearchMeta(BaseModel):
@@ -181,7 +207,7 @@ class OrgJurisdictionAffiliation(BaseModel):
     affiliation_type: OrgAffiliationType
 
 
-class OrgDetail(OrgSearchResult):
+class OrgDetail(OrgBase):
     """Full org record including name variants, acronyms, identifiers, and affiliations."""
 
     # Orgs-only domain axis (#240): operationally live vs. dissolved/defunct.

@@ -1368,3 +1368,212 @@ async def test_succession_event_touches_linked_org_etag(client, api_key, db):
         if eid:
             await db.execute("DELETE FROM entity_events WHERE id = $1", eid)
         await db.execute("DELETE FROM organizations WHERE id IN ($1,$2)", pred_id, succ_id)
+
+
+# ---------------------------------------------------------------------------
+# Search — exact_match: how a result matched q (#1001)
+# ---------------------------------------------------------------------------
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def exact_orgs(db):
+    """Three orgs under a unique token: a target, a decoy that outranks it, a tie case.
+
+    - target: canonical legal name, a former name, a canonical acronym and a
+      non-canonical acronym ``acr``.
+    - decoy: its canonical *name* contains ``acr`` as a word, so it ranks above the
+      target's acronym hit (names weigh A, acronyms B) yet matches only fuzzily.
+    - tie: its canonical acronym and a dba name are the same string ``tie``.
+    """
+    tok = "zq" + generate_id()[-6:].lower()
+    acr = tok.upper() + "X"
+    tie = tok.upper() + "Q"
+    target, decoy, tie_org = generate_id(), generate_id(), generate_id()
+    names = [
+        (target, f"{tok} Behavioral Health Division", "legal", True),
+        (target, f"{tok} Old Health Board", "former", False),
+        (decoy, f"{acr} Advisory Council", "legal", True),
+        (tie_org, f"{tok} Tie Commission", "legal", True),
+        (tie_org, tie, "dba", False),
+    ]
+    acronyms = [
+        (target, f"WA {tok.upper()} BHD", True),
+        (target, acr, False),
+        (tie_org, tie, True),
+    ]
+    for oid in (target, decoy, tie_org):
+        await db.execute("INSERT INTO organizations (id) VALUES ($1)", oid)
+    for oid, name, name_type, canonical in names:
+        await db.execute(
+            "INSERT INTO organization_names (id, organization_id, name, name_type, is_canonical)"
+            " VALUES ($1,$2,$3,$4,$5)",
+            generate_id(),
+            oid,
+            name,
+            name_type,
+            canonical,
+        )
+    for oid, acronym, canonical in acronyms:
+        await db.execute(
+            "INSERT INTO organization_acronyms (id, organization_id, acronym, is_canonical)"
+            " VALUES ($1,$2,$3,$4)",
+            generate_id(),
+            oid,
+            acronym,
+            canonical,
+        )
+    ids = [target, decoy, tie_org]
+    yield {"tok": tok, "acr": acr, "tie": tie, "target": target, "decoy": decoy, "tie_org": tie_org}
+    # Committing fixture: clean up committed rows to avoid cross-test leakage.
+    await db.execute("DELETE FROM organization_acronyms WHERE organization_id = ANY($1)", ids)
+    await db.execute("DELETE FROM organization_names WHERE organization_id = ANY($1)", ids)
+    await db.execute("DELETE FROM organizations WHERE id = ANY($1)", ids)
+
+
+def _hit(body, org_id):
+    return next(o for o in body["data"] if o["id"] == org_id)
+
+
+@pytest.mark.integration
+async def test_search_exact_match_non_canonical_acronym(client, api_key, exact_orgs):
+    """The issue's DBHR case: q names a non-canonical acronym, case and spacing aside."""
+    r = await _search(client, api_key, f"  {exact_orgs['acr'].lower()} ")
+    assert r.status_code == 200
+    body = r.json()
+    assert _hit(body, exact_orgs["target"])["exact_match"] == {
+        "field": "acronym",
+        "value": exact_orgs["acr"],
+        "is_canonical": False,
+        "name_type": None,
+    }
+    assert _hit(body, exact_orgs["decoy"])["exact_match"] is None
+
+
+@pytest.mark.integration
+async def test_search_exact_match_ranks_first(client, api_key, exact_orgs, db):
+    """An exact hit sorts ahead of a fuzzy hit that out-ranks it on ts_rank."""
+    # Premise: ts_rank alone puts the decoy first, else this test proves nothing.
+    rank = (
+        "SELECT ts_rank(search_tsv, pm_prefix_tsquery('pm_simple', $1))"
+        " FROM organizations WHERE id = $2"
+    )
+    decoy_rank = await db.fetchval(rank, exact_orgs["acr"], exact_orgs["decoy"])
+    target_rank = await db.fetchval(rank, exact_orgs["acr"], exact_orgs["target"])
+    assert decoy_rank > target_rank
+
+    r = await _search(client, api_key, exact_orgs["acr"])
+    ids = [o["id"] for o in r.json()["data"]]
+    assert ids.index(exact_orgs["target"]) < ids.index(exact_orgs["decoy"])
+    assert ids[0] == exact_orgs["target"]
+
+
+@pytest.mark.integration
+async def test_search_exact_match_name_variant(client, api_key, exact_orgs):
+    r = await _search(client, api_key, f"{exact_orgs['tok']}   old health BOARD")
+    assert _hit(r.json(), exact_orgs["target"])["exact_match"] == {
+        "field": "name",
+        "value": f"{exact_orgs['tok']} Old Health Board",
+        "is_canonical": False,
+        "name_type": "former",
+    }
+
+
+@pytest.mark.integration
+async def test_search_exact_match_canonical_name(client, api_key, exact_orgs):
+    r = await _search(client, api_key, f"{exact_orgs['tok']} Behavioral Health Division")
+    assert _hit(r.json(), exact_orgs["target"])["exact_match"] == {
+        "field": "name",
+        "value": f"{exact_orgs['tok']} Behavioral Health Division",
+        "is_canonical": True,
+        "name_type": "legal",
+    }
+
+
+@pytest.mark.integration
+async def test_search_prefix_hit_is_not_exact(client, api_key, exact_orgs):
+    """A last-token prefix match (#316) is a hit, but not an exact one."""
+    r = await _search(client, api_key, f"{exact_orgs['tok']} Behavioral Heal")
+    assert _hit(r.json(), exact_orgs["target"])["exact_match"] is None
+
+
+@pytest.mark.integration
+async def test_search_exact_match_prefers_canonical_acronym_over_name_variant(
+    client, api_key, exact_orgs
+):
+    """One answer per result: canonical name, canonical acronym, other names, other acronyms."""
+    r = await _search(client, api_key, exact_orgs["tie"])
+    assert _hit(r.json(), exact_orgs["tie_org"])["exact_match"] == {
+        "field": "acronym",
+        "value": exact_orgs["tie"],
+        "is_canonical": True,
+        "name_type": None,
+    }
+
+
+@pytest.mark.integration
+async def test_search_exact_match_within_jurisdiction(client, api_key, exact_orgs, db):
+    """jurisdiction + q reports exact_match and sorts exact hits first too."""
+    jtype_id, jur_id = generate_id(), generate_id()
+    aff_ids = [generate_id(), generate_id()]
+    slug = f"test-jur-{jur_id[:8]}"
+    await db.execute(
+        "INSERT INTO jurisdiction_types (id, slug, display_name) VALUES ($1,$2,$3)",
+        jtype_id,
+        f"test-jtype-{jtype_id[:8]}",
+        "State",
+    )
+    await db.execute(
+        "INSERT INTO jurisdictions (id, slug, name, type_id) VALUES ($1,$2,$3,$4)",
+        jur_id,
+        slug,
+        "Test State",
+        jtype_id,
+    )
+    governing = await db.fetchval(
+        "SELECT id FROM organization_jurisdiction_affiliation_types WHERE slug='governing'"
+    )
+    try:
+        for aff_id, oid in zip(aff_ids, (exact_orgs["target"], exact_orgs["decoy"]), strict=True):
+            await db.execute(
+                "INSERT INTO organization_jurisdiction_affiliations"
+                " (id, organization_id, jurisdiction_id, affiliation_type_id)"
+                " VALUES ($1,$2,$3,$4)",
+                aff_id,
+                oid,
+                jur_id,
+                governing,
+            )
+        r = await client.get(
+            "/api/v1/orgs/search",
+            params={"jurisdiction": slug, "q": exact_orgs["acr"]},
+            headers={"X-API-Key": api_key},
+        )
+        body = r.json()
+        assert [o["id"] for o in body["data"]] == [exact_orgs["target"], exact_orgs["decoy"]]
+        assert body["data"][0]["exact_match"]["value"] == exact_orgs["acr"]
+        assert body["data"][1]["exact_match"] is None
+
+        r = await client.get(
+            "/api/v1/orgs/search", params={"jurisdiction": slug}, headers={"X-API-Key": api_key}
+        )
+        assert all(o["exact_match"] is None for o in r.json()["data"])
+    finally:
+        await db.execute(
+            "DELETE FROM organization_jurisdiction_affiliations WHERE id = ANY($1)", aff_ids
+        )
+        await db.execute("DELETE FROM jurisdictions WHERE id=$1", jur_id)
+        await db.execute("DELETE FROM jurisdiction_types WHERE id=$1", jtype_id)
+
+
+@pytest.mark.integration
+async def test_search_by_identifier_has_null_exact_match(client, api_key, org_fixture):
+    """No q in identifier mode, so nothing to match exactly."""
+    r = await _search_by_identifier(client, api_key, "wa_sos", "12345")
+    assert _hit(r.json(), org_fixture["org_id"])["exact_match"] is None
+
+
+@pytest.mark.integration
+async def test_get_org_has_no_exact_match(client, api_key, org_fixture):
+    r = await client.get(f"/api/v1/orgs/{org_fixture['org_id']}", headers={"X-API-Key": api_key})
+    assert r.status_code == 200
+    assert "exact_match" not in r.json()

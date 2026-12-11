@@ -14,7 +14,7 @@ implicit rules this collection follows. Auth, pagination and conditional request
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `GET` | `/api/v1/orgs/search` | API key | Search by display name or identifier. Params: `q`, `identifier_type` + `identifier_value` (takes precedence over `q` and `jurisdiction`; returns every holder, ordered by `id`, #811), `jurisdiction` (slug or ULID — filters to orgs with a `governing` affiliation for that jurisdiction), `include_archived`, `limit`, `offset`. |
+| `GET` | `/api/v1/orgs/search` | API key | Search by display name or identifier. Params: `q`, `identifier_type` + `identifier_value` (takes precedence over `q` and `jurisdiction`; returns every holder, ordered by `id`, #811), `jurisdiction` (slug or ULID — filters to orgs with a `governing` affiliation for that jurisdiction), `include_archived`, `limit`, `offset`. Each result carries `exact_match` and exact hits sort first (§ Search — `exact_match`). |
 | `GET` | `/api/v1/orgs/{id}` | API key | Detail by ULID. Returns names, acronyms, identifiers, jurisdiction affiliations, `active`, `created_at`, and `updated_at`. ETag caching — see `docs/PUBLIC_API.md` § Caching — detail endpoints. Merged/deleted id → `410` + `merged_into` (§ Retired ids). |
 | `POST` | `/api/v1/orgs/batch-get` | API key | Many detail reads in one call and **one read-bucket token** (#654): one `getOrg` outcome per distinct id. See § Batch read. |
 | `GET` | `/api/v1/orgs/{id}/events` | API key | Paginated lifecycle events for an organization. Params: `limit` (default 20, max 100), `offset`. Public-visibility and active events only. ETag caching — see the events response-shape section. |
@@ -22,9 +22,26 @@ implicit rules this collection follows. Auth, pagination and conditional request
 | `GET` | `/api/v1/org-kinds` | API key | The org-kind catalog (#877 D9): `{slug, display_name, description}` per kind, by slug, the vocabulary of `org_kind_slug` (§ Org kind). Unpaginated; ETag (content hash, [Conditional requests](PUBLIC_API.md#conditional-requests)). |
 | `GET` | `/api/v1/organization-name-types` | API key | The org name-type reference (#857): per type, `meaning`, `use_when`, `not_for`, `example` (`docs/NAME_TYPES.md`). Unpaginated; ETag (content hash, [Conditional requests](PUBLIC_API.md#conditional-requests)). |
 
+### Search — `exact_match` (#1001)
+
+`q` matches fuzzily (prefix FTS over every name, acronym and the notes; [PUBLIC_API.md](PUBLIC_API.md) § Search), so each search result says whether `q` **exactly** named it: `exact_match` is `null`, or the stored string `q` equals:
+
+| Field | Description |
+|-------|-------------|
+| `field` | `name` or `acronym` |
+| `value` | The stored string, as written (`"DBHR"`, not the caller's `"dbhr "`) |
+| `is_canonical` | Whether it is the org's canonical name / acronym |
+| `name_type` | `legal`, `dba` or `former` for a name; `null` for an acronym |
+
+- **Exact** = equal after lowercasing both sides, trimming, and collapsing each whitespace run to one space. Punctuation still counts: `WA-HCA-DBHR` does not exactly name `WA HCA DBHR`, though FTS matches it. Every name variant (any `name_type`) and every acronym counts, canonical or not.
+- **One per result.** When several stored strings equal `q`, the first of: canonical name, canonical acronym, other names, other acronyms.
+- **Exact hits sort first**, in that same order, then the usual rank → name → `id`. So an exact name ranked low by `ts_rank` reaches page 1.
+- `null` on a fuzzy or prefix hit, in `identifier_type` mode, and in `jurisdiction` mode without `q`. With `jurisdiction` + `q` it works as above.
+- Search only: `getOrg` and `batchGetOrgs` don't carry it.
+
 ### Detail — `GET /api/v1/orgs/{id}`
 
-Returns the base search-result fields plus:
+Returns every search-result field except `exact_match`, plus:
 
 | Field | Description |
 |-------|-------------|

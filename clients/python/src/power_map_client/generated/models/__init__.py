@@ -117,6 +117,8 @@ from .org_batch_not_modified import OrgBatchNotModified
 from .org_batch_ok import OrgBatchOk
 from .org_detail import OrgDetail
 from .org_event_observations_request import OrgEventObservationsRequest
+from .org_exact_match import OrgExactMatch
+from .org_exact_match_field import OrgExactMatchField
 from .org_identifier import OrgIdentifier
 from .org_jurisdiction_affiliation import OrgJurisdictionAffiliation
 from .org_kind import OrgKind
@@ -290,6 +292,8 @@ __all__ = (
     "OrgBatchOk",
     "OrgDetail",
     "OrgEventObservationsRequest",
+    "OrgExactMatch",
+    "OrgExactMatchField",
     "OrgIdentifier",
     "OrgJurisdictionAffiliation",
     "OrgKind",
