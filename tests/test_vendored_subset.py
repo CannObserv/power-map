@@ -22,6 +22,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from scripts.commit_tests import docs_only
+
 # Guards the subset, so it runs in it.
 pytestmark = pytest.mark.vendored
 
@@ -48,6 +50,10 @@ FULL = {
     "bats": "npm run test:sh",
 }
 
+# The docs-only gate (#893): a commit staging only docs skips these four.
+GATE = "uv run python -m scripts.docs_only_gate"
+GATED = ("pytest-vendored", "bats-vendored", "vitest", "bats")
+
 
 def _hooks() -> list[dict]:
     config = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text())
@@ -61,6 +67,12 @@ def _hook(hook_id: str) -> dict:
 
 def _argv(hook_id: str) -> list[str]:
     return shlex.split(_hook(hook_id)["entry"])
+
+
+def _command(hook_id: str) -> list[str]:
+    """The entry's own command: what follows the docs-only gate, if it is gated."""
+    argv, gate = _argv(hook_id), shlex.split(GATE)
+    return argv[len(gate) :] if argv[: len(gate)] == gate else argv
 
 
 def _knob_ids() -> list[str]:
@@ -141,12 +153,35 @@ def test_the_knob_skips_exactly_the_three_always_run_test_stages():
         assert _hook(hook_id).get("always_run") is True
 
 
-def test_each_skipped_stage_runs_its_full_command_plainly():
-    """The knob, not a wrapper, decides what the refresh's commit runs: the
-    path-sniffing gate (#752) copied the hook's COMMIT_PATHS and is retired."""
+def test_each_skipped_stage_runs_its_full_command():
+    """The knob, by hook id, decides what the refresh's commit runs: the
+    path-sniffing gate (#752) copied the hook's COMMIT_PATHS and is retired.
+    vitest and bats sit behind the docs-only gate (#893), which never fires on
+    that commit (below), so each still ends in its full command."""
     for hook_id, full in FULL.items():
-        assert _argv(hook_id) == shlex.split(full), f"{hook_id}'s entry drifted"
+        assert _command(hook_id) == shlex.split(full), f"{hook_id}'s entry drifted"
+    assert _argv("pytest") == shlex.split(FULL["pytest"]), "the router routes docs itself"
     assert not any(":::" in h["entry"] for h in _hooks())
+
+
+@pytest.mark.parametrize("hook_id", GATED)
+def test_the_four_always_run_test_hooks_sit_behind_the_docs_only_gate(hook_id: str):
+    """always_run and the gate, not a files: filter, which misses deletions (#752)."""
+    hook = _hook(hook_id)
+    assert hook.get("always_run") is True
+    assert "files" not in hook and "exclude" not in hook
+    assert _argv(hook_id)[: len(shlex.split(GATE))] == shlex.split(GATE)
+    assert _command(hook_id), f"{hook_id} gates no command"
+
+
+def test_the_docs_only_gate_never_fires_on_the_refresh_commit():
+    """The refresh hook's commit stages a submodule pointer, which is no doc, so
+    pytest-vendored and bats-vendored run there and the knob alone skips stages."""
+    paths = re.findall(r"^\s*path\s*=\s*(\S+)", (ROOT / ".gitmodules").read_text(), re.M)
+    assert paths, ".gitmodules names no submodule"
+    for path in paths:
+        assert path.startswith("skills-vendor/")
+        assert not docs_only([path]), path
 
 
 def test_every_knob_id_is_a_defined_hook_and_holds_no_comma():
@@ -159,8 +194,9 @@ def test_every_knob_id_is_a_defined_hook_and_holds_no_comma():
 
 
 @pytest.mark.parametrize("hook_id", ["pytest-vendored", "bats-vendored"])
-def test_the_subset_hooks_run_on_every_commit(hook_id: str):
-    """The refresh's commit stages no test file, so a files: filter would skip them."""
+def test_the_subset_hooks_run_on_every_commit_with_code(hook_id: str):
+    """The refresh's commit stages no test file, so a files: filter would skip them.
+    A docs-only commit skips them (#893); the refresh's commit is never docs-only."""
     hook = _hook(hook_id)
     assert hook.get("always_run") is True
     assert hook.get("pass_filenames") is False
@@ -169,7 +205,7 @@ def test_the_subset_hooks_run_on_every_commit(hook_id: str):
 
 def test_pytest_vendored_lists_files_not_the_marker():
     """`-m vendored` collects the whole suite first: 18-36 s against ~7 s (#755)."""
-    argv = _argv("pytest-vendored")
+    argv = _command("pytest-vendored")
     assert argv[:2] == ["uv", "run"] and "pytest" in argv
     assert "-m" not in argv
     assert "--no-cov" in argv

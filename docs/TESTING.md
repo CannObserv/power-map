@@ -31,7 +31,8 @@ uv run pytest tests/path/to/test_file.py --no-cov
 uv run pytest -m integration tests/path/to/test_file.py
 
 # What the refresh hook's skills-vendor/ bump commit runs in place of pytest
-# and bats (#755, docs/SKILLS.md)
+# and bats (#755, docs/SKILLS.md). With only docs staged both skip (#893):
+# unstage first
 uv run pre-commit run pytest-vendored --all-files
 uv run pre-commit run bats-vendored --all-files
 ```
@@ -55,6 +56,17 @@ without `dbt`, which a staged path adds back when it is in the dbt modules' impo
 closure, under `src/core/ingestion/` or `tests/core/ingestion/`, or is
 `pyproject.toml`, `uv.lock` or `tests/conftest.py`. A test routed out still runs at
 pre-ship, before any push.
+
+**A docs-only commit skips four more hooks** (#893): `pytest-vendored`,
+`bats-vendored`, `vitest` and `bats` run behind `scripts/docs_only_gate.py`, which
+reads the staged set the router's way (deletions and both sides of a rename count;
+nothing staged runs them). No JS or bats test reads a doc, and the vendored modules
+that do are among the router's doc readers: `tests/scripts/test_docs_only_gate.py`
+sweeps both, so a test that starts reading a doc fails there. They stay `always_run`
+(a `files:` filter misses deletions, #752); the refresh commit stages a submodule
+pointer, never docs-only. Measured on a one-line doc change: 98 s → 30–37 s, the
+routed doc readers now nearly all of it. vitest also runs at pre-ship; bats runs at
+commit and in CI only, as before.
 
 **`pytest.mark.dbt`** marks a test that runs a dbt build: 87% of the unit tier's
 time in #890's profile. The root conftest fails an unmarked one
