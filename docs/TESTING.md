@@ -31,7 +31,8 @@ uv run pytest tests/path/to/test_file.py --no-cov
 uv run pytest -m integration tests/path/to/test_file.py
 
 # What the refresh hook's skills-vendor/ bump commit runs in place of pytest
-# and bats (#755, docs/SKILLS.md)
+# and bats (#755, docs/SKILLS.md). With only docs staged both skip (#893):
+# unstage first
 uv run pre-commit run pytest-vendored --all-files
 uv run pre-commit run bats-vendored --all-files
 ```
