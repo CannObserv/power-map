@@ -156,6 +156,23 @@ PRESIDENT_ROLE_LINE = ",".join(
     + ["usa_wa_senate", "usa_wa_senate", O2, "", ""]
 )
 
+# #1011 (usa-wa#676): a caucus's projected committee chair, R8, and P1's span on it.
+# A projection, not a holding: dated from election day to the eve of day one, never
+# active. Its own role, distinct from the officer role it projects. Off the default
+# fixture: a test adds them.
+R8 = _ids("R", (8,))[0]
+CHAIR_ELECT = "committee-chair-elect-role:31640"
+CHAIR_ELECT_ROLE_LINE = ",".join(
+    [R8, CHAIR_ELECT, "committee_chair_elect", "Chair-elect", "committee-chair-elect", "31640"]
+    + ["31640", O1, "", ""]
+)
+SPAN_CHAIR_ELECT = f"{P1}|{CHAIR_ELECT}|committee-chair-elect|31640|2027-28"
+SPAN_CHAIR_ELECT_LINE = ",".join(
+    [P1, "1", "usa_wa_legislature", CHAIR_ELECT, "committee-chair-elect", "31640"]
+    + ["2027-28", "2027-28", "2026-11-03", "2027-01-10", "false", SPAN_CHAIR_ELECT]
+    + ["dated", "dated", "2026-12-01", "2027-01-10", "principal"]
+)
+
 DEFAULT_CROSSWALK = [
     crosswalk_row(P1, PM1, "live"),
     crosswalk_row(P2, PM2, "merged"),  # PM merged it; pm_id already points at the survivor
@@ -183,6 +200,7 @@ DEFAULT_ROLE_TYPES = [
     ("rt-state_representative_at_large", "state_representative_at_large", False, True),
     ("rt-state_senator_elect", "state_senator_elect", False, False),  # #883
     ("rt-state_representative_elect", "state_representative_elect", True, False),
+    ("rt-committee_chair_elect", "committee_chair_elect", False, False),  # #1011
 ]
 
 

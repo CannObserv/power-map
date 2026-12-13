@@ -134,6 +134,25 @@ async def test_role_types_member_elect_offices_mirror_their_seats(client, api_ke
 
 
 @pytest.mark.integration
+async def test_role_types_committee_officer_elect_offices_mirror_their_officers(client, api_key):
+    """#1011: usa-wa#676's projected committee officers are in the catalog, flagged as
+    the officers they project. A producer resolves the role by slug, with no way to add one (#302).
+    """
+    response = await client.get("/api/v1/role-types", headers={"X-API-Key": api_key})
+    by_slug = {r["slug"]: r for r in response.json()["data"]}
+    flags = ("expects_jurisdiction", "requires_qualifier", "forbids_qualifier", "occupancy")
+    for officer in (
+        "committee_chair",
+        "committee_vice_chair",
+        "committee_ranking_member",
+        "committee_assistant_ranking_member",
+    ):
+        elect = by_slug[f"{officer}_elect"]
+        assert {f: elect[f] for f in flags} == {f: by_slug[officer][f] for f in flags}
+        assert elect["display_name"] == f"{by_slug[officer]['display_name']}-elect"
+
+
+@pytest.mark.integration
 async def test_role_types_coarse_member_retired(client, api_key):
     """The #269 coarse `member` classifier is gone (#266).
 
