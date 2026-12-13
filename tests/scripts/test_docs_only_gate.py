@@ -138,8 +138,9 @@ JS_STRING_OR_COMMENT = re.compile(
     re.S,
 )
 SH_COMMENT = re.compile(r"^\s*#.*$", re.M)
-# A line naming a doc inside a temp fixture (a README.md the fixture writes).
-SH_FIXTURE = re.compile(r"\$\{?(FAKE_\w+|BATS_TEST_TMPDIR|src)\b")
+# A line naming a doc inside a temp fixture (a README.md the fixture writes);
+# helpers.bash's `src` is a temp submodule, and only its own SKILL.md.
+SH_FIXTURE = re.compile(r"\$\{?(FAKE_\w+|BATS_TEST_TMPDIR)\b|\$\{?src\b.*\bSKILL\.md\b")
 SH_REPO = re.compile(r"repo_root|\$\{?(ROOT|REPO_ROOT|PROJECT_ROOT)\b")
 
 
@@ -184,6 +185,7 @@ def test_the_js_sweep_ignores_comments():
         'grep -q x "$ROOT/AGENTS.md"',
         'cp "$(repo_root)/README.md" "$FAKE_MAIN/"',  # a repo doc, copied into a fixture
         "grep -c x docs/SKILLS.md",
+        'cat "$src/AGENTS.md"',  # `src` exempts only the fixture's own SKILL.md
     ],
 )
 def test_the_sh_sweep_sees_a_doc_read(text: str):
