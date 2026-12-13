@@ -194,8 +194,9 @@ def test_every_knob_id_is_a_defined_hook_and_holds_no_comma():
 
 
 @pytest.mark.parametrize("hook_id", ["pytest-vendored", "bats-vendored"])
-def test_the_subset_hooks_run_on_every_commit(hook_id: str):
-    """The refresh's commit stages no test file, so a files: filter would skip them."""
+def test_the_subset_hooks_run_on_every_commit_with_code(hook_id: str):
+    """The refresh's commit stages no test file, so a files: filter would skip them.
+    A docs-only commit skips them (#893); the refresh's commit is never docs-only."""
     hook = _hook(hook_id)
     assert hook.get("always_run") is True
     assert hook.get("pass_filenames") is False
