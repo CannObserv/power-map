@@ -305,12 +305,19 @@ def test_a_projected_committee_officer_role_is_a_create_of_its_elect_type(build)
     assert UNKNOWN_TYPE not in built.warnings
 
 
+# The role_types seed block only: the identifier-type seed shares the `01KX` ids.
+_SEED_BLOCK_RE = re.compile(
+    r"INSERT INTO _seed_role_types \(id, slug,[^)]*\) VALUES(.*?);", re.DOTALL
+)
 _SEED_SLUG_RE = re.compile(r"\(\s*'01KX\w+',\s*'(\w+)'")
 
 
 def test_the_fixture_vocabulary_is_seeded_in_pm():
     """The fixture stands in for PM's role_types export, so every slug it carries
     must be one schema.sql seeds: else a build passes here and refuses in production."""
-    seeded = set(_SEED_SLUG_RE.findall(Path("src/core/schema.sql").read_text()))
+    block = _SEED_BLOCK_RE.search(Path("src/core/schema.sql").read_text())
+    assert block, "role_types seed block not found in schema.sql"
+    seeded = set(_SEED_SLUG_RE.findall(block.group(1)))
     assert {"state_senator", "committee_member"} <= seeded
+    assert seeded.isdisjoint({"person", "organization"})  # CR 1: no identifier-type rows
     assert {slug for _id, slug, *_ in DEFAULT_ROLE_TYPES} <= seeded
