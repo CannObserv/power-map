@@ -150,6 +150,21 @@ def test_what_counts_as_a_doc(path, expected):
     assert ct.is_doc(path) is expected
 
 
+@pytest.mark.parametrize(
+    "staged,expected",
+    [
+        ([], False),  # nothing staged: a manual run, which runs everything
+        (["docs/TESTING.md"], True),
+        (["README.md", "docs/diagram.png"], True),
+        (["docs/TESTING.md", "src/static/js/app.js"], False),
+        (["tests/sh/x.bats"], False),
+    ],
+)
+def test_docs_only_is_a_non_empty_set_of_docs(staged, expected):
+    """One definition for the router and the docs-only gate (#893)."""
+    assert ct.docs_only(staged) is expected
+
+
 # --- against the real repo ---------------------------------------------------
 
 

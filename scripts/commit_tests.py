@@ -53,6 +53,14 @@ def is_doc(path: str) -> bool:
     return path.startswith("docs/") or path.endswith(".md")
 
 
+def docs_only(staged: list[str]) -> bool:
+    """A staged set of docs and nothing else; nothing staged is not docs-only.
+
+    The router's doc subset and the docs-only gate (#893) share it.
+    """
+    return bool(staged) and all(is_doc(p) for p in staged)
+
+
 def _test_modules(root: Path) -> list[Path]:
     return sorted((root / "tests").rglob("test_*.py"))
 
@@ -171,7 +179,7 @@ def plan(staged: list[str], root: Path = ROOT) -> list[str] | None:
     """The pytest arguments for ``staged`` (after `PYTEST`); None when nothing applies."""
     if not staged:
         return ["-m", UNIT]
-    if all(is_doc(p) for p in staged):
+    if docs_only(staged):
         readers = doc_readers(root)
         return ["-m", FAST, *readers] if readers else None
     return ["-m", UNIT if _reaches_dbt(staged, root) else FAST]
