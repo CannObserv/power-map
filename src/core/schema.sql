@@ -2475,6 +2475,12 @@ END $$;
 -- term opens, on a `seat-elect:` role of its own. Each mirrors its seat's flags
 -- (tests/core/test_role_type_seed.py), and a re-elected incumbent holds both
 -- roles at once — two roles, so never a seat-occupancy pair.
+-- committee_chair_elect … committee_assistant_ranking_member_elect (#1011,
+-- usa-wa#676) are a caucus's projected committee officer, named before the
+-- chamber votes on day one: a dated window, never active, on a role of its own.
+-- Each mirrors its officer's flags; all four are seeded though only Democratic
+-- caucuses publish today, so a Republican slate needs no deploy. New fixed ids
+-- skip …3 and …G: the retire blocks below delete those by id.
 -- Seeded ahead of the data, unlike
 -- the reserved peers below, because role_types has NO remote write path —
 -- resolve_role rejects an unknown slug, so an unseeded type would bounce every
@@ -2512,6 +2518,10 @@ INSERT INTO _seed_role_types (id, slug, display_name, expects_jurisdiction, requ
     ('01KX0000000000000000000007', 'committee_vice_chair',               'Committee Vice Chair',               FALSE, FALSE, FALSE, 'shared'),
     ('01KX0000000000000000000008', 'committee_ranking_member',           'Committee Ranking Member',           FALSE, FALSE, FALSE, 'shared'),
     ('01KX0000000000000000000009', 'committee_assistant_ranking_member', 'Committee Assistant Ranking Member', FALSE, FALSE, FALSE, 'shared'),
+    ('01KX000000000000000000000R', 'committee_chair_elect',              'Committee Chair-elect',              FALSE, FALSE, FALSE, 'shared'),
+    ('01KX000000000000000000000S', 'committee_vice_chair_elect',         'Committee Vice Chair-elect',         FALSE, FALSE, FALSE, 'shared'),
+    ('01KX000000000000000000000T', 'committee_ranking_member_elect',     'Committee Ranking Member-elect',     FALSE, FALSE, FALSE, 'shared'),
+    ('01KX000000000000000000000V', 'committee_assistant_ranking_member_elect', 'Committee Assistant Ranking Member-elect', FALSE, FALSE, FALSE, 'shared'),
     ('01KX000000000000000000000A', 'committee_member',                   'Committee Member',                   FALSE, FALSE, FALSE, 'shared'),
     ('01KX000000000000000000000B', 'legislature_staff',                  'Legislative Staff',                  FALSE, FALSE, FALSE, 'shared'),
     ('01KX000000000000000000000C', 'party_member',                       'Party Member',                       FALSE, FALSE, FALSE, 'shared'),

@@ -9,11 +9,15 @@ carries the one column the producer owns, with a curator's pin winning by
 presence (#498).
 """
 
+import re
+from pathlib import Path
+
 import pytest
 
 pytest.importorskip("dbt.adapters.duckdb")
 
 from tests.core.ingestion.mapping.conftest import (  # noqa: E402
+    CHAIR_ELECT_ROLE_LINE,
     DEFAULT_CROSSWALK,
     DEFAULT_OVERLAY,
     DEFAULT_ROLE_TYPES,
@@ -29,6 +33,7 @@ from tests.core.ingestion.mapping.conftest import (  # noqa: E402
     R5,
     R6,
     R7,
+    R8,
     SEAT_ELECT,
     crosswalk_row,
     fixture_csv,
@@ -281,3 +286,31 @@ def test_a_translated_type_is_still_checked_against_pms_vocabulary(build):
     )
 
     assert UNKNOWN_TYPE in built.warnings
+
+
+def test_a_projected_committee_officer_role_is_a_create_of_its_elect_type(build):
+    """#1011 (usa-wa#676): a caucus's projected chair is a role of its own on the
+    committee, typed `committee_chair_elect`; PM carries the type, so it is planned."""
+    built = build(datasets={"roles": fixture_csv("roles", add=[CHAIR_ELECT_ROLE_LINE])})
+
+    assert _by_producer(built, ROLES)[R8] == (
+        None,
+        R8,
+        O1,
+        "committee_chair_elect",
+        None,
+        None,
+        "Chair-elect",
+    )
+    assert UNKNOWN_TYPE not in built.warnings
+
+
+_SEED_SLUG_RE = re.compile(r"\(\s*'01KX\w+',\s*'(\w+)'")
+
+
+def test_the_fixture_vocabulary_is_seeded_in_pm():
+    """The fixture stands in for PM's role_types export, so every slug it carries
+    must be one schema.sql seeds: else a build passes here and refuses in production."""
+    seeded = set(_SEED_SLUG_RE.findall(Path("src/core/schema.sql").read_text()))
+    assert {"state_senator", "committee_member"} <= seeded
+    assert {slug for _id, slug, *_ in DEFAULT_ROLE_TYPES} <= seeded

@@ -63,6 +63,8 @@ An empty or whitespace-only `qualifier` counts as **absent** on both paths — i
 
 **Member-elect types (#883, usa-wa#600):** `state_representative_elect` and `state_senator_elect` mirror their seats' flags. A 2026 winner holds a `seat-elect:` role of that type from election day to the day before the term opens (2026-11-03 → 2027-01-10): the assignment is not current, and their seat assignment starts 2027-01-11. A re-elected incumbent holds the seat and the seat-elect role at once, two roles, never an occupancy overlap.
 
+**Projected committee officer types (#1011, usa-wa#676):** `committee_chair_elect`, `committee_vice_chair_elect`, `committee_ranking_member_elect` and `committee_assistant_ranking_member_elect` mirror their officers' flags (all `false`, `shared`). A caucus's pick for a 2027-28 committee office holds a role of its own on the committee (`Chair-elect`, `Vice Chair-elect, Operating`), dated from election day to the eve of day one (2026-11-03 → 2027-01-10), never current. The chamber's vote on day one is the officer role's span; nothing links the two but the member and the committee.
+
 ```jsonc
 {
   "data": [

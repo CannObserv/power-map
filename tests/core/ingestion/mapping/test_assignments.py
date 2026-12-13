@@ -16,6 +16,7 @@ import pytest
 pytest.importorskip("dbt.adapters.duckdb")
 
 from tests.core.ingestion.mapping.conftest import (  # noqa: E402
+    CHAIR_ELECT_ROLE_LINE,
     DEFAULT_CROSSWALK,
     DEFAULT_OVERLAY,
     P1,
@@ -23,8 +24,11 @@ from tests.core.ingestion.mapping.conftest import (  # noqa: E402
     R1,
     R2,
     R5,
+    R8,
     RA1,
     RA2,
+    SPAN_CHAIR_ELECT,
+    SPAN_CHAIR_ELECT_LINE,
     SPAN_CLOSED,
     SPAN_ELECT,
     SPAN_ELECT_LINE,
@@ -201,3 +205,29 @@ def test_an_anchored_span_on_an_unbound_role_is_kept_and_named(build):
 
     assert _by_span(built, SPANS)[SPAN_ELECT][:4] == (anchored, SPAN_ELECT, P1, None)
     assert "unresolved_assignment_roles" in built.warnings
+
+
+def test_a_projected_committee_officer_span_is_a_closed_tenure_never_current(build):
+    """#1011 (usa-wa#676): a projection, not a holding. Election day to the eve of
+    day one, `is_active` false, on the projected role, not the officer role."""
+    built = build(
+        datasets={
+            "roles": fixture_csv("roles", add=[CHAIR_ELECT_ROLE_LINE]),
+            "assignments": fixture_csv("assignments", add=[SPAN_CHAIR_ELECT_LINE]),
+        }
+    )
+
+    assert _by_span(built, SPANS)[SPAN_CHAIR_ELECT] == (
+        None,
+        SPAN_CHAIR_ELECT,
+        P1,
+        R8,
+        date(2026, 11, 3),
+    )
+    assert _by_span(built, DATES)[SPAN_CHAIR_ELECT] == (
+        None,
+        SPAN_CHAIR_ELECT,
+        date(2026, 11, 3),
+        date(2027, 1, 10),
+        False,
+    )
