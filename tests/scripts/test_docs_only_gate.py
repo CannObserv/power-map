@@ -132,7 +132,11 @@ def test_no_command_is_a_usage_error(repo: Path):
 # --- why a docs-only commit can skip them ------------------------------------
 
 # Comments name docs (the Vitest conventions, design docs); reading one is code.
-JS_COMMENT = re.compile(r"/\*.*?\*/|^\s*//.*$", re.S | re.M)
+# Strings match first and are kept, so a `/*` or `//` inside one opens no comment.
+JS_STRING_OR_COMMENT = re.compile(
+    r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|/\*.*?\*/|//[^\n]*""",
+    re.S,
+)
 SH_COMMENT = re.compile(r"^\s*#.*$", re.M)
 # A line naming a doc inside a temp fixture (a README.md the fixture writes).
 SH_FIXTURE = re.compile(r"\$\{?(FAKE_\w+|BATS_TEST_TMPDIR|src)\b")
@@ -140,7 +144,7 @@ SH_REPO = re.compile(r"repo_root|\$\{?(ROOT|REPO_ROOT|PROJECT_ROOT)\b")
 
 
 def _js_doc_reads(text: str) -> list[str]:
-    code = JS_COMMENT.sub("", text)
+    code = JS_STRING_OR_COMMENT.sub(lambda m: m.group(1) or "", text)
     return [line for line in code.splitlines() if ct.DOC_READ.search(line)]
 
 
@@ -159,6 +163,9 @@ def _sh_doc_reads(text: str) -> list[str]:
         'const md = fs.readFileSync("docs/UI.md", "utf8");',
         "const p = path.join(root, 'docs', 'UI.md');",
         "load(`${ROOT}/AGENTS.md`); // a trailing comment",
+        # A /* inside a string opens no comment (eslint-config.test.js names `vitest/*`).
+        "it('enables every vitest/* rule', () => {\n  read('docs/UI.md');\n});\n/* later */",
+        "const url = 'http://example.invalid'; read('docs/UI.md');",
     ],
 )
 def test_the_js_sweep_sees_a_doc_read(text: str):
