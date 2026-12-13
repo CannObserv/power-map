@@ -27,7 +27,7 @@ def main(command: list[str]) -> int:
         return 2
     staged = staged_paths()
     if docs_only(staged):
-        print(f"docs_only_gate: {len(staged)} staged doc(s), docs-only; skipping {command[0]}")
+        print(f"docs_only_gate: {len(staged)} staged path(s), docs-only; skipped")
         return 0
     sys.stdout.flush()
     os.execvp(command[0], command)
