@@ -280,6 +280,8 @@ models:
           - not_null:
               config:
                 severity: warn
+      - name: start_date
+        description: The start PM stores — valid_from, or valid_from_latest for a projected committee officer (committee-*-elect), usa-wa#727's one-date rule (#1011).
       - name: membership_type
         description: Halts on a blank or unknown value (#671) — usa-wa declares the enum closed and non-null, so a new value is a contract change to map, never a row to guess at.
         tests:
