@@ -9,6 +9,8 @@
 -- valid_from_latest] is the window the decision fell in, and usa-wa's contract
 -- has a one-date consumer take valid_from_latest where it differs. Member-elect
 -- spans (chamber-*-elect) keep valid_from: their members are elected that day.
+-- A valid_from_latest past valid_to is ignored: PM has no start <= end CHECK, so
+-- taking it would land an inverted tenure silently (CR 1).
 with spans as (
     select
         nullif(trim(span_key), '') as span_key,
@@ -30,7 +32,11 @@ select
     valid_to,
     membership_type,
     case
-        when span_kind like 'committee-%-elect' then coalesce(valid_from_latest, valid_from)
+        when
+            span_kind like 'committee-%-elect'
+            and valid_from_latest is not null
+            and (valid_to is null or valid_from_latest <= valid_to)
+            then valid_from_latest
         else valid_from
     end as start_date
 from spans

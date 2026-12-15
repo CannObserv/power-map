@@ -242,13 +242,16 @@ def test_a_projected_committee_officer_span_is_a_closed_tenure_never_current(bui
     [
         ("2026-12-04", "2026-12-04", date(2026, 12, 4)),  # a dated decision (HDC)
         ("2026-11-03", "", date(2026, 11, 3)),  # no window end published
+        ("2026-11-03", "2027-02-01", date(2026, 11, 3)),  # named after the span ends
     ],
 )
 def test_a_projected_officer_span_falls_back_to_valid_from(
     build, valid_from, valid_from_latest, start
 ):
     """#1011 (usa-wa#727): `valid_from_latest` moves the start only where it is
-    published and differs; otherwise the officer-elect span keeps `valid_from`."""
+    published and differs, and never past `valid_to` — PM has no start <= end
+    CHECK, so an inverted tenure would land silently (CR 1); otherwise the
+    officer-elect span keeps `valid_from`."""
     line = SPAN_CHAIR_ELECT_LINE.replace(
         "2026-11-03,2027-01-10,false", f"{valid_from},2027-01-10,false"
     ).replace("dated,dated,2026-12-01,", f"dated,dated,{valid_from_latest},")
