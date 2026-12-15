@@ -252,9 +252,11 @@ def test_a_projected_officer_span_falls_back_to_valid_from(
     published and differs, and never past `valid_to` — PM has no start <= end
     CHECK, so an inverted tenure would land silently (CR 1); otherwise the
     officer-elect span keeps `valid_from`."""
-    line = SPAN_CHAIR_ELECT_LINE.replace(
-        "2026-11-03,2027-01-10,false", f"{valid_from},2027-01-10,false"
-    ).replace("dated,dated,2026-12-01,", f"dated,dated,{valid_from_latest},")
+    # By column name, not text replacement: a fixture reshaped under it fails here (CR 2).
+    header = fixture_csv("assignments").splitlines()[0].split(",")
+    fields = dict(zip(header, SPAN_CHAIR_ELECT_LINE.split(","), strict=True))
+    fields.update(valid_from=valid_from, valid_from_latest=valid_from_latest)
+    line = ",".join(fields[column] for column in header)
     built = build(
         datasets={
             "roles": fixture_csv("roles", add=[CHAIR_ELECT_ROLE_LINE]),
