@@ -22,7 +22,7 @@ select
     s.span_key as producer_id,
     s.entity_id as person_producer_id,
     r.entity_id as role_producer_id,
-    s.valid_from as start_date
+    s.start_date
 from {{ ref('stg_usa_wa__assignments') }} as s
 left join {{ ref('stg_usa_wa__roles') }} as r on r.role_key = s.role_key
 left join pm on pm.producer_id = s.span_key

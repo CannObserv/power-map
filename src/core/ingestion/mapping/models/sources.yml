@@ -50,7 +50,9 @@ sources:
           # 1.8.0 (usa-wa 2.1.0, #671) appends `start_basis`, `end_basis`,
           # `valid_from_latest`, `valid_to_earliest` and `membership_type`. Staging
           # names its columns, so the re-pin maps none of them; `membership_type`
-          # lands with #671's seat model, and PM stores no interval tiers.
+          # lands with #671's seat model, and PM stores no interval tiers. The one
+          # exception: a committee-*-elect span starts at `valid_from_latest`
+          # (usa-wa#727's one-date rule, #1011; stg_usa_wa__assignments).
           contract_hash: "sha256:4df074c4b94d32821685c1536cfb2d597ffafa23aae95ac5e29ef1037fff496e"
       - name: roles
         meta:

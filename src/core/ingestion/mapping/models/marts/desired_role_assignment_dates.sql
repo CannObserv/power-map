@@ -28,7 +28,7 @@ mapped as (
     select
         d.pm_id,
         d.producer_id,
-        s.valid_from as start_date,
+        s.start_date,
         s.valid_to as end_date,
         s.valid_to is null as is_current
     from {{ ref('desired_role_assignments') }} as d

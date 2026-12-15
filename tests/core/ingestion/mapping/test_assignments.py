@@ -173,7 +173,9 @@ def _elect(entity_id: str = R5) -> dict[str, str]:
 
 def test_a_member_elect_span_is_a_closed_tenure_on_its_seat_elect_role(build):
     """#883 (usa-wa#600): elected 2026-11-03, the day before the term opens its end;
-    `is_active` false, so PM's row is not current."""
+    `is_active` false, so PM's row is not current. A member-elect starts on election
+    day even though its `valid_from_latest` (2026-11-25) differs: usa-wa#727's
+    one-date rule is the committee officers' alone (#1011)."""
     built = build(datasets=_elect())
 
     assert _by_span(built, SPANS)[SPAN_ELECT] == (None, SPAN_ELECT, P1, R5, date(2026, 11, 3))
@@ -208,8 +210,10 @@ def test_an_anchored_span_on_an_unbound_role_is_kept_and_named(build):
 
 
 def test_a_projected_committee_officer_span_is_a_closed_tenure_never_current(build):
-    """#1011 (usa-wa#676): a projection, not a holding. Election day to the eve of
-    day one, `is_active` false, on the projected role, not the officer role."""
+    """#1011 (usa-wa#676): a projection, not a holding. Closed on the eve of day
+    one, `is_active` false, on the projected role, not the officer role. It starts
+    at `valid_from_latest`, not election day: usa-wa#727 — a caucus decides its
+    officers after the election, and a one-date consumer takes the window's end."""
     built = build(
         datasets={
             "roles": fixture_csv("roles", add=[CHAIR_ELECT_ROLE_LINE]),
@@ -222,12 +226,43 @@ def test_a_projected_committee_officer_span_is_a_closed_tenure_never_current(bui
         SPAN_CHAIR_ELECT,
         P1,
         R8,
-        date(2026, 11, 3),
+        date(2026, 12, 1),
     )
     assert _by_span(built, DATES)[SPAN_CHAIR_ELECT] == (
         None,
         SPAN_CHAIR_ELECT,
-        date(2026, 11, 3),
+        date(2026, 12, 1),
         date(2027, 1, 10),
         False,
     )
+
+
+@pytest.mark.parametrize(
+    ("valid_from", "valid_from_latest", "start"),
+    [
+        ("2026-12-04", "2026-12-04", date(2026, 12, 4)),  # a dated decision (HDC)
+        ("2026-11-03", "", date(2026, 11, 3)),  # no window end published
+        ("2026-11-03", "2027-02-01", date(2026, 11, 3)),  # named after the span ends
+    ],
+)
+def test_a_projected_officer_span_falls_back_to_valid_from(
+    build, valid_from, valid_from_latest, start
+):
+    """#1011 (usa-wa#727): `valid_from_latest` moves the start only where it is
+    published and differs, and never past `valid_to` — PM has no start <= end
+    CHECK, so an inverted tenure would land silently (CR 1); otherwise the
+    officer-elect span keeps `valid_from`."""
+    # By column name, not text replacement: a fixture reshaped under it fails here (CR 2).
+    header = fixture_csv("assignments").splitlines()[0].split(",")
+    fields = dict(zip(header, SPAN_CHAIR_ELECT_LINE.split(","), strict=True))
+    fields.update(valid_from=valid_from, valid_from_latest=valid_from_latest)
+    line = ",".join(fields[column] for column in header)
+    built = build(
+        datasets={
+            "roles": fixture_csv("roles", add=[CHAIR_ELECT_ROLE_LINE]),
+            "assignments": fixture_csv("assignments", add=[line]),
+        }
+    )
+
+    assert _by_span(built, SPANS)[SPAN_CHAIR_ELECT][4] == start
+    assert _by_span(built, DATES)[SPAN_CHAIR_ELECT][2] == start

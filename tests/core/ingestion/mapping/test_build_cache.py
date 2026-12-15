@@ -20,7 +20,10 @@ FULL_PARSE = "Unable to do partial parsing"
 def test_the_session_full_parses_once(build):
     build()
     build(crosswalk=DEFAULT_CROSSWALK[:-1])
-    log = (build.target / "logs" / "dbt.log").read_text()
+    # dbt rotates dbt.log at 10 MB (five backups): a full tier's builds rotate it
+    # more than once, so the session's one full parse may sit in a backup (#1011).
+    logs = sorted((build.target / "logs").glob("dbt.log*"))
+    log = "".join(p.read_text() for p in logs)
     assert (build.target / "partial_parse.msgpack").is_file()
     assert log.count(FULL_PARSE) == 1
 
