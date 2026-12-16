@@ -17,7 +17,9 @@ The rest are pure parses of the file:
   ``expired-exception`` one at its review-by date. Neither makes the host
   report-only, and the probe reports each at every run until the line is
   changed. A prune's review-by date is its soak, so its expiry is the cue
-  for the next stage, not a fault. Every other finding reds.
+  for the next stage, not a fault: a ``disabled:`` or ``removed:`` stage's is
+  its own kind, ``soak-ended`` (gregoryfoster/skills#636), which the skill says
+  a knob guard must allow too. Every other finding reds.
 - **The one health line checks ``/ready``**, not ``/health``: the managed DB is
   gated on the egress IP, which can rotate across a reboot (#410), and only
   ``/ready`` reaches the DB.
@@ -68,7 +70,8 @@ HOST = "power-map"
 RUN_TIME = timedelta(minutes=1)
 
 # Findings a dated line raises once its date passes: reminders, not faults.
-DATED_KINDS = {"past-window", "expired-exception"}
+# soak-ended (skills#636): a prune stage's soak is over, so the next stage is due.
+DATED_KINDS = {"past-window", "expired-exception", "soak-ended"}
 
 # The owner's prunes (2026-11-13): the stage each has reached.
 PRUNED = {"docker": "disabled", "nginx": "disabled", "fwupd": "disabled"}
@@ -156,6 +159,10 @@ def test_the_knob_reads_clean() -> None:
     knob = _read_knob()
     findings = [f for f in knob["findings"] if f["kind"] not in DATED_KINDS]
     assert findings == []
+    # A soak ends only for a stage this repo declared, never another line.
+    stages = tuple(f"exception {stage}:{name} " for name, stage in PRUNED.items())
+    soaks = [f["message"] for f in knob["findings"] if f["kind"] == "soak-ended"]
+    assert all(m.startswith(stages) for m in soaks), soaks
     assert knob["report_only"] is False, knob["report_only_reasons"]
     assert knob["class"]["value"] == "production"
     assert knob["posture"]["value"] == "scheduled"
