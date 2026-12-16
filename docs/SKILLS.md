@@ -77,7 +77,7 @@ To add a new external skill repo: follow the `managing-skills` skill.
 | `reviewing-code-python-fastapi` | `gregoryfoster-skills` | CR, code review, perform a review |
 | `reviewing-architecture` | `gregoryfoster-skills` | AR, architecture review, architectural review |
 | `enforcing-architecture` | `gregoryfoster-skills` | add a fitness function, enforce this contract, lock this rule |
-| `shipping-work` | `gregoryfoster-skills` | ship it, push GH, close GH, wrap up |
+| `shipping-work` | `gregoryfoster-skills` | ship it, push GH, close GH, wrap up ⁵ |
 | `brainstorming` | `obra-superpowers` | description-driven¹ |
 | `systematic-debugging` | `obra-superpowers` | description-driven¹ |
 | `verification-before-completion` | `obra-superpowers` | description-driven¹ |
@@ -112,6 +112,8 @@ adopted here. Details → `docs/DEVELOPMENT.md` § Development.
 ³ **Initializers — power-map is long past bootstrap.** Neither is for setting this project up again. `init-socraticode` is linked for its **audit re-run** (`references/audit-rerun.md`): every phase is idempotent, so re-running it re-validates the policy block, manifest, hooks and graph yield, and is the only thing that catches a manifest the server silently rejected. `init-project-fastapi` is linked for its reference docs, which are the written form of several conventions this repo already follows. A re-run replaces `docs/SOCRATICODE.md` **only between its `<!-- BEGIN socraticode-doc -->` / `<!-- END socraticode-doc -->` markers** (skills#210, adopted in #463) — the `## Repo-specific notes` section below `END` survives. Above it there is nothing left to lose either: no local corrections remain, and `tests/test_socraticode_doc_parity.py` reds if the markers go missing, if § Prefetch or § Graph health drifts from the pinned template (the two sections the retirements rest on; the rest of the span is left to a re-run), or if a divergence block reappears unguarded.
 
 ⁴ **`using-mayfly-chat` (#564)** — needs Node.js ≥18 (the wrapper exits `4` without it). The channel URL is read, write **and delete** access: never commit it anywhere. `tests/test_no_channel_urls.py` reds on one in a tracked file; for untracked output, run the skill's `references/security.md` leak check. `tests/test_skills_listing.py` keeps this table, `skills/` and `.claude/skills/` in step.
+
+⁵ **`shipping-work` merge knobs.** `.skills/merge_mode` `pr` (#784): work reaches `main` only through a PR. `.skills/pr_merge` `on-green` (#1023, skills#760): a ship merges its own PR once every check on its head is green (`pr-merge.sh merge`, `--match-head-commit`). The pull still asks: `pr-merge.sh wait-main` needs a push-triggered check on the merge commit, and `gate.yml` has none until #1025, so it exits 3. Restarts keep `.skills/pre_restart`. Both knobs are read from the primary checkout; guards `tests/test_merge_mode_knob.py`, `tests/test_pr_merge_knob.py`.
 
 ## SocratiCode MCP Tools
 
