@@ -58,19 +58,19 @@ origin deb.nodesource.com follow
 origin cli.github.com follow
 
 # --- prunes (owner, 2026-11-13) --------------------------------------------
-# Each disable ran 2026-11-13 (prune.sh, run dirs /var/backups/patching-hosts-
-# prune-<name>). The review-by date is the soak: past it, prune-plan.sh names
-# the next stage, and this line changes with it (references/pruning.md).
-# Docker (docker.io, containerd, runc): unused since #568; exedev is still in
-# the docker group until the remove or purge drops it.
-exception disabled:docker 2026-12-13 unused since 568; units masked, remove after the soak
+# Each disable ran 2026-11-13 and each purge 2026-12-16 (#804; prune.sh, run
+# dirs /var/backups/patching-hosts-prune-<name>). A purged: line has no next
+# stage: it stays until the base image stops shipping the component, and its
+# date is a recheck, not a soak (references/pruning.md).
+# Docker (docker.io, containerd, runc): unused since #568. The purge dropped
+# exedev from the docker group and deleted the group.
+exception purged:docker 2027-03-16 unused since 568; purged with its group, base image may still ship it
 # nginx: inactive since at least 2026-09-29; nothing proxies the API.
-exception disabled:nginx 2026-12-13 unused; units masked, remove after the soak
+exception purged:nginx 2027-03-16 unused; purged with /var/log/nginx, base image may still ship it
 # fwupd: no firmware on a VM. The exeuntu image masks its units and deletes its
-# motd conffile, so a new fwupd stops unattended-upgrade at a conffile prompt.
-# Held until the purge (prune.sh --release-hold) so it can't stop the lane.
-exception disabled:fwupd 2026-12-13 no firmware on a VM; image-masked, purge after the soak
-exception held:fwupd 2026-12-13 conffile prompt stops the maintenance lane until the purge
+# motd conffile, so a new fwupd stopped unattended-upgrade at a conffile prompt.
+# It was held while it soaked; the purge released the hold.
+exception purged:fwupd 2027-03-16 no firmware on a VM; purged, base image may still ship it
 
 # --- exceptions -----------------------------------------------------------
 # The restarter scan can't follow a uv-run module. None of these starts or
