@@ -2,5 +2,6 @@
 # gregoryfoster/skills#760; operator, 2026-12-16). The pull into the main
 # checkout still waits on `pr-merge.sh wait-main`, which asks first (exit 3)
 # while gate.yml has no push trigger (#1025). Read from the primary checkout.
-# Docs: docs/SKILLS.md, footnote ⁵. Guard: tests/test_pr_merge_knob.py.
+# Docs: docs/SKILLS.md § Available Skills, the shipping-work row's footnote.
+# Guard: tests/test_pr_merge_knob.py.
 on-green
