@@ -30,9 +30,10 @@ The rest are pure parses of the file:
   there's nothing local to dump. ``image-owner`` would publish a private
   repo's name from this public one (gregoryfoster/skills#350).
 - **Docker, nginx and fwupd are pruned, not kept** (owner, 2026-11-13): each
-  stage that ran is declared, and none is ``keep:``. fwupd is also held, so
-  its conffile prompt (the exeuntu image deletes the file) can't stop the
-  maintenance lane while the prune soaks.
+  stage that ran is declared, and none is ``keep:``. All three are purged
+  (2026-12-16, #804). fwupd was held while it soaked, so its conffile prompt
+  (the exeuntu image deletes the file) couldn't stop the maintenance lane; the
+  purge released the hold, so the knob holds nothing for it.
 - **Every ``uv run`` timer service is declared not a restarter.** The probe's
   restarter scan can't follow a ``uv run`` module, so each is a finding until
   the knob says it only audits or reports. Adding a timer without its line reds.
@@ -73,8 +74,9 @@ RUN_TIME = timedelta(minutes=1)
 # soak-ended (skills#636): a prune stage's soak is over, so the next stage is due.
 DATED_KINDS = {"past-window", "expired-exception", "soak-ended"}
 
-# The owner's prunes (2026-11-13): the stage each has reached.
-PRUNED = {"docker": "disabled", "nginx": "disabled", "fwupd": "disabled"}
+# The owner's prunes (2026-11-13): the stage each has reached. A purged: line
+# has no next stage; its date is a recheck, not a soak.
+PRUNED = {"docker": "purged", "nginx": "purged", "fwupd": "purged"}
 
 # Third-party apt origins on this host, each by its site.
 ORIGINS = {"pkgs.tailscale.com", "deb.nodesource.com", "cli.github.com"}
@@ -270,8 +272,8 @@ def test_the_prunes_are_declared_and_none_is_kept() -> None:
         assert f"keep:{name}" not in keys
 
 
-def test_fwupd_is_held_while_it_soaks() -> None:
-    assert "held:fwupd" in _exceptions()
+def test_fwupd_is_not_held_once_purged() -> None:
+    assert "held:fwupd" not in _exceptions()
 
 
 def test_each_third_party_origin_is_followed() -> None:
