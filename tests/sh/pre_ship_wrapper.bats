@@ -438,6 +438,18 @@ no_bats_ran() {
     [[ "$output" == *"bats: FAILED"* ]]
 }
 
+@test "exit 1 with no failed test (npm: missing script) is no verdict: exit 2, before any tier or gate" {
+    commit_change src/templates/admin/page.html '<p>more</p>'
+    export STUB_NPM_TEST_SH_RC=1 STUB_NPM_TEST_SH_OUTPUT='npm error Missing script: "test:sh"'
+    run_wrapper
+    [ "$status" -eq 2 ]
+    bats_ran_once
+    no_tiers_ran
+    [ ! -s "$DELEGATE_LOG" ]
+    [[ "$output" == *"reached no verdict"* ]]
+    [[ "$output" != *"bats: FAILED"* ]]
+}
+
 @test "a bats suite that reaches no verdict (bats missing: 127) is exit 2, before any tier or gate" {
     commit_change src/templates/admin/page.html '<p>more</p>'
     export STUB_NPM_TEST_SH_RC=127

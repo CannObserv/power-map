@@ -178,20 +178,31 @@ say "$REASON"
 
 # --- The bats suite (#1012) -------------------------------------------------------
 
-# Exit 0 pass, 1 a failed test; anything else reached no verdict (127: no npm,
-# or no bats under node_modules) and stops here, as infrastructure.
+# Exit 0 pass, 1 with a TAP `not ok` line a failed test; anything else reached
+# no verdict and stops here, as infrastructure: 127 (no npm, or no bats under
+# node_modules), or 1 from npm or bats themselves (a missing script or tests/sh).
 BATS_RC=0
+BATS_LOG=$(mktemp) || {
+    echo "bats: mktemp failed; nothing ran" >&2
+    exit 2
+}
 echo "bats: running npm run test:sh"
-npm run test:sh
-rc=$?
+npm run test:sh 2>&1 | tee "$BATS_LOG"
+rc=${PIPESTATUS[0]}
+verdict=none
 case "$rc" in
-    0) echo "bats: green" ;;
-    1)
+    0) verdict=pass ;;
+    1) grep -Eq '^not ok [0-9]' "$BATS_LOG" && verdict=fail ;;
+esac
+rm -f "$BATS_LOG"
+case "$verdict" in
+    pass) echo "bats: green" ;;
+    fail)
         BATS_RC=1
         echo "bats: FAILED. The rest of the gate runs anyway, so one run shows everything."
         ;;
     *)
-        echo "bats: npm run test:sh reached no verdict (exit $rc); nothing else ran" >&2
+        echo "bats: npm run test:sh reached no verdict (exit $rc, no failed test); nothing else ran" >&2
         exit 2
         ;;
 esac
