@@ -12,9 +12,12 @@
 #   - never run two at once on the shared test DB (a flock under the git
 #     common dir), and hold the lock only for the tiers;
 #   - hand off to the vendored gate, whose exit code is the wrapper's on a
-#     green a11y step; still run it after an a11y failure, and exit 1.
+#     green a11y step; still run it after an a11y failure, and exit 1;
+#   - run the bats suite once on every no-argument ship (#1012), on both paths,
+#     with the same contract as a tier: red is exit 1 and the gate still runs.
 #
-# Hermetic: `uv` is the tests/sh/stubs/uv shim, the vendored gate is a stub
+# Hermetic: `uv` and `npm` are tests/sh/stubs shims (the npm one is also what
+# keeps the wrapper from running this suite again), the vendored gate is a stub
 # written into a throwaway repo under $BATS_TEST_TMPDIR, and git is real but
 # confined there. No DB, no browser, no network.
 
@@ -26,6 +29,8 @@ setup() {
     PATH="$BATS_TEST_DIRNAME/stubs:$PATH"
     export PATH
     export STUB_UV_CALL_LOG="$BATS_TEST_TMPDIR/uv-calls.log"
+    export STUB_NPM_CALL_LOG="$BATS_TEST_TMPDIR/npm-calls.log"
+    export STUB_NPM_TEST_SH_RC=0
     export STUB_UV_GUARD_RC=0
     export STUB_UV_LXML_RC=0
     export STUB_UV_BROWSER_RC=0
@@ -93,6 +98,15 @@ no_tiers_ran() {
 
 delegate_ran() {
     [ "$(call_count "$DELEGATE_LOG" '^DELEGATE')" -eq 1 ]
+}
+
+bats_ran_once() {
+    [ "$(call_count "$STUB_NPM_CALL_LOG" '^npm run test:sh$')" -eq 1 ] &&
+        [ "$(call_count "$STUB_NPM_CALL_LOG" '^npm ')" -eq 1 ]
+}
+
+no_bats_ran() {
+    [ "$(call_count "$STUB_NPM_CALL_LOG" '^npm ')" -eq 0 ]
 }
 
 # --- scope --------------------------------------------------------------------
@@ -334,6 +348,7 @@ delegate_ran() {
     run_wrapper --help
     [ "$status" -eq 0 ]
     no_tiers_ran
+    no_bats_ran
     grep -q 'args=\[--help\]' "$DELEGATE_LOG"
     [[ "$output" == *"PRE_SHIP_A11Y"* ]]
 }
@@ -347,6 +362,105 @@ delegate_ran() {
     [[ "$output" == *"git submodule update --init"* ]]
 }
 
+# --- the bats suite (#1012) -------------------------------------------------------
+
+@test "a non-admin ship runs the bats suite once, then the vendored gate" {
+    commit_change src/core/thing.py 'y = 2'
+    run_wrapper
+    [ "$status" -eq 0 ]
+    bats_ran_once
+    delegate_ran
+}
+
+@test "an admin ship runs the bats suite once, before the preflight and the tiers" {
+    commit_change src/templates/admin/page.html '<p>more</p>'
+    # One log for both shims, so it records their order.
+    export STUB_NPM_CALL_LOG="$STUB_UV_CALL_LOG"
+    run_wrapper
+    [ "$status" -eq 0 ]
+    bats_ran_once
+    tiers_ran
+    delegate_ran
+    [ "$(head -n 1 "$STUB_UV_CALL_LOG")" = "npm run test:sh" ]
+}
+
+@test "the bats suite runs before the a11y lock is taken, so a held lock never blocks it" {
+    commit_change src/templates/admin/page.html '<p>more</p>'
+    exec 8>>"$LOCK"
+    flock 8
+    PRE_SHIP_A11Y_LOCK_WAIT=1 run_wrapper
+    exec 8>&-
+    [ "$status" -eq 2 ]
+    bats_ran_once
+    no_tiers_ran
+}
+
+@test "a red bats suite on a non-admin ship is exit 1, and the vendored gate still runs" {
+    commit_change src/core/thing.py 'y = 2'
+    export STUB_NPM_TEST_SH_RC=1
+    run_wrapper
+    [ "$status" -eq 1 ]
+    bats_ran_once
+    delegate_ran
+    [[ "$output" == *"bats: FAILED"* ]]
+}
+
+@test "a red bats suite on an admin ship is exit 1, after the tiers and the gate" {
+    commit_change src/templates/admin/page.html '<p>more</p>'
+    export STUB_NPM_TEST_SH_RC=1
+    run_wrapper
+    [ "$status" -eq 1 ]
+    bats_ran_once
+    tiers_ran
+    delegate_ran
+    [[ "$output" == *"bats: FAILED"* ]]
+}
+
+@test "a red bats suite and a red tier are exit 1, with the gate run once" {
+    commit_change src/templates/admin/page.html '<p>more</p>'
+    export STUB_NPM_TEST_SH_RC=1
+    export STUB_UV_LXML_RC=1 STUB_UV_LXML_OUTPUT="1 failed, 197 passed in 14.0s"
+    run_wrapper
+    [ "$status" -eq 1 ]
+    bats_ran_once
+    delegate_ran
+    [[ "$output" == *"bats: FAILED"* ]]
+    [[ "$output" == *"a11y: FAILED"* ]]
+}
+
+@test "a red bats suite and a gate tooling failure is exit 2" {
+    commit_change src/core/thing.py 'y = 2'
+    export STUB_NPM_TEST_SH_RC=1 STUB_DELEGATE_RC=2
+    run_wrapper
+    [ "$status" -eq 2 ]
+    bats_ran_once
+    delegate_ran
+    [[ "$output" == *"bats: FAILED"* ]]
+}
+
+@test "exit 1 with no failed test (npm: missing script) is no verdict: exit 2, before any tier or gate" {
+    commit_change src/templates/admin/page.html '<p>more</p>'
+    export STUB_NPM_TEST_SH_RC=1 STUB_NPM_TEST_SH_OUTPUT='npm error Missing script: "test:sh"'
+    run_wrapper
+    [ "$status" -eq 2 ]
+    bats_ran_once
+    no_tiers_ran
+    [ ! -s "$DELEGATE_LOG" ]
+    [[ "$output" == *"reached no verdict"* ]]
+    [[ "$output" != *"bats: FAILED"* ]]
+}
+
+@test "a bats suite that reaches no verdict (bats missing: 127) is exit 2, before any tier or gate" {
+    commit_change src/templates/admin/page.html '<p>more</p>'
+    export STUB_NPM_TEST_SH_RC=127
+    run_wrapper
+    [ "$status" -eq 2 ]
+    bats_ran_once
+    no_tiers_ran
+    [ ! -s "$DELEGATE_LOG" ]
+    [[ "$output" == *"bats:"*"127"* ]]
+}
+
 # --- refused knob values ---------------------------------------------------------
 
 @test "PRE_SHIP_A11Y=off is refused with exit 2, CI=true or not (#762)" {
@@ -356,9 +470,20 @@ delegate_ran() {
         CI="$ci" PRE_SHIP_A11Y=off run_wrapper
         [ "$status" -eq 2 ]
         no_tiers_ran
+        no_bats_ran
         [ ! -s "$DELEGATE_LOG" ]
         [[ "$output" == *"is not on or unset"* ]]
     done
+}
+
+@test "a bad PRE_SHIP_A11Y_LOCK_WAIT is refused with exit 2, before the bats suite" {
+    commit_change src/templates/admin/page.html '<p>more</p>'
+    PRE_SHIP_A11Y_LOCK_WAIT=soon run_wrapper
+    [ "$status" -eq 2 ]
+    no_bats_ran
+    no_tiers_ran
+    [ ! -s "$DELEGATE_LOG" ]
+    [[ "$output" == *"is not a whole number"* ]]
 }
 
 @test "an unknown PRE_SHIP_A11Y value is refused with exit 2" {
