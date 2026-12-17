@@ -183,7 +183,9 @@ def test_a_push_run_has_its_own_group() -> None:
 def test_every_pr_runs_the_gate() -> None:
     """No path filter. Replayed over the 151 PRs merged in the 90 days to 2026-11-06:
     3 were Markdown-only and all 3 changed a doc the unit suite reads
-    (test_context_surface, test_doc_sensitive_paths, ...): 3 skips, 3 false skips."""
+    (test_context_surface, test_doc_sensitive_paths, ...): 3 skips, 3 false skips.
+    And `gate` is a required check (#1025): a PR a filter skips never reports it, so
+    it stays BLOCKED."""
     assert not (_triggers().get("pull_request") or {}), "pull_request takes no filter"
 
 
