@@ -176,6 +176,12 @@ esac
 
 say "$REASON"
 
+# What the tiers need, refused before the bats suite spends its time.
+if [[ $RUN -eq 1 ]]; then
+    command -v flock >/dev/null 2>&1 || die "flock not found (util-linux); the tiers can't be serialized"
+    [[ "$LOCK_WAIT" =~ ^[0-9]+$ ]] || die "PRE_SHIP_A11Y_LOCK_WAIT='$LOCK_WAIT' is not a whole number of seconds"
+fi
+
 # --- The bats suite (#1012) -------------------------------------------------------
 
 # Exit 0 pass, 1 with a TAP `not ok` line a failed test; anything else reached
@@ -225,8 +231,6 @@ handoff() {
 
 # --- One run at a time on the shared test DB ------------------------------------
 
-command -v flock >/dev/null 2>&1 || die "flock not found (util-linux); the tiers can't be serialized"
-[[ "$LOCK_WAIT" =~ ^[0-9]+$ ]] || die "PRE_SHIP_A11Y_LOCK_WAIT='$LOCK_WAIT' is not a whole number of seconds"
 COMMON_DIR=$(git rev-parse --path-format=absolute --git-common-dir) || die "can't find the git common dir"
 LOCK="$COMMON_DIR/pre-ship-a11y.lock"
 exec 9>>"$LOCK" || die "can't open $LOCK"

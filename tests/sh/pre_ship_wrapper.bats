@@ -476,6 +476,16 @@ no_bats_ran() {
     done
 }
 
+@test "a bad PRE_SHIP_A11Y_LOCK_WAIT is refused with exit 2, before the bats suite" {
+    commit_change src/templates/admin/page.html '<p>more</p>'
+    PRE_SHIP_A11Y_LOCK_WAIT=soon run_wrapper
+    [ "$status" -eq 2 ]
+    no_bats_ran
+    no_tiers_ran
+    [ ! -s "$DELEGATE_LOG" ]
+    [[ "$output" == *"is not a whole number"* ]]
+}
+
 @test "an unknown PRE_SHIP_A11Y value is refused with exit 2" {
     PRE_SHIP_A11Y=sometimes run_wrapper
     [ "$status" -eq 2 ]
