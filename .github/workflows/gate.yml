@@ -1,6 +1,7 @@
 name: gate
 
-# The DB-free local gate, re-run on every PR, Dependabot's included (#727).
+# The DB-free local gate, re-run on every PR, Dependabot's included (#727),
+# and on every merge commit (#1025).
 # It runs the definition every commit runs, `pre-commit run --all-files`, and
 # never a copied job list, so a PR that skipped the hook (Dependabot, a
 # --no-verify commit, a stale hook) meets the same checks. tests/ci/
