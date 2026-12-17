@@ -1,7 +1,7 @@
 # shipping-work merges its own PR once every check on the head is green (#1023,
 # gregoryfoster/skills#760; operator, 2026-12-16). The pull into the main
-# checkout still waits on `pr-merge.sh wait-main`, which asks first (exit 3)
-# while gate.yml has no push trigger (#1025). Read from the primary checkout.
+# checkout follows once `pr-merge.sh wait-main` sees gate.yml's push run on the
+# merge commit green (#1025). Read from the primary checkout.
 # Docs: docs/SKILLS.md § Available Skills, the shipping-work row's footnote.
 # Guard: tests/test_pr_merge_knob.py.
 on-green

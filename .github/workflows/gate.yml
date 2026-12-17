@@ -1,15 +1,18 @@
 name: gate
 
-# The DB-free local gate, re-run on every PR, Dependabot's included (#727).
+# The DB-free local gate, re-run on every PR, Dependabot's included (#727),
+# and on every merge commit (#1025).
 # It runs the definition every commit runs, `pre-commit run --all-files`, and
 # never a copied job list, so a PR that skipped the hook (Dependabot, a
 # --no-verify commit, a stale hook) meets the same checks. tests/ci/
 # test_gate_workflow.py fails when the two drift. Tier placement:
 # docs/TESTING.md § CI.
 #
-# ADVISORY: not a required status on main (operator decision, 2026-11-06).
-# main is PRs-only since 2026-12-07 (ruleset 28907941, no bypass); the gate
-# stays advisory (#807: census 7469316721, decision 7470664988).
+# REQUIRED on main with strict off (#1025): ruleset 28907941 requires the job
+# `gate (pre-commit, DB-free)`, and a PR may merge while behind main. Each
+# merge commit then gets a push run, which `pr-merge.sh wait-main` waits on
+# before the pull into production. Change the rule by API only: unticking
+# strict in Settings drops the whole rule (CannObserv/broker#182).
 #
 # Measured on the 2-core dev host (2026-11-06): pre-commit --all-files 569 s,
 # the vendored ship gate 491 s. The unit pytest was 474-520 s of either.
@@ -20,18 +23,23 @@ on:
   # No path filter. A Markdown-only PR still changes the unit suite's inputs:
   # replayed over 151 merged PRs, 3 skips, all 3 false.
   pull_request:
+  # Strict is off, so no PR run tested the merge commit; this one does.
+  push:
+    branches: [main]
   workflow_dispatch:
-  # No `push: main`: main is PRs-only (#807). This weekly run checks main's
-  # merged tree, which no PR's run checks.
+  # Drift outside the tree (runner image, dates), on main's tip.
   schedule:
     - cron: "23 6 * * 0"
 
 permissions:
   contents: read
 
-# Cancel a superseded PR push. A scheduled or dispatched run on main finishes.
+# Cancel a superseded PR push. Any other run finishes, and keys on its event and
+# commit: GitHub keeps one pending run per group and cancels the older one, so a
+# ref-keyed group let a second merge or the weekly run cancel a merge commit's
+# push run, which wait-main waits on (CannObserv/watcher#510).
 concurrency:
-  group: gate-${{ github.event.pull_request.number || github.ref }}
+  group: gate-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

@@ -3,9 +3,9 @@
 The operator's decision, 2026-12-16 (#1023, gregoryfoster/skills#760). With the
 knob, `shipping-work`'s `pr-merge.sh merge` waits until every check on the PR's
 head is green twice running, then merges with `--match-head-commit`. The pull
-into the main checkout (production's `WorkingDirectory=`) still waits on
-`pr-merge.sh wait-main`, which needs a push-triggered check on the merge commit;
-`gate.yml` has none, so that step asks first (exit 3) until #1025 adds one.
+into the main checkout (production's `WorkingDirectory=`) waits on
+`pr-merge.sh wait-main`, which needs a push-triggered check on the merge commit:
+`gate.yml`'s push run on `main` (#1025).
 
 Like `.skills/merge_mode`, the skill reads the knob from the **primary**
 checkout, so from a worktree `pr-merge.sh mode` answers about `main`. The seam
