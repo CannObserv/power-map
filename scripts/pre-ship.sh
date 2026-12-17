@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 # scripts/pre-ship.sh: this repo's ship gate (#740). SKILL.md Step 1 resolves it
-# ahead of the vendored gate (skills#301). It runs both a11y tiers when the
-# branch touches the admin surface, then hands off to the vendored gate, which
-# runs everything else. It wraps that gate and copies none of it.
+# ahead of the vendored gate (skills#301). It runs the bats suite (#1012), then
+# both a11y tiers when the branch touches the admin surface, then hands off to
+# the vendored gate, which runs everything else. It wraps that gate and copies
+# none of it.
+#
+# The bats suite: `npm run test:sh`, once per no-argument run. The vendored gate
+# runs the declared lint:js, format:js:check and test:js, never test:sh, and a
+# docs-only commit skips the bats hooks (#893). It runs before the a11y lock is
+# taken, and it isn't stamped either: it pays its full time on every ship.
+# tests/sh/pre_ship_wrapper.bats runs this script with a stub npm, so the suite
+# never runs itself again.
 #
 # The two tiers, as the retired weekly sweep (#369) ran them:
 #   lxml render tier   tests/api/admin/test_a11y_render.py -m integration (#246)
@@ -29,11 +37,13 @@
 # the test DB and the browser, which no tree key sees.
 #
 # Exit codes, the vendored gate's table:
-#   0  the a11y step passed or didn't apply, and the vendored gate passed
-#   1  a tier found a failure (the vendored gate still runs), or the gate failed
-#   2  infrastructure: no browser, no TEST_DATABASE_URL, DB unreachable, a tier
-#      that errored without failing a test, a vacuous tier, the lock not
-#      acquired, the vendored gate missing, a bad knob
+#   0  bats passed, the a11y step passed or didn't apply, and the gate passed
+#   1  a bats test or a tier failed (the vendored gate still runs), or the gate
+#      failed
+#   2  infrastructure: bats reached no verdict, no browser, no
+#      TEST_DATABASE_URL, DB unreachable, a tier that errored without failing a
+#      test, a vacuous tier, the lock not acquired, the vendored gate missing, a
+#      bad knob
 #
 # Knobs:
 #   PRE_SHIP_A11Y=on            run the tiers whatever the diff
@@ -41,7 +51,7 @@
 #   PRE_SHIP_A11Y_LOCK_WAIT=N   seconds to wait for another run's lock (900)
 #
 # Usage: bash scripts/pre-ship.sh [--help]   (any argument goes to the vendored
-# gate untouched, and runs no tier)
+# gate untouched, and runs neither bats nor a tier)
 set -uo pipefail
 
 PROJECT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
@@ -63,7 +73,8 @@ die() {
 }
 
 usage() {
-    echo "scripts/pre-ship.sh: both a11y tiers on an admin diff, then the vendored gate (#740)."
+    echo "scripts/pre-ship.sh: the bats suite (#1012), both a11y tiers on an admin diff (#740),"
+    echo "  then the vendored gate. Bats or a tier red: exit 1, and the gate still runs."
     echo "  PRE_SHIP_A11Y=on       force the tiers"
     echo "  PRE_SHIP_A11Y_BASE     diff base (default origin/main)"
     echo "  PRE_SHIP_A11Y_LOCK_WAIT seconds to wait for the shared test-DB lock (default 900)"
@@ -164,7 +175,42 @@ case "${PRE_SHIP_A11Y:-}" in
 esac
 
 say "$REASON"
-[[ $RUN -eq 1 ]] || exec bash "$DELEGATE"
+
+# --- The bats suite (#1012) -------------------------------------------------------
+
+# Exit 0 pass, 1 a failed test; anything else reached no verdict (127: no npm,
+# or no bats under node_modules) and stops here, as infrastructure.
+BATS_RC=0
+echo "bats: running npm run test:sh"
+npm run test:sh
+rc=$?
+case "$rc" in
+    0) echo "bats: green" ;;
+    1)
+        BATS_RC=1
+        echo "bats: FAILED. The rest of the gate runs anyway, so one run shows everything."
+        ;;
+    *)
+        echo "bats: npm run test:sh reached no verdict (exit $rc); nothing else ran" >&2
+        exit 2
+        ;;
+esac
+
+# The hand-off. $1 is 1 when the a11y tiers failed. Green so far: exec, so the
+# gate's exit code is the wrapper's. Otherwise the gate still runs, and the
+# wrapper exits 1 unless the gate's own exit is worse.
+handoff() {
+    local gate_rc
+    [[ $1 -eq 0 && $BATS_RC -eq 0 ]] && exec bash "$DELEGATE"
+    bash "$DELEGATE"
+    gate_rc=$?
+    [[ $1 -eq 1 ]] && say "FAILED: the a11y tiers above failed (vendored gate exit $gate_rc)"
+    [[ $BATS_RC -eq 1 ]] && echo "bats: FAILED: the bats suite above failed (vendored gate exit $gate_rc)"
+    [[ $gate_rc -le 1 ]] && exit 1
+    exit "$gate_rc"
+}
+
+[[ $RUN -eq 1 ]] || handoff 0
 
 # --- One run at a time on the shared test DB ------------------------------------
 
@@ -278,12 +324,8 @@ exec 9>&-
 
 if [[ $lxml_rc -eq 0 && $browser_rc -eq 0 ]]; then
     say "both tiers green"
-    exec bash "$DELEGATE"
+    handoff 0
 fi
 
 say "FAILED (lxml exit $lxml_rc, browser exit $browser_rc). The vendored gate runs anyway, so one run shows everything."
-bash "$DELEGATE"
-gate_rc=$?
-say "FAILED: the a11y tiers above failed (vendored gate exit $gate_rc)"
-[[ $gate_rc -le 1 ]] && exit 1
-exit "$gate_rc"
+handoff 1

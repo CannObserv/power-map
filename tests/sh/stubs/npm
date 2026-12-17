@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # PATH-shim stub for `npm` (bats suite, #554). Hermetic: no registry, no install.
 #
-# worktree-setup.sh invokes npm in exactly one shape:
-#   `npm ci`  → create node_modules/.bin and exit ${STUB_NPM_CI_RC:-0}
+# The shapes worktree-setup.sh and scripts/pre-ship.sh (#1012) use:
+#   `npm ci`           → create node_modules/.bin and exit ${STUB_NPM_CI_RC:-0}
+#   `npm run test:sh`  → exit ${STUB_NPM_TEST_SH_RC:-0}. The wrapper runs the bats
+#                        suite, and pre_ship_wrapper.bats runs the wrapper: this
+#                        shim is what keeps that from recursing into real bats.
 #
 # The install lands in the *current directory*, like the real thing — which is
 # what makes the "run from a subdirectory" test able to catch a missing cd.
@@ -29,6 +32,10 @@ case "$*" in
             echo "added 2 packages, and audited 3 packages in 1s"
         fi
         exit "$rc"
+        ;;
+    "run test:sh")
+        echo "stub bats: ${STUB_NPM_TEST_SH_RC:-0}"
+        exit "${STUB_NPM_TEST_SH_RC:-0}"
         ;;
 esac
 

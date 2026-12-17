@@ -15,8 +15,11 @@ was deleted (#549, #463: a divergence retires itself).
 What keeps the vendored gate right for this repo:
 
 * `test_the_local_gate_wraps_and_does_not_fork` — `scripts/pre-ship.sh` wins
-  Step 1, so it must stay a wrapper (#740: the a11y tiers on an admin diff), not
-  a copy that stops receiving upstream fixes without saying so.
+  Step 1, so it must stay a wrapper (#740: the a11y tiers on an admin diff;
+  #1012: the bats suite), not a copy that stops receiving upstream fixes
+  without saying so.
+* `test_the_vendored_gate_still_leaves_test_sh_to_the_wrapper` — the wrapper's
+  one npm script, the bats suite (#1012), stays one the vendored gate never runs.
 * `test_step_1_resolves_pre_ship_to_the_wrapper` — runs the vendored Step 1
   loop itself: the wrapper wins, and only for `pre-ship.sh` (skills#301).
 * The `scripts/pre-ship-a11y-paths` tests — every entry hits a tracked file, and
@@ -71,6 +74,8 @@ VENDORED_IMPORT_RESOLVER = VENDORED_GATE.with_name("detect-import-targets.sh")
 VENDORED_SKILL = VENDORED_GATE.parents[1] / "SKILL.md"
 # The path the wrapper delegates through: the symlink, never skills-vendor/.
 DELEGATE = "skills/shipping-work/scripts/pre-ship.sh"
+# The bats suite: the one npm script the wrapper runs itself (#1012).
+WRAPPER_NPM_SCRIPT = "test:sh"
 
 # The modules each a11y tier collects (the tiers' own command lines are in the
 # wrapper); the scope must also cover everything they import from `tests`.
@@ -136,11 +141,29 @@ def test_the_local_gate_wraps_and_does_not_fork() -> None:
         "the wrapper must exec the vendored gate, so its exit code is the ship's"
     )
     assert "skills-vendor/" not in code, "delegate through the symlink, not the vendor layout"
-    for fork_marker in ("ruff", "npm run", "gate-stamp"):
+    for fork_marker in ("ruff", "gate-stamp"):
         assert fork_marker not in code, (
             f"the wrapper runs {fork_marker!r}: that is the vendored gate's job. Tailor it "
             "through .skills/ instead of copying a check here."
         )
+    # The one npm script the wrapper owns is the one the vendored gate never runs (#1012).
+    assert re.findall(r"\bnpm run\s+(\S+)", code) == [WRAPPER_NPM_SCRIPT], (
+        f"the wrapper may run only `npm run {WRAPPER_NPM_SCRIPT}`: the vendored gate runs "
+        "lint:js, format:js:check and test:js. Tailor it through .skills/ instead of "
+        "copying one here."
+    )
+
+
+def test_the_vendored_gate_still_leaves_test_sh_to_the_wrapper(vendored_source: str) -> None:
+    """The wrapper runs the bats suite because the vendored gate doesn't (#1012).
+
+    The day upstream runs `test:sh` itself, every ship pays for bats twice: retire
+    the wrapper's step then.
+    """
+    assert WRAPPER_NPM_SCRIPT not in _code_lines(vendored_source), (
+        f"the vendored gate now runs {WRAPPER_NPM_SCRIPT}: drop the wrapper's bats step "
+        "(scripts/pre-ship.sh, #1012) and its tests"
+    )
 
 
 def _step_1_block(skill_text: str) -> str:

@@ -65,8 +65,8 @@ that do are among the router's doc readers: `tests/scripts/test_docs_only_gate.p
 sweeps both, so a test that starts reading a doc fails there. They stay `always_run`
 (a `files:` filter misses deletions, #752); the refresh commit stages a submodule
 pointer, never docs-only. Measured on a one-line doc change: 98 s → 30–37 s, the
-routed doc readers now nearly all of it. vitest also runs at pre-ship; bats runs at
-commit and in CI only, as before.
+routed doc readers now nearly all of it. vitest and bats (#1012) also run at
+pre-ship.
 
 **`pytest.mark.dbt`** marks a test that runs a dbt build: 87% of the unit tier's
 time in #890's profile. The root conftest fails an unmarked one
@@ -317,9 +317,9 @@ longer mutate the environment the live uvicorn workers import from.
 ## Ship gate
 
 `shipping-work` Step 1 resolves `scripts/<name>.sh` from the repo root **before**
-the skill directory, so `scripts/pre-ship.sh` runs: a wrapper (#740) that runs both
-a11y tiers when the diff touches the admin surface, then hands off to the vendored
-gate.
+the skill directory, so `scripts/pre-ship.sh` runs: a wrapper (#740) that runs
+`npm run test:sh` (#1012; unstamped, ~17 s; red: exit 1, the gate still runs),
+both a11y tiers on an admin diff, then the vendored gate.
 
 **The a11y step.** It runs when a path in `scripts/pre-ship-a11y-paths` changed
 since `merge-base(origin/main, HEAD)`, the working tree included, and also when it
@@ -329,8 +329,8 @@ exit), an unreachable test DB (infrastructure, not an a11y finding: #744) or a
 missing Chromium. A tier that passes nothing, or errors without failing a test, is
 exit 2 too. The tiers hold a `flock` in the git common dir, so two worktrees never
 seed the shared test DB at once. Only the tier calls get the env files, and the step isn't stamped: it
-reruns on every admin ship (~90 s). A failed tier is exit 1, and the vendored gate
-still runs. `PRE_SHIP_A11Y=on` forces the tiers. It replaces the weekly sweep (#369).
+reruns on every admin ship (~90 s). A failed tier is exit 1; the gate still
+runs. `PRE_SHIP_A11Y=on` forces the tiers. It replaces the weekly sweep (#369).
 
 **The vendored gate.** It detects the stack (`uv`, `npm`, `fastapi`) and runs
 ruff check, ruff format --check, an import check, the Python suite, then ESLint /
