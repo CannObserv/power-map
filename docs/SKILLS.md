@@ -113,7 +113,7 @@ adopted here. Details → `docs/DEVELOPMENT.md` § Development.
 
 ⁴ **`using-mayfly-chat` (#564)** — needs Node.js ≥18 (the wrapper exits `4` without it). The channel URL is read, write **and delete** access: never commit it anywhere. `tests/test_no_channel_urls.py` reds on one in a tracked file; for untracked output, run the skill's `references/security.md` leak check. `tests/test_skills_listing.py` keeps this table, `skills/` and `.claude/skills/` in step.
 
-⁵ **`shipping-work` merge knobs.** `.skills/merge_mode` `pr` (#784): work reaches `main` only through a PR. `.skills/pr_merge` `on-green` (#1023, skills#760): a ship merges its own PR once every check on its head is green (`pr-merge.sh merge`, `--match-head-commit`). The pull still asks: `pr-merge.sh wait-main` needs a push-triggered check on the merge commit, and `gate.yml` has none until #1025, so it exits 3. Restarts keep `.skills/pre_restart`. Both knobs are read from the primary checkout; guards `tests/test_merge_mode_knob.py`, `tests/test_pr_merge_knob.py`.
+⁵ **`shipping-work` merge knobs.** `.skills/merge_mode` `pr` (#784): work reaches `main` only through a PR. `.skills/pr_merge` `on-green` (#1023, skills#760): a ship merges its own PR once every check on its head is green (`pr-merge.sh merge`, `--match-head-commit`). The pull follows once `pr-merge.sh wait-main` sees `gate.yml`'s push run on the merge commit green (#1025). Restarts keep `.skills/pre_restart`. Both knobs are read from the primary checkout; guards `tests/test_merge_mode_knob.py`, `tests/test_pr_merge_knob.py`.
 
 ## SocratiCode MCP Tools
 

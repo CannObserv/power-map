@@ -361,13 +361,16 @@ the wrapper.
 ## CI (#727)
 
 `.github/workflows/gate.yml` runs `pre-commit run --all-files`, the definition every
-commit runs, on every PR (Dependabot's included), on dispatch, and weekly on `main`.
-The weekly run checks `main`'s merged tree, which no PR's run checks. It is
-**advisory**, not a required status (operator, 2026-11-06); `main` is PRs-only
-(ruleset 28907941; #807: census 7469316721, decision 7470664988).
-`tests/ci/test_gate_workflow.py` fails when the two drift: a hook whose tool no step
-installs, an optional group CI doesn't sync, a `SKIP=`, a second command, a path
-filter.
+commit runs, on every PR (Dependabot's included), on each push to `main` (PRs-only,
+ruleset 28907941), on dispatch, and weekly. **Required, strict off** (#1025; cohort,
+CannObserv/broker#182): a PR's head must pass, but a PR behind `main` merges without
+*Update branch* (`@dependabot rebase` only on a conflict); the merge commit's own push
+run is what `pr-merge.sh wait-main` waits on before the pull. Change the rule **by API
+only**: unticking strict in Settings drops the whole rule. The context-cadence PR,
+opened with `GITHUB_TOKEN`, starts no workflow: close and reopen it, or
+`gh workflow run gate.yml --ref <branch>`. `tests/ci/test_gate_workflow.py` fails on
+drift: a hook whose tool no step installs, an optional group CI doesn't sync, a
+`SKIP=`, a second command, a path filter, a ref-keyed concurrency group.
 
 | Tier | Local | CI |
 |---|---|---|

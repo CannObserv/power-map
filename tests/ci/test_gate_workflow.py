@@ -10,7 +10,7 @@ fail when the two drift:
 - a hook whose tool the runner doesn't provision (it would fail, or worse, skip);
 - an optional dependency group CI doesn't sync (its tests `importorskip` into
   skips, and the run reads green having run less: #450, #497);
-- a second command, a `SKIP=`, a path filter or a `push` trigger.
+- a second command, a `SKIP=`, a path filter, or a `push` trigger beyond `main`.
 
 The DB tiers (integration, browser) stay local (#579). Nothing here may name a
 secret or a DSN.
@@ -159,12 +159,25 @@ def test_terraform_meets_required_version() -> None:
     assert tf["with"].get("terraform_wrapper") is False, "the wrapper rewrites fmt's exit"
 
 
-def test_triggers_are_prs_dispatch_and_a_weekly_main_run() -> None:
-    """No `push: main`: a PR already checked the tree. The schedule covers the
-    pushes no PR carries (the skills-refresh hook's, the operator's)."""
-    assert set(_triggers()) == {"pull_request", "workflow_dispatch", "schedule"}
+def test_triggers_are_prs_main_pushes_dispatch_and_a_weekly_main_run() -> None:
+    """`gate` is required with strict off (#1025), so a PR merges while behind `main`:
+    only a push run tests the merge commit, and `pr-merge.sh wait-main` waits on it
+    before the pull into production. The weekly run catches drift outside the tree."""
+    assert set(_triggers()) == {"pull_request", "push", "workflow_dispatch", "schedule"}
+    assert _triggers()["push"] == {"branches": ["main"]}, "push: main only, no filter"
     (cron,) = [c["cron"] for c in _triggers()["schedule"]]
     assert cron.split()[2:4] == ["*", "*"] and cron.split()[4] != "*", "weekly, not daily"
+
+
+def test_a_push_run_has_its_own_group() -> None:
+    """GitHub keeps one pending run per group and cancels the older, whatever
+    `cancel-in-progress` says. Keyed on the ref, two quick merges or a merge during the
+    weekly run could cancel a merge commit's push run, and `wait-main` would hang on it
+    (CannObserv/watcher#510). Non-PR runs key on event and commit; PRs on the number."""
+    group = (_workflow().get("concurrency") or {}).get("group", "")
+    assert "github.ref" not in group, "a ref-keyed group shares main's runs"
+    assert "github.event_name" in group and "github.sha" in group
+    assert "github.event.pull_request.number" in group, "superseded PR pushes still cancel"
 
 
 def test_every_pr_runs_the_gate() -> None:
