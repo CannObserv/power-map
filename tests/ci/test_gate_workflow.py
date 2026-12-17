@@ -175,9 +175,9 @@ def test_a_push_run_has_its_own_group() -> None:
     weekly run could cancel a merge commit's push run, and `wait-main` would hang on it
     (CannObserv/watcher#510). Non-PR runs key on event and commit; PRs on the number."""
     group = (_workflow().get("concurrency") or {}).get("group", "")
-    assert "github.ref" not in group, "a ref-keyed group shares main's runs"
-    assert "github.event_name" in group and "github.sha" in group
-    assert "github.event.pull_request.number" in group, "superseded PR pushes still cancel"
+    assert group == (
+        "gate-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}"
+    ), "PRs key on the number (superseded pushes cancel); every other run on its commit"
 
 
 def test_every_pr_runs_the_gate() -> None:
