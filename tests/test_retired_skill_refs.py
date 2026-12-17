@@ -42,7 +42,11 @@ DISCOVERY_DIRS = (REPO_ROOT / "skills", REPO_ROOT / ".claude" / "skills")
 
 #: Assembled at runtime so this file's own source never spells a name whole —
 #: which is what lets the sweep scan this file like any other.
-RETIRED = frozenset("shipping-work-" + stack for stack in ("python-fastapi", "python-click", "php"))
+RETIRED = frozenset(
+    folded + stack
+    for folded in ("shipping-work-", "reviewing-code-")
+    for stack in ("python-fastapi", "python-click", "php")
+)
 
 #: A retired name as a whole skill name: not a prefix of a longer one.
 _RETIRED_RE = re.compile(
