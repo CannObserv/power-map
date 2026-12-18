@@ -273,6 +273,46 @@ def test_no_image_is_pulled_from_docker_hub() -> None:
     assert not hub, f"{HUB_ADVICE}: {'; '.join(hub)}"
 
 
+@pytest.mark.parametrize(
+    ("image", "hub"),
+    [
+        ("node:22", True),
+        ("postgres@sha256:" + "0" * 64, True),
+        ("library/postgres:16", True),
+        ("docker.io/library/postgres:16", True),
+        ("index.docker.io/library/postgres", True),
+        ("registry-1.docker.io/library/postgres", True),
+        ("${{ matrix.image }}", True),  # unreadable: refused
+        ("ghcr.io/owner/image:1", False),
+        ("public.ecr.aws/docker/library/postgres:16", False),
+        ("localhost/image", False),
+        ("localhost:5000/image", False),
+        ("ghcr.io/${{ github.repository }}:1", False),  # registry still readable
+    ],
+)
+def test_docker_hub_references_are_recognised(image: str, hub: bool) -> None:
+    """gate.yml pulls no image today, so the guard above passes on nothing: pin the
+    reference grammar here, or a broken helper stays green until it is needed."""
+    assert _from_docker_hub(image) is hub
+
+
+def test_every_pull_site_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """container (string and mapping), services and `docker://` steps; an empty image
+    pulls nothing."""
+    jobs = {
+        "a": {"container": "node:22", "services": {"db": {"image": "postgres:16"}}},
+        "b": {"container": {"image": "ghcr.io/o/i"}, "services": {"x": {"image": ""}}},
+        "c": {"steps": [{"uses": "docker://alpine:3"}, {"uses": "actions/checkout@v4"}]},
+    }
+    monkeypatch.setitem(globals(), "_jobs", lambda: jobs)
+    assert _images() == [
+        ("a.container", "node:22"),
+        ("a.services.db", "postgres:16"),
+        ("b.container", "ghcr.io/o/i"),
+        ("c.uses", "alpine:3"),
+    ]
+
+
 def test_ci_is_db_free() -> None:
     """The integration and browser tiers stay local: the DB is DO-only (#579)."""
     text = WORKFLOW.read_text(encoding="utf-8")
