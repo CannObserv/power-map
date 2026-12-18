@@ -37,6 +37,8 @@ Submodule freshness is maintained by the vendored `SessionStart` hook `.claude/h
 
 **Daily bumps, on purpose (#751).** No `.skills/skills-pin`; the hook needs a session in the main checkout on `main` now and then. Its commit runs our pre-commit inside the 120 s, and the unit tier takes about nine minutes, so from 2026-10-24 every commit was killed. `.skills/refresh-skip-hooks` (#755, skills#572) has the hook `SKIP` `pytest`, `vitest` and `bats` on its own commit and push; `pytest-vendored` (the `vendored`-marked modules) and `bats-vendored` run what a bump can break. Guard: `tests/test_vendored_subset.py`; `doctor.sh` names a stale knob id. A subset failure undoes the bump (skills#550). **Accepted:** a bump breaking only an unmarked test reaches `main`, caught by the next worktree commit or the ship gate; a hand bump runs the full suite. No larger `timeout`: upstream's `MARKER_MAX_AGE=300` reads a longer run as dead.
 
+**A refresh PR red on `test_cadence_render.py` (#1037)** bumps the cadence template: on its branch run `install-cadence.sh`, review, commit, push. The hook then leaves that PR alone until it merges.
+
 **What that means for ordinary work:** while `main` carries any commit the hook did not author — a review fix, a revert, anything unpushed — it refuses to commit *and* to push, and says so on stderr. Push `main` and the next session resumes on its own. `.skills/doctor.sh` reports the same state independently at session start.
 
 Never re-add the legacy inline `UserPromptSubmit` one-liner it replaced (it committed on any branch, never refreshed the doctor): two mechanisms would race on one submodule.
