@@ -101,12 +101,20 @@ def _git_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 
-def run_check(root: Path = REPO_ROOT) -> tuple[int, str]:
-    """Run the renderer's `--check` in `root`, which it reads as the repo."""
+def run_check(root: Path = REPO_ROOT, *, isolated: bool = False) -> tuple[int, str]:
+    """Run the renderer's `--check` in `root`, which it reads as the repo.
+
+    `isolated` hides the global and system git config. The renderer reads the
+    merge drivers with `git config --get`, which sees `~/.gitconfig`: a host
+    defining them there exits 0 where a fresh CI clone exits 3.
+    """
+    env = _git_env()
+    if isolated:
+        env |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
     proc = subprocess.run(
         ["bash", str(RENDERER), "--check"],
         cwd=root,
-        env=_git_env(),
+        env=env,
         capture_output=True,
         text=True,
         timeout=60,
@@ -193,6 +201,8 @@ def test_the_guard_fires_on_a_template_change(tmp_path: Path):
     drivers, so `--check` exits 3 throughout. The copy reads `none` first (the
     control: it renders as this repo does), then `behind` once a line the
     template owns is changed, as an older template's render would differ.
+    Global and system git config are hidden, so a host defining the drivers
+    there still reads as CI does.
     """
     require_renderer()
     subprocess.run(["git", "init", "-q", str(tmp_path)], env=_git_env(), check=True)
@@ -202,7 +212,7 @@ def test_the_guard_fires_on_a_template_change(tmp_path: Path):
         shutil.copyfile(path, dest)
     copy = tmp_path / WORKFLOW.relative_to(REPO_ROOT)
 
-    rc, output = run_check(tmp_path)
+    rc, output = run_check(tmp_path, isolated=True)
     assert rc == 3, f"a clone without the merge drivers exits 3:\n{output}"
     assert_current(rc, output)
 
@@ -210,7 +220,7 @@ def test_the_guard_fires_on_a_template_change(tmp_path: Path):
     text = copy.read_text()
     assert text.count(line) == 1
     copy.write_text(text.replace(line, "\n  pull-requests: read\n"))
-    rc, output = run_check(tmp_path)
+    rc, output = run_check(tmp_path, isolated=True)
 
     assert rc == 3, output
     assert re_render_state(output) == "behind", output
