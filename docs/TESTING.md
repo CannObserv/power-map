@@ -366,8 +366,8 @@ ruleset 28907941), on dispatch, and weekly. **Required, strict off** (#1025; coh
 CannObserv/broker#182): a PR's head must pass, but a PR behind `main` merges without
 *Update branch* (`@dependabot rebase` only on a conflict); the merge commit's own push
 run is what `pr-merge.sh wait-main` waits on before the pull. Change the rule **by API
-only**: unticking strict in Settings drops the whole rule. The context-cadence PR,
-opened with `GITHUB_TOKEN`, starts no workflow: close and reopen it, or
+only**: unticking strict in Settings drops the whole rule. The context-cadence PR's
+runs wait for approval (`GITHUB_TOKEN`, skills#751): approve them, or
 `gh workflow run gate.yml --ref <branch>`. `tests/ci/test_gate_workflow.py` fails on
 drift: a hook whose tool no step installs, an optional group CI doesn't sync, a
 `SKIP=`, a second command, a path filter, a ref-keyed concurrency group.
