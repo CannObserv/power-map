@@ -10,7 +10,8 @@ fail when the two drift:
 - a hook whose tool the runner doesn't provision (it would fail, or worse, skip);
 - an optional dependency group CI doesn't sync (its tests `importorskip` into
   skips, and the run reads green having run less: #450, #497);
-- a second command, a `SKIP=`, a path filter, or a `push` trigger beyond `main`.
+- a second command, a `SKIP=`, a path filter, or a `push` trigger beyond `main`;
+- an image pulled from Docker Hub (skills#793).
 
 The DB tiers (integration, browser) stay local (#579). Nothing here may name a
 secret or a DSN.
@@ -38,6 +39,24 @@ PROVIDERS = {
     "npx": "actions/setup-node",
     "terraform": "hashicorp/setup-terraform",
 }
+# When Docker Hub's token service, auth.docker.io, fails, every pull from Docker
+# Hub fails at "Initialize containers", before any step runs, and the commit
+# has no verdict: `gate` is required (#1025), so no PR merges and wait-main
+# never proves a merge (skills#793). Credentials don't help: they ask the
+# same service. Pull from another registry: for an Official Image,
+# public.ecr.aws/docker/library/<name> serves the same one.
+DOCKER_HUB = {
+    "docker.io",
+    "index.docker.io",
+    "registry-1.docker.io",
+    "registry.hub.docker.com",
+}
+# An image this repo pulls from Docker Hub on purpose, the reason beside it.
+DOCKER_HUB_ALLOWED: set[str] = set()
+HUB_ADVICE = (
+    "pulled from Docker Hub, whose auth outages fail the job before any step "
+    "runs; use another registry or name it in DOCKER_HUB_ALLOWED"
+)
 
 
 def _workflow() -> dict:
@@ -69,6 +88,49 @@ def _uses(action: str) -> list[dict]:
 def _hooks() -> list[dict]:
     config = yaml.safe_load(PRE_COMMIT.read_text(encoding="utf-8"))
     return [hook for repo in config["repos"] for hook in repo["hooks"]]
+
+
+def _registry(image: str) -> str:
+    """Where an image is pulled from, by Docker's reference grammar: the first
+    component names a registry only with a `.`, `:` or capital in it, or as
+    `localhost` (distribution/reference's splitDockerDomain)."""
+    first, slash, _ = image.partition("/")
+    named = "." in first or ":" in first or first != first.lower()
+    if slash and (named or first == "localhost"):
+        return first
+    return "docker.io"
+
+
+def _images() -> list[tuple[str, str]]:
+    """Every image a job pulls before its steps run: container, services and
+    `docker://` steps, as (where, image)."""
+    found = []
+    for job_id, job in _jobs().items():
+        container = job.get("container")
+        if container:
+            image = container.get("image") if isinstance(container, dict) else container
+            found.append((f"{job_id}.container", image))
+        for svc_id, svc in (job.get("services") or {}).items():
+            image = svc.get("image") if isinstance(svc, dict) else svc
+            found.append((f"{job_id}.services.{svc_id}", image))
+        for step in job.get("steps", []):
+            uses = str(step.get("uses", ""))
+            if uses.startswith("docker://"):
+                found.append((f"{job_id}.uses", uses.removeprefix("docker://")))
+    # GitHub starts no service, and pulls nothing, for an empty image.
+    return [(where, str(image)) for where, image in found if image]
+
+
+def _unreadable(image: str) -> bool:
+    """An expression where the registry is named: nothing in the file says
+    where it pulls from. One past the first `/` leaves the registry readable."""
+    return "${{" in image.partition("/")[0]
+
+
+def _from_docker_hub(image: str) -> bool:
+    if image in DOCKER_HUB_ALLOWED:
+        return False
+    return _unreadable(image) or _registry(image) in DOCKER_HUB
 
 
 def test_workflow_exists() -> None:
@@ -200,6 +262,55 @@ def test_job_hygiene() -> None:
         # GitHub's own update jobs report as `Dependabot`, and one failed on
         # every refresh for a week (#92); a gate failure must not read as that.
         assert "gate" in job.get("name", ""), f"{job_id}: name it as the gate"
+
+
+def test_no_image_is_pulled_from_docker_hub() -> None:
+    hub = []
+    for where, image in _images():
+        if _from_docker_hub(image):
+            unread = " (can't tell from the file)" if _unreadable(image) else ""
+            hub.append(f"{where}: {image}{unread}")
+    assert not hub, f"{HUB_ADVICE}: {'; '.join(hub)}"
+
+
+@pytest.mark.parametrize(
+    ("image", "hub"),
+    [
+        ("node:22", True),
+        ("postgres@sha256:" + "0" * 64, True),
+        ("library/postgres:16", True),
+        ("docker.io/library/postgres:16", True),
+        ("index.docker.io/library/postgres", True),
+        ("registry-1.docker.io/library/postgres", True),
+        ("${{ matrix.image }}", True),  # unreadable: refused
+        ("ghcr.io/owner/image:1", False),
+        ("public.ecr.aws/docker/library/postgres:16", False),
+        ("localhost/image", False),
+        ("localhost:5000/image", False),
+        ("ghcr.io/${{ github.repository }}:1", False),  # registry still readable
+    ],
+)
+def test_docker_hub_references_are_recognised(image: str, hub: bool) -> None:
+    """gate.yml pulls no image today, so the guard above passes on nothing: pin the
+    reference grammar here, or a broken helper stays green until it is needed."""
+    assert _from_docker_hub(image) is hub
+
+
+def test_every_pull_site_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """container (string and mapping), services and `docker://` steps; an empty image
+    pulls nothing."""
+    jobs = {
+        "a": {"container": "node:22", "services": {"db": {"image": "postgres:16"}}},
+        "b": {"container": {"image": "ghcr.io/o/i"}, "services": {"x": {"image": ""}}},
+        "c": {"steps": [{"uses": "docker://alpine:3"}, {"uses": "actions/checkout@v4"}]},
+    }
+    monkeypatch.setitem(globals(), "_jobs", lambda: jobs)
+    assert _images() == [
+        ("a.container", "node:22"),
+        ("a.services.db", "postgres:16"),
+        ("b.container", "ghcr.io/o/i"),
+        ("c.uses", "alpine:3"),
+    ]
 
 
 def test_ci_is_db_free() -> None:
