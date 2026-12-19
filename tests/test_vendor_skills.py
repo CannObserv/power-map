@@ -3,9 +3,9 @@
 `tests/vendor_skills.py` exists so a suite that cannot see `skills-vendor/`
 *says so* instead of skipping quietly. The state is routine, not exotic: a
 freshly created worktree has uninitialized submodules until someone runs
-`git submodule update --init` (`scripts/worktree-setup.sh` does the venv and
-`.env`, not the submodules), and `tests/sh/claude_hooks.bats` already carries a
-written rationale for meeting the same state next door.
+`git submodule update --init`. `scripts/worktree-setup.sh` runs it, but
+non-fatally, and a hand-made worktree skips setup. `tests/sh/claude_hooks.bats`
+already carries a written rationale for meeting the same state next door.
 
 The failure this prevents is the one #450 taught the repo with dependency
 groups: a tier that vanishes reads as a few skips against an otherwise green
