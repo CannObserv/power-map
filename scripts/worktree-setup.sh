@@ -44,8 +44,9 @@
 # Why the rest (#482). A worktree arrives carrying neither its submodules nor
 # anything gitignored, so an agent's first act — establish a baseline — is red
 # or off-by-one for reasons that have nothing to do with its work: the
-# skills-vendor submodules are empty directories (the vendored-driver guards in
-# `tests/test_vendor_skills.py` fail), and `data/cannabis_observer/` is absent
+# skills-vendor submodules are empty directories (the vendored-driver guards
+# skip under a red banner, and `tests/test_vendor_skills.py`'s two happy-path
+# tests fail by design, #1046), and `data/cannabis_observer/` is absent
 # (`test_seed_jurisdictions.py` skips its real-seed-file case, so a
 # fully-provisioned worktree reports a pass fewer than the main checkout on an
 # identical tree). A count
