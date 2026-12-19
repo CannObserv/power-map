@@ -379,10 +379,10 @@ def test_the_tool_table_and_the_hook_name_the_same_tools(doc: str, hook: str) ->
       re-run produces, because the table is the one adapted region inside the
       span and upstream's is four rows shorter.
 
-    Vendor-gated: the hook is a symlink into the submodule, which a fresh
-    worktree does not have. `scripts/worktree-setup.sh` leaves submodules alone
-    deliberately, so that absence is routine and must skip with the banner
-    rather than error on a dangling link.
+    Vendor-gated: the hook is a symlink into the submodule, which a worktree
+    can lack. `scripts/worktree-setup.sh` initialises it, but non-fatally, and
+    a hand-made worktree skips setup, so that absence is routine and must skip
+    with the banner rather than error on a dangling link.
     """
     table, hook_tools = _table_tools(doc), set(TOOL_RE.findall(hook))
     assert hook_tools, "no codebase_* tools found in the reminder hook"

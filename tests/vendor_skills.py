@@ -1,10 +1,11 @@
 """Visibility guard for the vendored skill submodules (#461 CR).
 
 `skills-vendor/` is a git submodule, so it is **empty until someone initialises
-it**. That is the default state of a freshly created worktree:
-`scripts/worktree-setup.sh` builds the venv and links `.env`, and deliberately
-leaves submodules alone. Tests that read vendored files therefore meet a routine
-absence, not drift.
+it**: `git worktree add` brings `.gitmodules` but leaves the submodule
+directories empty. `scripts/worktree-setup.sh` initialises them (#482), but
+that step is non-fatal (an offline host or a moved remote leaves them empty and
+setup still succeeds), and a hand-made worktree never runs setup at all. Tests
+that read vendored files therefore meet a routine absence, not drift.
 
 `tests/sh/claude_hooks.bats` met the same state and answered it with a
 conditional `.skills/doctor.sh` heal plus a written rationale. The pytest tier
