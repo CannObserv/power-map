@@ -14,7 +14,7 @@ implicit rules this collection follows. Auth, pagination and conditional request
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `GET` | `/api/v1/orgs/search` | API key | Search by display name or identifier. Params: `q`, `identifier_type` + `identifier_value` (takes precedence over `q` and `jurisdiction`; returns every holder, ordered by `id`, #811), `jurisdiction` (slug or ULID — filters to orgs with a `governing` affiliation for that jurisdiction), `include_archived`, `limit`, `offset`. Each result carries `exact_match` and exact hits sort first (§ Search — `exact_match`). |
+| `GET` | `/api/v1/orgs/search` | API key | Search by display name or identifier. Params: `q`, `identifier_type` + `identifier_value` (takes precedence over `q` and `jurisdiction`; returns every holder, ordered by `id`, #811), `jurisdiction` (slug or ULID — filters to orgs with a `governing` affiliation for that jurisdiction), `include_archived`, `active` (opt-in filter, § Search — `active`), `limit`, `offset`. Each result carries `exact_match` and exact hits sort first (§ Search — `exact_match`). |
 | `GET` | `/api/v1/orgs/{id}` | API key | Detail by ULID. Returns names, acronyms, identifiers, jurisdiction affiliations, `active`, `created_at`, and `updated_at`. ETag caching — see `docs/PUBLIC_API.md` § Caching — detail endpoints. Merged/deleted id → `410` + `merged_into` (§ Retired ids). |
 | `POST` | `/api/v1/orgs/batch-get` | API key | Many detail reads in one call and **one read-bucket token** (#654): one `getOrg` outcome per distinct id. See § Batch read. |
 | `GET` | `/api/v1/orgs/{id}/events` | API key | Paginated lifecycle events for an organization. Params: `limit` (default 20, max 100), `offset`. Public-visibility and active events only. ETag caching — see the events response-shape section. |
@@ -39,6 +39,14 @@ implicit rules this collection follows. Auth, pagination and conditional request
 - `null` on a fuzzy or prefix hit, in `identifier_type` mode, and in `jurisdiction` mode without `q`. With `jurisdiction` + `q` it works as above.
 - Search only: `getOrg` and `batchGetOrgs` don't carry it.
 
+### Search — `active` (#1048)
+
+Every org read carries `active`, search rows included (#1048 reversed #240's detail-only rule). A boolean, the orgs-only domain axis: operationally live (`true`) vs. dissolved/defunct (`false`). **Orthogonal to `archived_at`**: an org can be `active` and archived, or inactive and not archived.
+
+- **Filter:** `active=true` or `active=false` keeps only orgs whose flag equals it, in every mode (identifier, `jurisdiction` with or without `q`, `q`). Omitted, nothing is filtered, so default results are unchanged.
+- **Not a mode.** `active` alone, with no `q`, `jurisdiction` or identifier, still returns the empty envelope.
+- **Orthogonal to `include_archived`.** `active=false` does not reach an archived org; `include_archived=true` still has to admit it.
+
 ### Detail — `GET /api/v1/orgs/{id}`
 
 Returns every search-result field except `exact_match`, plus:
@@ -50,7 +58,6 @@ Returns every search-result field except `exact_match`, plus:
 | `identifiers` | Array of `{id, type_id, type_slug, value}` |
 | `jurisdiction_affiliations` | Array of `{jurisdiction_id, affiliation_type: {id, slug, display_name}}`. Empty array when no affiliations exist. |
 | `parent_ownership` | #882: who may change `parent_id` through the observation API, **relative to the calling key** — the only org column the provenance gate guards. `dataset`: a subscribed dataset owns it (an id-addressed reparent is refused `owned_by_dataset`; a natural-key fill is skipped and listed in `unapplied`); `self` / `other` (refused `provenance_conflict`) / `none` (the first parent write claims it). The ETag carries it |
-| `active` | Boolean. Orgs-only domain axis: operationally live (`true`) vs. dissolved/defunct (`false`). **Orthogonal to `archived_at`** — an org can be `active` and archived, or inactive and not archived. Detail-only; not surfaced in search results. |
 | `created_at` | ISO 8601 UTC timestamp |
 | `updated_at` | ISO 8601 UTC timestamp |
 

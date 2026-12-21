@@ -391,6 +391,7 @@ def _org_row_to_dict(r: Any) -> dict[str, Any]:
         "slug": acronym.lower() if acronym else None,
         "parent_id": r["parent_id"],
         "archived_at": r["archived_at"],  # datetime; serialized to Z-suffix by schema
+        "active": r["active"],  # #240 axis; on search rows too since #1048
         "org_kind_slug": r["org_kind_slug"],
         "org_kind_source": classification.kind_source(
             r["org_kind_action"], r["org_kind_accepted_source"]
@@ -424,6 +425,7 @@ async def search_orgs(
     limit: int = Query(default=10, ge=1),
     offset: int = Query(default=0, ge=0),
     include_archived: bool = Query(default=False),
+    active: bool | None = Query(default=None),
     jurisdiction: str | None = Query(default=None),
     id_filter: tuple[str | None, str | None] = Depends(identifier_filter),
     _: str = Depends(require_api_key),
@@ -443,6 +445,10 @@ async def search_orgs(
 
     Each result's ``exact_match`` names the stored name or acronym that q equals
     (case and whitespace aside), or is null; exact hits sort first (#1001).
+
+    Each result carries ``active`` (#240). The ``active`` filter (#1048) keeps only
+    orgs whose flag equals it, in every mode; omitted, it filters nothing. It is not
+    a mode of its own, and orthogonal to ``include_archived``.
     """
     limit = min(limit, 50)
     id_type, id_value = id_filter
@@ -456,6 +462,7 @@ async def search_orgs(
                 a.acronym,
                 o.parent_id,
                 o.archived_at,
+                o.active,
                 {_KIND_COLUMNS},
                 {_NO_EXACT_COLUMNS}
             FROM organizations o
@@ -464,6 +471,7 @@ async def search_orgs(
             {_KIND_JOIN}
             WHERE o.id IN ({identifier_holders("organization", 1, 2)})
               AND ($3 OR o.archived_at IS NULL)
+              AND ($6::boolean IS NULL OR o.active = $6)
             ORDER BY o.id  -- holder order has no meaning; unique for pagination (#297)
             LIMIT $4 OFFSET $5
             """,  # noqa: S608 — identifier_holders interpolates fixed strings only
@@ -472,12 +480,13 @@ async def search_orgs(
             include_archived,
             limit + 1,
             offset,
+            active,
         )
         return await _org_search_page(db, rows, limit, offset)
 
     if jurisdiction is not None:
         return await _search_by_jurisdiction(
-            db, jurisdiction, q.strip(), limit, offset, include_archived
+            db, jurisdiction, q.strip(), limit, offset, include_archived, active
         )
 
     if not q.strip():
@@ -496,6 +505,7 @@ async def search_orgs(
             a.acronym,
             o.parent_id,
             o.archived_at,
+            o.active,
             {_KIND_COLUMNS},
             {_EXACT_COLUMNS}
         FROM (SELECT pm_prefix_tsquery('pm_simple', $1) AS tsq) _q,
@@ -505,6 +515,7 @@ async def search_orgs(
         {_EXACT_JOIN}
         {_KIND_JOIN}
         WHERE ($3 OR o.archived_at IS NULL)
+          AND ($5::boolean IS NULL OR o.active = $5)
           AND o.search_tsv @@ _q.tsq
         ORDER BY
             ex.prio NULLS LAST,  -- exact hits first (#1001)
@@ -517,6 +528,7 @@ async def search_orgs(
         limit + 1,
         include_archived,
         offset,
+        active,
     )
 
     return await _org_search_page(db, rows, limit, offset)
@@ -529,6 +541,7 @@ async def _search_by_jurisdiction(
     limit: int,
     offset: int,
     include_archived: bool,
+    active: bool | None,
 ) -> dict[str, Any]:
     """Return orgs with a governing affiliation for the given jurisdiction slug or ULID.
 
@@ -548,6 +561,7 @@ async def _search_by_jurisdiction(
             a.acronym,
             o.parent_id,
             o.archived_at,
+            o.active,
             {_KIND_COLUMNS},
             {_EXACT_COLUMNS}
         FROM organizations o
@@ -561,6 +575,7 @@ async def _search_by_jurisdiction(
         WHERE at_.slug = 'governing'
           AND (j.id = $1 OR j.slug = $1)
           AND ($2 OR o.archived_at IS NULL)
+          AND ($6::boolean IS NULL OR o.active = $6)
           AND ($5::text IS NULL OR o.search_tsv @@ pm_prefix_tsquery('pm_simple', $5))
         ORDER BY
             ex.prio NULLS LAST,  -- exact hits first (#1001)
@@ -574,6 +589,7 @@ async def _search_by_jurisdiction(
         limit + 1,
         offset,
         q.strip() if q else None,
+        active,
     )
     return await _org_search_page(db, rows, limit, offset)
 
@@ -799,9 +815,6 @@ async def _org_details(
         details.append(
             {
                 **base,
-                # active is detail-only (#240) — added here, not in _org_row_to_dict
-                # (shared with search, whose queries do not select o.active).
-                "active": row["active"],
                 "parent_ownership": owners[row["id"]],
                 "created_at": row["created_at"],
                 "updated_at": row["updated_at"],

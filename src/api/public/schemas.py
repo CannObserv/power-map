@@ -114,6 +114,12 @@ class OrgBase(BaseModel):
     slug: str | None = None
     parent_id: str | None = None
     archived_at: datetime | None = None
+    # Orgs-only domain axis (#240): operationally live vs. dissolved/defunct.
+    # Orthogonal to archived_at. On search rows too since #1048 (reversing #240's
+    # detail-only call), where `GET /orgs/search?active=` filters by it.
+    # Required (no default): `_org_row_to_dict` maps it for search and detail, and
+    # a default would silently mask a query that forgot to select `o.active`.
+    active: bool
     # #469 succession annotation: one row per source key, continuity as an edge.
     # succeeded_by null = chain head ("the current manifestation"). lifespan is
     # required (no default) per the #240 `active` precedent: every handler runs
@@ -210,11 +216,6 @@ class OrgJurisdictionAffiliation(BaseModel):
 class OrgDetail(OrgBase):
     """Full org record including name variants, acronyms, identifiers, and affiliations."""
 
-    # Orgs-only domain axis (#240): operationally live vs. dissolved/defunct.
-    # Orthogonal to archived_at. Detail-only — not surfaced in search results.
-    # Required (no default): the org row always supplies it, and a default would
-    # silently mask a handler that forgot to populate it.
-    active: bool
     # #882: who may change `parent_id` through the observation API, relative to
     # the calling key — the only org column the `source_key_id` gate guards, so
     # it is named for it. `dataset` first: an id-addressed reparent is refused
@@ -2010,7 +2011,7 @@ class AssignmentListItem(BaseModel):
     start_date: date | None = None
     end_date: date | None = None
     notes: str | None = None
-    # Required, like OrgDetail.active (#240): no silent default masks a handler omission.
+    # Required, like OrgBase.active (#240): no silent default masks a handler omission.
     membership_type: MembershipType = Field(
         description=(
             "Whether the holder holds the role in their own right (`principal`) or serves"

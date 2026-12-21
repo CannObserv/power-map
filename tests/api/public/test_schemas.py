@@ -29,7 +29,8 @@ from src.core.citations import CitationState
 # #877 D9: required on every org read (no default), so a handler can't forget them.
 _NO_KIND = {"org_kind_slug": None, "org_kind_source": None}
 # #1001: exact_match is required on a search result (no default), as _NO_KIND.
-_SEARCH = {**_NO_KIND, "exact_match": None}
+# #1048: so is active, now on OrgBase (search and detail).
+_SEARCH = {**_NO_KIND, "active": True, "exact_match": None}
 
 
 # ---------------------------------------------------------------------------
@@ -121,7 +122,7 @@ def test_org_search_result_optional_fields_default_none():
 def test_org_search_result_requires_exact_match():
     """#1001: required (no default), so a search handler can't forget it."""
     with pytest.raises(ValidationError):
-        OrgSearchResult(id="x", lifespan=OrgLifespan(), **_NO_KIND)
+        OrgSearchResult(id="x", lifespan=OrgLifespan(), **_NO_KIND, active=True)
 
 
 def test_org_search_result_exact_match_serialized():
@@ -129,6 +130,7 @@ def test_org_search_result_exact_match_serialized():
         id="x",
         lifespan=OrgLifespan(),
         **_NO_KIND,
+        active=True,
         exact_match=OrgExactMatch(
             field="acronym", value="DBHR", is_canonical=False, name_type=None
         ),
@@ -150,6 +152,14 @@ def test_org_exact_match_name_type_is_required():
     """Always sent (null for an acronym), so required: no `Unset` in the client."""
     with pytest.raises(ValidationError):
         OrgExactMatch(field="acronym", value="x", is_canonical=False)
+
+
+def test_org_search_result_requires_active():
+    """#1048: active is on every search row, required as on the detail (#240)."""
+    with pytest.raises(ValidationError):
+        OrgSearchResult(id="x", lifespan=OrgLifespan(), **_NO_KIND, exact_match=None)
+    assert "active" in OrgSearchResult.model_json_schema()["required"]
+    assert "active" in OrgDetail.model_json_schema()["required"]
 
 
 def test_org_detail_has_no_exact_match():
