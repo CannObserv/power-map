@@ -287,9 +287,10 @@ initialises the `skills-vendor/` submodules, symlinks `data/cannabis_observer`, 
 
 The rest exist so a worktree's first test run matches the main checkout's (#482).
 `git worktree add` populates tracked files only: the submodule directories arrive empty, so
-`tests/test_vendor_skills.py`'s vendored-driver guards fail, and `data/cannabis_observer`
-is absent, so `test_seed_jurisdictions.py::test_load_seed_file_actual_wa_file` skips — a
-pass fewer than main on an identical tree. All three are non-fatal warnings when the source
+the vendored-driver guards skip (red banner) and `test_vendor_skills.py`'s happy-path
+tests fail by design; `data/cannabis_observer` is absent, so
+`test_seed_jurisdictions.py::test_load_seed_file_actual_wa_file` skips — a pass fewer
+than main on an identical tree. All three are non-fatal warnings when the source
 is unreachable, because a briefed baseline count is only useful if the provisioning is not
 the variable.
 

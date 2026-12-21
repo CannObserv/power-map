@@ -54,7 +54,11 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     Two ways coverage silently shrinks: a pruned environment makes whole tiers
     `importorskip` away, and an uninitialised `skills-vendor/` makes the
     vendored-driver guards skip. Without these lines a green summary overstates
-    what was verified.
+    what was verified. An absent `skills-vendor/` also fails two tests, by design,
+    so that run is red rather than banner-green: `test_vendor_skills.py`'s
+    happy-path `test_present_is_true_when_the_submodule_is_initialised` and
+    `test_contains_commit_defaults_to_the_vendored_submodule` (#1046;
+    docs/TESTING.md § Worktree test parity).
     """
     missing = optional_groups.missing_optional_groups()
     if missing:
