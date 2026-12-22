@@ -1,4 +1,4 @@
-# <bytes> <tokens> <path> — per-file token calibration (#145)
+# <bytes> <tokens> <path> — per-file token calibration (gregoryfoster/skills#145)
 # Written by measure-context.sh --exact; regenerate rather than hand-edit.
 # The offline estimators prefer a file's own last exact measurement to the
 # repo-wide figure in .skills/context-token-ratio, falling back to it for a
@@ -16,7 +16,7 @@
 1578 700 docs/API_ENTITIES.md
 5969 2252 docs/API_EVENTS.md
 8035 3153 docs/API_JURISDICTIONS.md
-19741 7534 docs/API_ORGS.md
+20364 7764 docs/API_ORGS.md
 24387 8991 docs/API_PEOPLE.md
 18621 7005 docs/API_ROLES.md
 8484 3061 docs/ASSIGNMENTS.md
@@ -24,7 +24,7 @@
 22010 9655 docs/COMMANDS.md
 8850 3340 docs/CONTEXT.md
 25107 9676 docs/CONVENTIONS.md
-7870 3185 docs/DEVELOPMENT.md
+7884 3192 docs/DEVELOPMENT.md
 20277 7641 docs/FORMS.md
 10240 4213 docs/GUARDS.md
 25308 9949 docs/HTMX.md
@@ -45,10 +45,10 @@
 26015 9948 docs/SCHEMA_INDEXES.md
 7982 3035 docs/SCHEMA_VALIDITY.md
 5017 1887 docs/SCRIPTS.md
-25792 9704 docs/SKILLS.md
+26550 10032 docs/SKILLS.md
 19855 7561 docs/SOCRATICODE.md
 16606 7327 docs/STYLE.md
-25095 9850 docs/TESTING.md
+25477 10023 docs/TESTING.md
 4091 1523 docs/TESTING_INGESTION.md
 14800 5786 docs/UI.md
 11134 4403 docs/UI_TABLES.md
