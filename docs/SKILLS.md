@@ -55,8 +55,6 @@ Two checks arrived with the `d3f91c8` pin. `main` ahead of its upstream is named
 
 **Exit `0` is not "changed nothing" (#739).** Since `2026-10-31-1` the doctor reads each vendor's `retired-skills` map (skills#537) and **repoints tracked links** `skills/<old>` and `.claude/skills/<old>`, printing a `git add -A -- …` line it never commits. `shipping-work`, `reviewing-code` and `reviewing-architecture` run it in Step 1, so in the main checkout a new retirement leaves uncommitted links: check `git status`, land them via a worktree PR. Its hold sees only `skills/<old>/` paths; `tests/test_retired_skill_refs.py` sweeps bare names too.
 
-To add a new external skill repo: follow the `managing-skills` skill.
-
 ### Sensitive-path list and its advice (#488, #510/#540)
 
 `.skills/doc-sensitive-paths` is this repo's replacement for the built-in `SENSITIVE_PATHS` in `shipping-work/scripts/doc-check.sh` (Step 1.5) — one path per line, blank lines and `#`-comments ignored, same grammar as `.skills/import-targets`. It **replaces** the defaults wholesale; five of those twelve (`CHANGELOG.md`, `alembic/versions/`, `deploy/`, `src/models/`, `.env.example`) describe a layout this service does not have.
@@ -98,6 +96,7 @@ To add a new external skill repo: follow the `managing-skills` skill.
 | `using-mayfly-chat` | `gregoryfoster-skills` | mayfly, open a channel, join the channel, `chat with <repo>`, agent chat ⁴ |
 | `maintaining-host-disk` | `gregoryfoster-skills` | disk GC, root disk is full, disk headroom, install the disk GC, update the disk GC, retire disk hygiene, VS Code server builds |
 | `patching-hosts` | `gregoryfoster-skills` | patch the host, OS updates, security updates, apply updates, unattended-upgrades, needrestart, is this host patched |
+| `deploying-releases` | `gregoryfoster-skills` | deploy from releases, deploy hooks, update the deploy core, retrofit the deploy |
 | `using-github-cli` | `gregoryfoster-skills` | GH_TOKEN, gh auth, gh 401, Bad credentials, install the gh-env hook, gh version, projectCards, export the token |
 
 ² **Project override — `using-git-worktrees` (#450):** its `worktree-create.sh` links a new
@@ -106,8 +105,7 @@ directory, so that shared venv is rewritten by the service's own tooling — `uv
 systemd units, one every 2 min) restamps the project version, `uv sync` (ExecStartPre)
 prunes the opt-in groups. `scripts/worktree-setup.sh` undoes the link straight after
 creation.
-Upstream shipped an opt-out, `.skills/worktree_venv none` (gregoryfoster/skills#201), not yet
-adopted here. Details → `docs/DEVELOPMENT.md` § Development.
+Upstream's opt-out, `.skills/worktree_venv none` (gregoryfoster/skills#201), isn't adopted here. Details → `docs/DEVELOPMENT.md` § Development.
 
 ¹ Description-driven: `brainstorming` before any creative work (this project's preferences: AGENTS.md § Design & Planning); `systematic-debugging` on any bug/test failure; `verification-before-completion` before any completion claim or commit; `test-driven-development` before writing implementation code.
 
