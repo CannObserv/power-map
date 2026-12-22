@@ -264,6 +264,22 @@ def test_a_service_that_dies_on_the_new_build_switches_back(harness):
     assert harness.target() == before
 
 
+def test_a_first_deploy_that_fails_puts_the_checkouts_unit_back(harness):
+    """The cutover's way back (docs/plans/2026-12-22-releases.md § Cutover, 4).
+
+    Only for the plain form: after ``--no-restart`` the link already names the build,
+    so a failed ``--verify`` has nothing to put back and exits 4.
+    """
+    unit = harness.unit_dir / "power-map.service"
+    old = unit.read_text().replace(f"{harness.root}/live", str(harness.checkout))
+    unit.write_text(old)
+    result = deploy(harness, FAKE_DIES_ON=harness.build(harness.main[-1]))
+    assert result.returncode == 1, said(result)
+    assert harness.installed("power-map.service") == old
+    assert harness.target() is None
+    assert harness.active("power-map.service")
+
+
 def test_an_api_that_is_up_but_not_ready_does_not_verify(harness, tmp_path):
     """/health answers from the process alone; /ready is the database's half.
 
