@@ -17,6 +17,7 @@ def _get_kwargs(
     limit: int | Unset = 10,
     offset: int | Unset = 0,
     include_archived: bool | Unset = False,
+    active: bool | None | Unset = UNSET,
     jurisdiction: None | str | Unset = UNSET,
     identifier_type: None | str | Unset = UNSET,
     identifier_value: None | str | Unset = UNSET,
@@ -31,6 +32,13 @@ def _get_kwargs(
     params["offset"] = offset
 
     params["include_archived"] = include_archived
+
+    json_active: bool | None | Unset
+    if isinstance(active, Unset):
+        json_active = UNSET
+    else:
+        json_active = active
+    params["active"] = json_active
 
     json_jurisdiction: None | str | Unset
     if isinstance(jurisdiction, Unset):
@@ -116,6 +124,7 @@ def sync_detailed(
     limit: int | Unset = 10,
     offset: int | Unset = 0,
     include_archived: bool | Unset = False,
+    active: bool | None | Unset = UNSET,
     jurisdiction: None | str | Unset = UNSET,
     identifier_type: None | str | Unset = UNSET,
     identifier_value: None | str | Unset = UNSET,
@@ -137,11 +146,16 @@ def sync_detailed(
     Each result's ``exact_match`` names the stored name or acronym that q equals
     (case and whitespace aside), or is null; exact hits sort first (#1001).
 
+    Each result carries ``active`` (#240). The ``active`` filter (#1048) keeps only
+    orgs whose flag equals it, in every mode; omitted, it filters nothing. It is not
+    a mode of its own, and orthogonal to ``include_archived``.
+
     Args:
         q (str | Unset):  Default: ''.
         limit (int | Unset):  Default: 10.
         offset (int | Unset):  Default: 0.
         include_archived (bool | Unset):  Default: False.
+        active (bool | None | Unset):
         jurisdiction (None | str | Unset):
         identifier_type (None | str | Unset):
         identifier_value (None | str | Unset):
@@ -159,6 +173,7 @@ def sync_detailed(
         limit=limit,
         offset=offset,
         include_archived=include_archived,
+        active=active,
         jurisdiction=jurisdiction,
         identifier_type=identifier_type,
         identifier_value=identifier_value,
@@ -178,6 +193,7 @@ def sync(
     limit: int | Unset = 10,
     offset: int | Unset = 0,
     include_archived: bool | Unset = False,
+    active: bool | None | Unset = UNSET,
     jurisdiction: None | str | Unset = UNSET,
     identifier_type: None | str | Unset = UNSET,
     identifier_value: None | str | Unset = UNSET,
@@ -199,11 +215,16 @@ def sync(
     Each result's ``exact_match`` names the stored name or acronym that q equals
     (case and whitespace aside), or is null; exact hits sort first (#1001).
 
+    Each result carries ``active`` (#240). The ``active`` filter (#1048) keeps only
+    orgs whose flag equals it, in every mode; omitted, it filters nothing. It is not
+    a mode of its own, and orthogonal to ``include_archived``.
+
     Args:
         q (str | Unset):  Default: ''.
         limit (int | Unset):  Default: 10.
         offset (int | Unset):  Default: 0.
         include_archived (bool | Unset):  Default: False.
+        active (bool | None | Unset):
         jurisdiction (None | str | Unset):
         identifier_type (None | str | Unset):
         identifier_value (None | str | Unset):
@@ -222,6 +243,7 @@ def sync(
         limit=limit,
         offset=offset,
         include_archived=include_archived,
+        active=active,
         jurisdiction=jurisdiction,
         identifier_type=identifier_type,
         identifier_value=identifier_value,
@@ -235,6 +257,7 @@ async def asyncio_detailed(
     limit: int | Unset = 10,
     offset: int | Unset = 0,
     include_archived: bool | Unset = False,
+    active: bool | None | Unset = UNSET,
     jurisdiction: None | str | Unset = UNSET,
     identifier_type: None | str | Unset = UNSET,
     identifier_value: None | str | Unset = UNSET,
@@ -256,11 +279,16 @@ async def asyncio_detailed(
     Each result's ``exact_match`` names the stored name or acronym that q equals
     (case and whitespace aside), or is null; exact hits sort first (#1001).
 
+    Each result carries ``active`` (#240). The ``active`` filter (#1048) keeps only
+    orgs whose flag equals it, in every mode; omitted, it filters nothing. It is not
+    a mode of its own, and orthogonal to ``include_archived``.
+
     Args:
         q (str | Unset):  Default: ''.
         limit (int | Unset):  Default: 10.
         offset (int | Unset):  Default: 0.
         include_archived (bool | Unset):  Default: False.
+        active (bool | None | Unset):
         jurisdiction (None | str | Unset):
         identifier_type (None | str | Unset):
         identifier_value (None | str | Unset):
@@ -278,6 +306,7 @@ async def asyncio_detailed(
         limit=limit,
         offset=offset,
         include_archived=include_archived,
+        active=active,
         jurisdiction=jurisdiction,
         identifier_type=identifier_type,
         identifier_value=identifier_value,
@@ -295,6 +324,7 @@ async def asyncio(
     limit: int | Unset = 10,
     offset: int | Unset = 0,
     include_archived: bool | Unset = False,
+    active: bool | None | Unset = UNSET,
     jurisdiction: None | str | Unset = UNSET,
     identifier_type: None | str | Unset = UNSET,
     identifier_value: None | str | Unset = UNSET,
@@ -316,11 +346,16 @@ async def asyncio(
     Each result's ``exact_match`` names the stored name or acronym that q equals
     (case and whitespace aside), or is null; exact hits sort first (#1001).
 
+    Each result carries ``active`` (#240). The ``active`` filter (#1048) keeps only
+    orgs whose flag equals it, in every mode; omitted, it filters nothing. It is not
+    a mode of its own, and orthogonal to ``include_archived``.
+
     Args:
         q (str | Unset):  Default: ''.
         limit (int | Unset):  Default: 10.
         offset (int | Unset):  Default: 0.
         include_archived (bool | Unset):  Default: False.
+        active (bool | None | Unset):
         jurisdiction (None | str | Unset):
         identifier_type (None | str | Unset):
         identifier_value (None | str | Unset):
@@ -340,6 +375,7 @@ async def asyncio(
             limit=limit,
             offset=offset,
             include_archived=include_archived,
+            active=active,
             jurisdiction=jurisdiction,
             identifier_type=identifier_type,
             identifier_value=identifier_value,

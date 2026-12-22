@@ -23,6 +23,7 @@ class OrgSearchResult:
 
     Attributes:
         id (str):
+        active (bool):
         lifespan (OrgLifespan): Org validity window (#469): start from the earliest `founded` event
             (earliest date within its precision), end from `v_org_lifespan` (latest
             date within precision of the earliest dissolved/merged_with/dated
@@ -40,6 +41,7 @@ class OrgSearchResult:
     """
 
     id: str
+    active: bool
     lifespan: OrgLifespan
     org_kind_slug: None | str
     org_kind_source: None | str
@@ -57,6 +59,8 @@ class OrgSearchResult:
         from ..models.org_exact_match import OrgExactMatch  # noqa: PLC0415
 
         id = self.id
+
+        active = self.active
 
         lifespan = self.lifespan.to_dict()
 
@@ -121,6 +125,7 @@ class OrgSearchResult:
         field_dict.update(
             {
                 "id": id,
+                "active": active,
                 "lifespan": lifespan,
                 "org_kind_slug": org_kind_slug,
                 "org_kind_source": org_kind_source,
@@ -151,6 +156,8 @@ class OrgSearchResult:
 
         d = dict(src_dict)
         id = d.pop("id")
+
+        active = d.pop("active")
 
         lifespan = OrgLifespan.from_dict(d.pop("lifespan"))
 
@@ -256,6 +263,7 @@ class OrgSearchResult:
 
         org_search_result = cls(
             id=id,
+            active=active,
             lifespan=lifespan,
             org_kind_slug=org_kind_slug,
             org_kind_source=org_kind_source,

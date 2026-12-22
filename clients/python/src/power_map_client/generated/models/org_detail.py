@@ -27,13 +27,13 @@ class OrgDetail:
 
     Attributes:
         id (str):
+        active (bool):
         lifespan (OrgLifespan): Org validity window (#469): start from the earliest `founded` event
             (earliest date within its precision), end from `v_org_lifespan` (latest
             date within precision of the earliest dissolved/merged_with/dated
             succeeded_by event). Either side null when no dated event bounds it.
         org_kind_slug (None | str):
         org_kind_source (None | str):
-        active (bool):
         parent_ownership (Ownership): A record's ownership relative to the calling key.
         created_at (datetime.datetime):
         updated_at (datetime.datetime):
@@ -51,10 +51,10 @@ class OrgDetail:
     """
 
     id: str
+    active: bool
     lifespan: OrgLifespan
     org_kind_slug: None | str
     org_kind_source: None | str
-    active: bool
     parent_ownership: Ownership
     created_at: datetime.datetime
     updated_at: datetime.datetime
@@ -74,6 +74,8 @@ class OrgDetail:
     def to_dict(self) -> dict[str, Any]:
         id = self.id
 
+        active = self.active
+
         lifespan = self.lifespan.to_dict()
 
         org_kind_slug: None | str
@@ -81,8 +83,6 @@ class OrgDetail:
 
         org_kind_source: None | str
         org_kind_source = self.org_kind_source
-
-        active = self.active
 
         parent_ownership = self.parent_ownership.value
 
@@ -167,10 +167,10 @@ class OrgDetail:
         field_dict.update(
             {
                 "id": id,
+                "active": active,
                 "lifespan": lifespan,
                 "org_kind_slug": org_kind_slug,
                 "org_kind_source": org_kind_source,
-                "active": active,
                 "parent_ownership": parent_ownership,
                 "created_at": created_at,
                 "updated_at": updated_at,
@@ -212,6 +212,8 @@ class OrgDetail:
         d = dict(src_dict)
         id = d.pop("id")
 
+        active = d.pop("active")
+
         lifespan = OrgLifespan.from_dict(d.pop("lifespan"))
 
         def _parse_org_kind_slug(data: object) -> None | str:
@@ -227,8 +229,6 @@ class OrgDetail:
             return cast(None | str, data)
 
         org_kind_source = _parse_org_kind_source(d.pop("org_kind_source"))
-
-        active = d.pop("active")
 
         parent_ownership = Ownership(d.pop("parent_ownership"))
 
@@ -347,10 +347,10 @@ class OrgDetail:
 
         org_detail = cls(
             id=id,
+            active=active,
             lifespan=lifespan,
             org_kind_slug=org_kind_slug,
             org_kind_source=org_kind_source,
-            active=active,
             parent_ownership=parent_ownership,
             created_at=created_at,
             updated_at=updated_at,

@@ -428,7 +428,7 @@ async def test_search_orgs_does_not_expose_timestamps(client, api_key, org_fixtu
 
 
 # ---------------------------------------------------------------------------
-# active flag (#240) — orgs-only domain axis, exposed on detail (read)
+# active flag (#240) — orgs-only domain axis, on detail and search (#1048)
 # ---------------------------------------------------------------------------
 
 
@@ -456,13 +456,145 @@ async def test_get_org_detail_reflects_inactive(client, api_key, org_fixture, db
         await db.execute("UPDATE organizations SET active=TRUE WHERE id=$1", oid)
 
 
+# ---------------------------------------------------------------------------
+# Search — active on every row, opt-in active filter (#1048)
+# ---------------------------------------------------------------------------
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def active_pair(db, org_fixture):
+    """Two orgs alike in every search mode, one active and one not.
+
+    They share a unique name token (q mode), a ``wa_sos`` value (identifier mode) and a
+    governing jurisdiction (jurisdiction mode), so each mode returns exactly this pair.
+    """
+    token = "actv" + generate_id()[-10:].lower()
+    jtype_id, jur_id = generate_id(), generate_id()
+    jur_slug = f"test-jur-{jur_id[:8].lower()}"
+    await db.execute(
+        "INSERT INTO jurisdiction_types (id, slug, display_name) VALUES ($1,$2,$3)",
+        jtype_id,
+        f"test-jtype-{jtype_id[:8].lower()}",
+        "State",
+    )
+    await db.execute(
+        "INSERT INTO jurisdictions (id, slug, name, type_id) VALUES ($1,$2,$3,$4)",
+        jur_id,
+        jur_slug,
+        "Active Pair State",
+        jtype_id,
+    )
+    governing = await db.fetchval(
+        "SELECT id FROM organization_jurisdiction_affiliation_types WHERE slug='governing'"
+    )
+    ids = {}
+    for label, active in (("active", True), ("inactive", False)):
+        oid = generate_id()
+        ids[label] = oid
+        await db.execute("INSERT INTO organizations (id, active) VALUES ($1,$2)", oid, active)
+        await db.execute(
+            "INSERT INTO organization_names (id, organization_id, name, name_type, is_canonical)"
+            " VALUES ($1,$2,$3,'legal',TRUE)",
+            generate_id(),
+            oid,
+            f"{token} {label} Board",
+        )
+        await db.execute(
+            "INSERT INTO identifiers (id, entity_id, entity_identifier_type_id, value)"
+            " VALUES ($1,$2,$3,$4)",
+            generate_id(),
+            oid,
+            org_fixture["eid_type_id"],
+            token,
+        )
+        await db.execute(
+            "INSERT INTO organization_jurisdiction_affiliations"
+            " (id, organization_id, jurisdiction_id, affiliation_type_id)"
+            " VALUES ($1,$2,$3,$4)",
+            generate_id(),
+            oid,
+            jur_id,
+            governing,
+        )
+    yield {**ids, "token": token, "jur_slug": jur_slug}
+    # Committing fixture: clean up committed rows to avoid cross-test leakage.
+    pair = list(ids.values())
+    await db.execute(
+        "DELETE FROM organization_jurisdiction_affiliations WHERE organization_id = ANY($1)", pair
+    )
+    await db.execute("DELETE FROM identifiers WHERE entity_id = ANY($1)", pair)
+    await db.execute("DELETE FROM organization_names WHERE organization_id = ANY($1)", pair)
+    await db.execute("DELETE FROM organizations WHERE id = ANY($1)", pair)
+    await db.execute("DELETE FROM jurisdictions WHERE id=$1", jur_id)
+    await db.execute("DELETE FROM jurisdiction_types WHERE id=$1", jtype_id)
+
+
+# Each search branch selects its own rows, so each must carry and filter `active`.
+_ACTIVE_MODES = {
+    "identifier": lambda p: {"identifier_type": "wa_sos", "identifier_value": p["token"]},
+    "jurisdiction": lambda p: {"jurisdiction": p["jur_slug"]},
+    "jurisdiction_q": lambda p: {"jurisdiction": p["jur_slug"], "q": p["token"]},
+    "q": lambda p: {"q": p["token"]},
+}
+
+
+def _search_mode(client, api_key, mode, pair, **params):
+    return client.get(
+        "/api/v1/orgs/search",
+        params={**_ACTIVE_MODES[mode](pair), **params},
+        headers={"X-API-Key": api_key},
+    )
+
+
 @pytest.mark.integration
-async def test_search_orgs_does_not_expose_active(client, api_key, org_fixture):
-    """active is a detail-only field; search results must not include it."""
-    r = await _search(client, api_key, "Television")
+@pytest.mark.parametrize("mode", sorted(_ACTIVE_MODES))
+async def test_search_rows_carry_active(client, api_key, active_pair, mode):
+    """#1048: every mode's rows carry active; without the filter both orgs come back."""
+    r = await _search_mode(client, api_key, mode, active_pair)
     assert r.status_code == 200
-    hit = next(o for o in r.json()["data"] if o["id"] == org_fixture["org_id"])
-    assert "active" not in hit
+    got = {o["id"]: o["active"] for o in r.json()["data"]}
+    assert got == {active_pair["active"]: True, active_pair["inactive"]: False}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("mode", sorted(_ACTIVE_MODES))
+@pytest.mark.parametrize("wanted", [True, False])
+async def test_search_active_filter(client, api_key, active_pair, mode, wanted):
+    """#1048: active=true / active=false keeps only the matching org, in every mode."""
+    r = await _search_mode(client, api_key, mode, active_pair, active=str(wanted).lower())
+    assert r.status_code == 200
+    kept = active_pair["active" if wanted else "inactive"]
+    assert [(o["id"], o["active"]) for o in r.json()["data"]] == [(kept, wanted)]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("mode", sorted(_ACTIVE_MODES))
+async def test_search_active_filter_is_orthogonal_to_archived(
+    client, api_key, active_pair, mode, db
+):
+    """#1048: active=false does not reach an archived org; include_archived still gates it."""
+    oid = active_pair["inactive"]
+    await db.execute("UPDATE organizations SET archived_at=NOW() WHERE id=$1", oid)
+    try:
+        r = await _search_mode(client, api_key, mode, active_pair, active="false")
+        assert r.status_code == 200
+        assert r.json()["data"] == []
+        r = await _search_mode(
+            client, api_key, mode, active_pair, active="false", include_archived="true"
+        )
+        assert [o["id"] for o in r.json()["data"]] == [oid]
+    finally:
+        await db.execute("UPDATE organizations SET archived_at=NULL WHERE id=$1", oid)
+
+
+@pytest.mark.integration
+async def test_search_active_filter_alone_returns_empty(client, api_key):
+    """#1048: the filter is not a mode; with no q, jurisdiction or identifier, still empty."""
+    r = await client.get(
+        "/api/v1/orgs/search", params={"active": "true"}, headers={"X-API-Key": api_key}
+    )
+    assert r.status_code == 200
+    assert r.json()["data"] == []
 
 
 # ---------------------------------------------------------------------------

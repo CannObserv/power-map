@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "power-map",
-    "version": "0.98.0"
+    "version": "0.99.0"
   },
   "paths": {
     "/health": {
@@ -3418,7 +3418,7 @@
           "public-api"
         ],
         "summary": "Search Orgs",
-        "description": "Search organizations by name, acronym, or name variant.\n\nParameter precedence (first match wins, others ignored):\n1. identifier_type + identifier_value — every org holding that identifier, ordered by\n   id and paginated by limit and offset (#811). Identifiers are not unique: more\n   than one holder (count > 1, or has_more) is a duplicate link, and an archived\n   holder shows only with include_archived=true.\n2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further\n   narrows as in 3 when provided.\n3. q alone — full-text search over names, acronyms and notes, the last token\n   matching as a prefix (#316); not substring.\n\nEach result's ``exact_match`` names the stored name or acronym that q equals\n(case and whitespace aside), or is null; exact hits sort first (#1001).",
+        "description": "Search organizations by name, acronym, or name variant.\n\nParameter precedence (first match wins, others ignored):\n1. identifier_type + identifier_value — every org holding that identifier, ordered by\n   id and paginated by limit and offset (#811). Identifiers are not unique: more\n   than one holder (count > 1, or has_more) is a duplicate link, and an archived\n   holder shows only with include_archived=true.\n2. jurisdiction (slug or ULID) — filters to orgs with a governing affiliation; q further\n   narrows as in 3 when provided.\n3. q alone — full-text search over names, acronyms and notes, the last token\n   matching as a prefix (#316); not substring.\n\nEach result's ``exact_match`` names the stored name or acronym that q equals\n(case and whitespace aside), or is null; exact hits sort first (#1001).\n\nEach result carries ``active`` (#240). The ``active`` filter (#1048) keeps only\norgs whose flag equals it, in every mode; omitted, it filters nothing. It is not\na mode of its own, and orthogonal to ``include_archived``.",
         "operationId": "searchOrgs",
         "security": [
           {
@@ -3466,6 +3466,22 @@
               "type": "boolean",
               "default": false,
               "title": "Include Archived"
+            }
+          },
+          {
+            "name": "active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Active"
             }
           },
           {
@@ -8935,6 +8951,10 @@
             ],
             "title": "Archived At"
           },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
           "lifespan": {
             "$ref": "#/components/schemas/OrgLifespan"
           },
@@ -8982,10 +9002,6 @@
             ],
             "title": "Org Kind Source"
           },
-          "active": {
-            "type": "boolean",
-            "title": "Active"
-          },
           "parent_ownership": {
             "$ref": "#/components/schemas/Ownership"
           },
@@ -9031,10 +9047,10 @@
         "type": "object",
         "required": [
           "id",
+          "active",
           "lifespan",
           "org_kind_slug",
           "org_kind_source",
-          "active",
           "parent_ownership",
           "created_at",
           "updated_at"
@@ -9351,6 +9367,10 @@
             ],
             "title": "Archived At"
           },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
           "lifespan": {
             "$ref": "#/components/schemas/OrgLifespan"
           },
@@ -9412,6 +9432,7 @@
         "type": "object",
         "required": [
           "id",
+          "active",
           "lifespan",
           "org_kind_slug",
           "org_kind_source",
