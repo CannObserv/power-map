@@ -189,6 +189,11 @@ def test_the_lock_is_asserted_not_resolved() -> None:
     assert "npm ci" in _runs()
 
 
+def test_a_deploy_hook_test_that_cannot_run_fails_the_gate() -> None:
+    """tests/deploy/ skips without flock, jq or GNU stat, which would read green (#1028)."""
+    assert str(_workflow().get("env", {}).get("GNUBIN_REQUIRED")) == "1"
+
+
 def test_submodules_are_checked_out() -> None:
     """The pytest-vendored and bats-vendored hooks read the vendored submodule (#755).
 

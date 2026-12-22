@@ -27,7 +27,7 @@ from scripts import status_checkin
 from scripts.classify_suggestions import BUSY_RETRIES, BUSY_WAIT, JEV_ATTEMPTS, JEV_TIMEOUT
 from scripts.pull_datasets import REQUEST_TIMEOUT
 from src.core.retry import CONNECT_TIMEOUT, DELAYS
-from tests.test_infra_alerting import INFRA, SERVICES, TIMERS, values
+from tests.test_infra_alerting import DRIFT, INFRA, SERVICES, TIMERS, values
 
 ROOT = INFRA.parent
 
@@ -38,7 +38,7 @@ ACCEPTED_SKIP = "accepted-skip"
 # co-status grace_seconds, CannObserv/status#36.
 DAILY_GRACE = 7200
 HOURLY_GRACE = 1800
-# uv start-up, imports, logging: what a run costs before its first network call.
+# Start-up, imports, logging: what a run costs before its first network call.
 HEADROOM = 120
 # systemd's default TimeoutStopSec, which bounds the ExecStopPost= check-in.
 DEFAULT_TIMEOUT_STOP = 90
@@ -143,6 +143,8 @@ def _names_called(tree: ast.Module) -> set[str]:
 def test_every_timer_has_a_retry_policy():
     """A new timer must say how it rides out a blip before it ships."""
     assert {t.stem for t in TIMERS} == set(RETRY_POLICY)
+    # The core's own check: the next hour is its retry, held by its own test.
+    assert {t.stem for t in INFRA.glob("*.timer")} - set(RETRY_POLICY) == {DRIFT}
 
 
 def test_every_in_process_module_exists():
@@ -156,7 +158,7 @@ def test_in_process_modules_are_what_the_unit_runs(stem):
     """The table must not drift from the unit: a renamed script would escape the sweep."""
     starts = " ".join(values(_service(stem), "Service", "ExecStart"))
     for module in RETRY_POLICY[stem].modules:
-        assert f"-m {module}" in starts, (stem, module)
+        assert f"python -m {module}" in starts, (stem, module)
 
 
 @pytest.mark.parametrize("service", SERVICES, ids=lambda p: p.stem)

@@ -132,10 +132,10 @@ def _apply_schema_target(dsn: str, tmp_path: Path) -> str:
 
 @pytest.mark.parametrize("dsn", PARITY_DSNS)
 def test_redaction_matches_apply_schema_sh(dsn, tmp_path):
-    """The shell copy is duplicated on purpose (#398 ExecStartPre) — pin the agreement.
+    """The shell copy is duplicated on purpose (#398) — pin the agreement.
 
     apply-schema.sh cannot import this module: an import failure on the
-    ExecStartPre path would be a failed production restart. Duplication is only
+    deploy's path would refuse a production deploy. Duplication is only
     safe while something checks the two copies still say the same thing.
     """
     assert _apply_schema_target(dsn, tmp_path) == redact_dsn(dsn)

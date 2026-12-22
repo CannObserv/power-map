@@ -209,12 +209,20 @@ def _is_non_unique_create_index(stmt: str) -> bool:
     return bool(_NON_UNIQUE_CREATE_INDEX_RE.match(stmt))
 
 
+#: The longest phase 1 of ``apply_schema`` waits for one lock before rolling back.
+SCHEMA_LOCK_TIMEOUT = "5s"
+
+
 async def apply_schema(conn: asyncpg.Connection) -> None:
     """Apply schema.sql in two phases to minimise write-lock duration.
 
     **Phase 1 — transactional:** tables, views, triggers, constraints, unique
     indexes, and seed rows are applied atomically.  A failure here rolls the
-    entire structural DDL back, leaving the database in its prior state.
+    entire structural DDL back, leaving the database in its prior state.  Each
+    lock wait is bounded by ``SCHEMA_LOCK_TIMEOUT``: a deploy applies the schema
+    while the old build serves (#1028), and a queued DDL lock blocks every later
+    query on its table.  Phase 2 is not bounded: a timeout there leaves an
+    invalid index that ``IF NOT EXISTS`` then skips for good.
 
     **Phase 2 — concurrent indexes:** non-unique ``CREATE INDEX`` statements
     are executed *outside* any transaction using ``CREATE INDEX CONCURRENTLY``,
@@ -245,8 +253,13 @@ async def apply_schema(conn: asyncpg.Connection) -> None:
     concurrent = [s for s in statements if _is_non_unique_create_index(s)]
 
     # Phase 1: structural DDL in one transaction (batch, same as original).
+    # Read before it opens: a caller's own transaction takes no SET LOCAL, which
+    # would outlive the savepoint and bind the rest of the caller's work.
+    batch = transactional
+    if not conn.is_in_transaction():
+        batch = [f"SET LOCAL lock_timeout = '{SCHEMA_LOCK_TIMEOUT}'", *transactional]
     async with conn.transaction():
-        await conn.execute(";\n".join(transactional))
+        await conn.execute(";\n".join(batch))
 
     # Phase 2: non-unique indexes.
     # CONCURRENTLY requires the connection to be outside any transaction block.

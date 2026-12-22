@@ -5,14 +5,15 @@ After=network.target
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/home/exedev/power-map
+WorkingDirectory=/srv/power-map/live
+SyslogIdentifier=%N
+Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/etc/power-map/.env
-# Requires uv on PATH (/usr/local/bin/uv); see infra/power-map.service.
 # Fetches GET /openapi.json from the production workers on localhost and
-# compares it with clients/python/openapi.json in this checkout, the deployed
+# compares it with clients/python/openapi.json in this release, the deployed
 # commit. Exit 3 on a difference, naming what differs in the journal, so the
 # unit lands in `systemctl --failed`. That catches a schema that depends on
-# runtime configuration, a deploy that skipped the snapshot gate, and a pull
+# runtime configuration, a deploy that skipped the snapshot gate, and a switch
 # with no restart. Exit 1 when the schema cannot be fetched.
 # Exit 4 when v<served version> is missing on GitHub or tags a commit whose
 # snapshot differs (#631); skipped within 2 h of power-map.service starting, or
@@ -21,7 +22,9 @@ EnvironmentFile=/etc/power-map/.env
 # IP's, shared with others. Needs git on PATH; the repo is public.
 # Read-only: HTTP plus one git ls-remote, no DB, no writes; it alerts through
 # the check-in below.
-ExecStart=uv run python -m scripts.check_openapi_parity
+# The release WorkingDirectory= resolved, never python through live: a run that
+# outlives a switch would import the next release's packages (#1028, skills#649).
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.check_openapi_parity
 TimeoutStartSec=120
 
 # After every run, ok or alert, a check-in with co-status (#566): a failed run
@@ -35,4 +38,4 @@ Environment=STATUS_MONITOR_ID=01M4RF3TYJWSN40ZHVZ1CJVBZ3
 Environment=STATUS_EXIT_KINDS=1:unfetchable,3:drift,4:untagged
 LoadCredential=status-checkin:/etc/power-map/status-api.key
 SetCredential=status-checkin:\n
-ExecStopPost=-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n
+ExecStopPost=-/usr/bin/python3 scripts/status_checkin.py %n

@@ -5,27 +5,30 @@ After=network.target
 # Restart= with the default RestartMode=normal, every crash passes through
 # `failed` and OnFailure= would fire per restart; RestartMode=direct below keeps
 # each restart out of `failed`, so the handler fires once: when 10 starts land
-# inside 600s (a refused ExecStartPre schema apply included) and systemd gives
-# up. Manual restarts count too. After a trip the service stays down:
+# inside 300s and systemd gives up. Manual restarts count too. After a trip the
+# service stays down:
 #   sudo systemctl reset-failed power-map && bash scripts/pre-restart-check.sh && sudo systemctl start power-map
-# Only a fast failure trips it. A DB outage hangs apply-schema's connect for ~60 s
-# per attempt, so 10 starts outrun the 600s window and the unit loops in start-pre
-# until the DB returns. That is kept on purpose; don't tighten these to "fix" it:
-# docs/RUNBOOK_DB_TRIAGE.md § Restarting during an outage (#748).
+# The limit splits the two database outages, by how long a start takes to die
+# (docs/plans/2026-12-22-releases.md, 1): refused, ~10 s, trips and alerts; a
+# connect that hangs, ~68 s (an egress-IP rotation, #748), never does, so the
+# API comes back by itself when the database does. Don't tighten or widen these
+# to "fix" one: tests/test_infra_alerting.py holds both.
 OnFailure=power-map-notify-failure@%n.service
-StartLimitIntervalSec=600
+StartLimitIntervalSec=300
 StartLimitBurst=10
 
 [Service]
 User=exedev
-WorkingDirectory=/home/exedev/power-map
+WorkingDirectory=/srv/power-map/live
 EnvironmentFile=/etc/power-map/.env
-# uv run resolves the venv from pyproject.toml — no hardcoded .venv path
-# Requires uv on PATH (/usr/local/bin/uv); verify: systemctl show power-map --property=Environment
-ExecStartPre=uv sync --quiet
-ExecStartPre=bash scripts/apply-schema.sh
-ExecStart=uv run uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --workers 2 --log-config src/core/log_config.json
-Restart=on-failure
+Environment=PYTHONDONTWRITEBYTECODE=1
+# No ExecStartPre= (#1028): the release is built and synced before the switch, and
+# its schema is applied once by the deploy's migrate hook (scripts/deploy_hooks.sh).
+# A venv entry point, so the link is safe: its shebang names the release.
+ExecStart=/srv/power-map/live/.venv/bin/uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --workers 2 --log-config src/core/log_config.json
+# always, not on-failure: with the database unreachable at start, uvicorn's
+# multi-worker parent exits 0, which on-failure takes for a clean stop.
+Restart=always
 RestartSec=5s
 RestartMode=direct
 

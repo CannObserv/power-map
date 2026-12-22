@@ -5,16 +5,19 @@ After=network.target
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/home/exedev/power-map
+WorkingDirectory=/srv/power-map/live
+SyslogIdentifier=%N
+Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/etc/power-map/.env
-# Requires uv on PATH (/usr/local/bin/uv); see infra/power-map.service.
 # Counts pairs of live assignments where two different people hold one
 # single-occupancy role (role_types.occupancy) over strictly overlapping spans;
 # a same-day handoff is not a finding. Logs every pair. A ratchet: exits 3 only
 # when the count rises above the script's BASELINE, so the unit shows as failed
 # in `systemctl --failed` on a new concurrent holder, not on the known backlog.
 # Read-only.
-ExecStart=uv run python -m scripts.audit_seat_occupancy
+# The release WorkingDirectory= resolved, never python through live: a run that
+# outlives a switch would import the next release's packages (#1028, skills#649).
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.audit_seat_occupancy
 # A transient connect failure (DNS, refused, timeout) is retried in-process for
 # up to 645 s, then fails in this run (#833): this bounds the worst case, which
 # tests/test_infra_retry.py holds inside it. No Restart=: the check-in would
@@ -32,4 +35,4 @@ Environment=STATUS_MONITOR_ID=01M4RF3TZV0WYMBZ6GNF634BB8
 Environment=STATUS_EXIT_KINDS=3:ratchet
 LoadCredential=status-checkin:/etc/power-map/status-api.key
 SetCredential=status-checkin:\n
-ExecStopPost=-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n
+ExecStopPost=-/usr/bin/python3 scripts/status_checkin.py %n

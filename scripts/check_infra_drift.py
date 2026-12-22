@@ -1,16 +1,16 @@
 """Infra drift guard (#560): the host's installed copies against ``infra/``.
 
 Wired to ``infra/power-map-infra-drift.timer`` (daily). The host never runs the
-files in ``infra/``; it runs copies in ``/etc``, made by the install lines in
-``docs/COMMANDS.md`` § Service Management. Merging and pulling a change to one
-changes nothing until someone re-runs that line, and nothing noticed when that
-was skipped: on 2026-09-24 two units had been stale for 15 and 46 days. A stale
-copy fails the way #541 found ``MemoryLow=`` failing — it reads correctly and
-does nothing.
+files in ``infra/``; it runs copies in ``/etc``: the units installed by
+``scripts/deploy.sh`` (#1028), the host files by the install lines in
+``docs/COMMANDS.md`` § Service Management. Merging a change to one changes
+nothing until that runs, and nothing noticed when it was skipped: on 2026-09-24
+two units had been stale for 15 and 46 days. A stale copy fails the way #541
+found ``MemoryLow=`` failing — it reads correctly and does nothing.
 
 ``infra/installed.toml`` maps each repo file to its installed path; the host
 drop-ins are not at ``/etc/systemd/system/<name>``, so the path cannot be
-derived. The run compares each pair from the main checkout (the deployed
+derived. The run compares each pair from the live release (the deployed
 commit) and classifies:
 
 - **directive drift** — the files differ once comment and blank lines are
@@ -20,7 +20,8 @@ commit) and classifies:
   (``systemctl edit``) that no repo file accounts for: exit 3;
 - **disabled** — an installed unit's ``WantedBy=`` / ``RequiredBy=`` target
   lacks its ``.wants/`` / ``.requires/`` link (copied, never enabled): a
-  timer that reads correctly and never fires. Exit 3;
+  timer that reads correctly and never fires. Exit 3. The manifest's
+  ``not_enabled`` names a unit that is off on purpose;
 - **resolvconf** — a ``resolvconf`` binary sits on tailscaled's PATH (#944):
   exit 3. Not a repo file but host state the tailnet's DNS depends on. On
   2026-12-02 tailscaled read the header of its own ``/etc/resolv.conf`` (it
@@ -110,8 +111,9 @@ MAX_DIFF_LINES = 20
 # Each file's block names its own follow-up (daemon-reload, sysctl --system, a
 # restart, enable --now), so the remedy points there rather than guessing one.
 REMEDY = (
-    "re-run each file's install block, from the main checkout, in docs/COMMANDS.md "
-    "§ Service Management or § Scheduled timers; it names the reload or restart it needs"
+    "a unit: scripts/deploy.sh installs the release's (docs/COMMANDS.md § Deploy); a host file: "
+    "re-run its install block, which names the reload or restart it needs (docs/COMMANDS.md "
+    "§ Service Management)"
 )
 DISABLED_REMEDY = "disabled: sudo systemctl enable --now <unit>"
 RESOLVCONF_REMEDY = (
@@ -172,6 +174,15 @@ def load_manifest(path: Path) -> dict[str, Path]:
             raise ManifestError(f"manifest {path}: {rel} must map to an absolute path")
         manifest[rel] = Path(target)
     return manifest
+
+
+def load_not_enabled(path: Path) -> frozenset[str]:
+    """Read ``not_enabled``: the ``[installed]`` files that are off on purpose."""
+    listed = load_manifest(path)
+    names = tomllib.loads(path.read_text()).get("not_enabled", [])
+    if not isinstance(names, list) or not all(isinstance(n, str) and n in listed for n in names):
+        raise ManifestError(f"manifest {path}: not_enabled must list files [installed] names")
+    return frozenset(names)
 
 
 def check_manifest(infra: Path, manifest: dict[str, Path]) -> None:
@@ -295,14 +306,19 @@ def journal_flush_masked(root: Path) -> list[Finding]:
     return []
 
 
-def audit(infra: Path, manifest: dict[str, Path], root: Path = Path("/")) -> list[Finding]:
+def audit(
+    infra: Path,
+    manifest: dict[str, Path],
+    root: Path = Path("/"),
+    not_enabled: frozenset[str] = frozenset(),
+) -> list[Finding]:
     """Every finding for this manifest, then orphans, then host state (shim, flush mask)."""
     findings = []
     for rel, installed in sorted(manifest.items()):
         finding = compare(infra, rel, installed, root)
         if finding is not None:
             findings.append(finding)
-        if finding is None or finding.kind in {COMMENT, DIRECTIVE}:
+        if rel not in not_enabled and (finding is None or finding.kind in {COMMENT, DIRECTIVE}):
             unlinked = missing_links((infra / rel).read_bytes(), installed, root)
             if unlinked:
                 detail = ", ".join(str(link) for link in unlinked)
@@ -384,12 +400,13 @@ def main() -> None:
 
     try:
         manifest = load_manifest(args.infra / MANIFEST.name)
+        not_enabled = load_not_enabled(args.infra / MANIFEST.name)
         check_manifest(args.infra, manifest)
     except ManifestError as exc:
         logger.error("infra drift: %s", exc)
         sys.exit(EXIT_ERROR)
 
-    findings = audit(args.infra, manifest, root=args.root)
+    findings = audit(args.infra, manifest, root=args.root, not_enabled=not_enabled)
     _report(findings, len(manifest))
     sys.exit(exit_code(findings))
 

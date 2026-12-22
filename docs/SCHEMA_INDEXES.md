@@ -56,9 +56,9 @@ INSERT raises `unique_violation`. The trigger is ordinary, not exotic: a
 consumer is blocked on a type existing, someone unblocks them through the UI,
 and the release that seeds it properly lands weeks later.
 
-The abort is not survivable. `apply-schema.sh` is `ExecStartPre=` on the API
-unit, so a failed apply means the **service does not start** — mid-deploy, on a
-release CI called green, from state that exists only in production.
+The abort **refuses the deploy**, whose `migrate` hook applies the schema before
+the switch: nothing ships until someone repairs the row, on a release CI called
+green, from state that exists only in production.
 
 So each of those seeds runs in three statements, and adding a row to one means
 adding it to the staging INSERT only:

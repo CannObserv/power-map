@@ -1,0 +1,8 @@
+# shipping-work deploys through this, once, from the primary checkout, with the
+# pushed SHA as its last argument (#1028, gregoryfoster/skills#345). It builds a
+# release, applies the schema, switches, restarts and verifies, and switches back
+# on failure: docs/COMMANDS.md § Deploy. `setsid -w` gives it a session of its
+# own, so a tool's timeout can't kill it midway, and still returns its exit code.
+# Its first step before the switch is scripts/pre-restart-check.sh (#748), which
+# is why there is no .skills/pre_restart. Guard: tests/test_deploy_command_knob.py.
+setsid -w scripts/deploy.sh

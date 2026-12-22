@@ -247,7 +247,7 @@ async def test_the_index_builds_once_the_duplicate_is_resolved(conn):
 
 
 async def test_apply_schema_completes_over_a_seeded_duplicate(conn):
-    """The whole apply — what ExecStartPre runs — survives the duplicate."""
+    """The whole apply — what a deploy runs — survives the duplicate."""
     await _plant_duplicate(conn)
 
     await apply_schema(conn)

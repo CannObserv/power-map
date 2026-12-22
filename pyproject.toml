@@ -1,6 +1,6 @@
 [project]
 name = "power-map"
-version = "0.99.1"
+version = "0.100.0"
 description = "Web service for mapping political and corporate power: people, organizations, roles, and their temporal relationships."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -20,7 +20,7 @@ dependencies = [
     "nameparser>=3.1.0",
     "nicknames>=1.0.1",
     # power-map.service's OnFailure= dispatch (#566). A main dependency, not a
-    # group: the API's own `uv sync` prunes groups from the checkout the handler runs in.
+    # group: the handler needs it in every release, whatever build_extra adds.
     "notifier-client>=0.4.0,<1",
     "phonenumbers>=9.0.26",
     "python-dotenv>=1.2.2",
@@ -94,9 +94,37 @@ filterwarnings = [
     "error::DeprecationWarning",
 ]
 
+# What the hourly release drift check reads, from the release itself (#1028):
+# scripts/deploy_drift.py's docstring. No `monitor` yet: a run then checks and
+# logs, but sends nothing. The hooks say the same things to the deploy
+# (scripts/deploy_hooks.sh); tests/deploy/test_deploy_drift.py holds them equal.
+[tool.deploying-releases.drift]
+repo = "CannObserv/power-map"
+workflow = "gate.yml"
+units_dir = "infra"
+runtime_paths = [
+    "src/*",
+    "scripts/*",
+    "infra/power-map*",
+    "infra/installed.toml",
+    "infra/*.d/*",
+    # power-map-openapi-parity compares the live schema with the release's copy.
+    "clients/python/openapi.json",
+]
+host_configs = [
+    "needrestart.conf.d/power-map.conf=/etc/needrestart/conf.d/power-map.conf",
+    "apt-preferences.d/90-power-map-origins.pref=/etc/apt/preferences.d/90-power-map-origins.pref",
+    "sysctl.d/90-power-map-memory.conf=/etc/sysctl.d/90-power-map-memory.conf",
+    "system.slice.d/90-power-map-memory.conf=/etc/systemd/system/system.slice.d/90-power-map-memory.conf",
+    "tailscaled.service.d/90-power-map-oom.conf=/etc/systemd/system/tailscaled.service.d/90-power-map-oom.conf",
+]
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Installed by deploying-releases' install.sh and held to a sha256 of its own
+# formatting: never reformatted, never edited here (#1028).
+extend-exclude = ["scripts/deploy_drift.py", "tests/deploy/deploy_harness.py"]
 # clients/python's generated/ is openapi-python-client output, regenerated and
 # never hand-edited (#618): linting it reports on the generator, not on us.
 exclude = ["skills-vendor/", "clients/python/src/power_map_client/generated/"]

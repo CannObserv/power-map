@@ -11,7 +11,9 @@ Description=Report the failure of %i to the journal and Notifier (issue #566)
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/home/exedev/power-map
+WorkingDirectory=/srv/power-map/live
+SyslogIdentifier=%N
+Environment=PYTHONDONTWRITEBYTECODE=1
 # None of these is a secret. Empty = journal only, logged; filled in from
 # notifier#114 (channels) and publish_notifier_template.py (template).
 Environment=NOTIFIER_URL=http://notifier:9000
@@ -23,9 +25,9 @@ Environment=NOTIFIER_CHANNEL_IDS=01M4RF0JKD5BX0H4ERM9JZMK0M,01M4RF0JKFEC90JJEKKA
 LoadCredential=notifier-api:/etc/power-map/notifier-api.key
 SetCredential=notifier-api:\n
 ExecStart=/usr/bin/logger -t power-map-unit-failure -p daemon.crit "%i failed; see: journalctl -u %i -n 100"
-# The venv's interpreter, not `uv run`: no sync on the alert path, whose cause may
-# be a broken sync. notifier-client is a main dependency, so the API's own
-# `uv sync` keeps it installed.
-ExecStart=-/home/exedev/power-map/.venv/bin/python -m scripts.notify_unit_failure %i
+# The release WorkingDirectory= resolved, never python through live: a run that
+# outlives a switch would import the next release's packages (#1028, skills#649).
+# notifier-client is a main dependency, so every release has it.
+ExecStart=-/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.notify_unit_failure %i
 # The script bounds itself at 60s (RUN_BUDGET_SECONDS); this is the backstop.
 TimeoutStartSec=90

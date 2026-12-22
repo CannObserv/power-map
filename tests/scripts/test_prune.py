@@ -52,7 +52,8 @@ def test_a_bad_window_names_the_flag_the_operator_typed(monkeypatch, capsys):
 def test_installed_unit_runs_on_the_defaults():
     """The #495 hold is released: the unit names no window, so the defaults govern."""
     exec_start = [line for line in UNIT.read_text().splitlines() if line.startswith("ExecStart=")]
-    assert exec_start == ["ExecStart=uv run python -m scripts.prune --execute"]
+    assert len(exec_start) == 1
+    assert exec_start[0].endswith(" python -m scripts.prune --execute")
 
 
 class _Conn:

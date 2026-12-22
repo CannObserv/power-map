@@ -7,9 +7,9 @@ a *fresh* ULID, so a release that later seeds that slug collides on the slug,
 not on the id: ``ON CONFLICT (id)`` never fires and the statement raises
 ``unique_violation``.
 
-That abort is not survivable. ``apply-schema.sh`` is ``ExecStartPre=`` on the
-API unit, so a failed apply means the service does not start — mid-deploy, on a
-release CI called green, triggered by state that exists only in production.
+That abort refuses the deploy: its ``migrate`` hook applies the schema before the
+switch, so nothing ships until someone repairs the row — on a release CI called
+green, triggered by state that exists only in production.
 
 ``reconcile_seeded_slugs()`` runs ahead of each seed and re-ids the operator's
 row onto the seeded ULID, re-pointing FK children first, so identifier values

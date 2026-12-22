@@ -45,6 +45,7 @@ repos:
           tests/scripts/test_pre_ship_gate.py
           tests/scripts/test_write_db_secrets.py
           tests/test_cadence_render.py
+          tests/test_deploy_command_knob.py
           tests/test_doc_sensitive_paths.py
           tests/test_infra_apt_pins.py
           tests/test_merge_mode_knob.py
@@ -52,7 +53,6 @@ repos:
           tests/test_outbox_retired_refs.py
           tests/test_patching_hosts_knob.py
           tests/test_pr_merge_knob.py
-          tests/test_pre_restart_knob.py
           tests/test_retired_skill_refs.py
           tests/test_skills_listing.py
           tests/test_socraticode_doc_parity.py

@@ -74,8 +74,8 @@ def test_exit_code_above_baseline_is_three():
 def test_service_runs_the_audit_read_only_in_the_main_checkout():
     text = (INFRA / "power-map-seat-occupancy.service").read_text()
     assert "Type=oneshot" in text
-    assert "WorkingDirectory=/home/exedev/power-map" in text
-    assert "ExecStart=uv run python -m scripts.audit_seat_occupancy\n" in text
+    assert "WorkingDirectory=/srv/power-map/live\n" in text
+    assert "python -m scripts.audit_seat_occupancy\n" in text
     assert "--execute" not in text
 
 

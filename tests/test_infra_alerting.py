@@ -23,12 +23,20 @@ import pytest
 from scripts.status_checkin import parse_exit_kinds
 
 INFRA = Path(__file__).resolve().parents[1] / "infra"
-TIMERS = sorted(INFRA.glob("power-map-*.timer"))
+LIVE = "/srv/power-map/live"
+# The release drift check (#1028) is the vendored core's unit: it checks in from
+# its own module, with its own key, and tests/deploy/test_deploy_drift.py holds it.
+DRIFT = "power-map-drift"
+TIMERS = sorted(t for t in INFRA.glob("power-map-*.timer") if t.stem != DRIFT)
 SERVICES = [t.with_suffix(".service") for t in TIMERS]
 API = INFRA / "power-map.service"
 HANDLER = INFRA / "power-map-notify-failure@.service"
 
-HOOK = "-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n"
+# The interpreter WorkingDirectory= resolved, never python through the link: a run
+# that outlives a switch would import the next release's packages (skills#649).
+RELEASE_PYTHON = """/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python"""
+# Relative to WorkingDirectory=, so the hook is the live release's too.
+HOOK = "-/usr/bin/python3 scripts/status_checkin.py %n"
 STATUS_KEY = "status-checkin:/etc/power-map/status-api.key"
 NOTIFIER_KEY = "notifier-api:/etc/power-map/notifier-api.key"
 ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
@@ -169,24 +177,33 @@ def test_the_api_dispatches_its_own_failure():
 
 
 def test_a_crash_loop_ends_in_failed_exactly_once():
-    """``RestartMode=direct`` keeps each restart out of ``failed``; the limit ends the loop."""
-    assert values(API, "Service", "Restart") == ["on-failure"]
+    """``RestartMode=direct`` keeps each restart out of ``failed``; the limit ends the loop.
+
+    ``always``, not ``on-failure`` (#1028): with the database unreachable at start,
+    uvicorn's multi-worker parent exits 0, which ``on-failure`` takes for a clean
+    stop, so the API would stay down with no restart and no alert.
+    """
+    assert values(API, "Service", "Restart") == ["always"]
     assert values(API, "Service", "RestartMode") == ["direct"]
     [interval] = values(API, "Unit", "StartLimitIntervalSec")
     [burst] = values(API, "Unit", "StartLimitBurst")
     [restart_sec] = values(API, "Service", "RestartSec")
-    # The loop must be able to reach the burst inside the interval.
-    assert int(burst) * int(restart_sec.rstrip("s")) < int(interval)
+    # A refused connect ends a start after ~10 s [measured,
+    # docs/plans/2026-12-22-releases.md]: ten of them must fit the interval. A
+    # connect that hangs takes ~68 s and must not, so the API comes back by
+    # itself after an egress-IP outage (#748).
+    pause = int(restart_sec.rstrip("s"))
+    assert int(burst) * (10 + pause) < int(interval)
+    assert int(burst) * (68 + pause) > int(interval)
 
 
 def test_the_handler_logs_first_then_dispatches_fail_open():
     starts = values(HANDLER, "Service", "ExecStart")
     assert starts[0].startswith("/usr/bin/logger ")
     assert "%i" in starts[0]
-    assert starts[1].startswith("-/home/exedev/power-map/.venv/bin/python ")
-    assert starts[1].endswith("-m scripts.notify_unit_failure %i")
+    assert starts[1] == f"-{RELEASE_PYTHON} -m scripts.notify_unit_failure %i"
     assert values(HANDLER, "Service", "Type") == ["oneshot"]
-    assert values(HANDLER, "Service", "WorkingDirectory") == ["/home/exedev/power-map"]
+    assert values(HANDLER, "Service", "WorkingDirectory") == [LIVE]
 
 
 def test_the_handler_reads_its_key_as_a_credential():
@@ -211,6 +228,39 @@ def test_the_handler_names_its_template_and_channels():
 def test_the_handler_is_the_only_onfailure_target():
     targets = {v for unit in INFRA.glob("*.service") for v in values(unit, "Unit", "OnFailure")}
     assert targets == {"power-map-notify-failure@%n.service"}
+
+
+# --- every unit runs the release (#1028) ------------------------------------
+
+
+def test_the_api_starts_the_releases_uvicorn_and_nothing_before_it():
+    """A venv entry point: its shebang names the release, so the link is safe here.
+    The build syncs and the deploy's migrate hook applies the schema."""
+    assert values(API, "Service", "ExecStartPre") == []
+    (start,) = values(API, "Service", "ExecStart")
+    assert start.startswith(f"{LIVE}/.venv/bin/uvicorn src.api.main:app ")
+
+
+@pytest.mark.parametrize("service", SERVICES, ids=lambda p: p.stem)
+def test_every_timer_service_starts_the_releases_python(service):
+    assert values(service, "Service", "WorkingDirectory") == [LIVE]
+    for start in values(service, "Service", "ExecStart"):
+        assert start.startswith(f"{RELEASE_PYTHON} -m scripts."), start
+
+
+@pytest.mark.parametrize("service", [*SERVICES, HANDLER], ids=lambda p: p.stem)
+def test_a_unit_started_through_sh_logs_under_its_own_name(service):
+    assert values(service, "Service", "SyslogIdentifier") == ["%N"]
+
+
+WRITERS = {"power-map-datasets-pull", "power-map-desired-state", "power-map-schema-parity"}
+
+
+@pytest.mark.parametrize("service", [*SERVICES, API, HANDLER], ids=lambda p: p.stem)
+def test_the_units_that_write_have_a_state_directory(service):
+    """The release is read-only; ``src/core/state.py`` reads what systemd exports."""
+    want = ["power-map"] if service.stem in WRITERS else []
+    assert values(service, "Service", "StateDirectory") == want
 
 
 # --- systemd itself parses them ---------------------------------------------

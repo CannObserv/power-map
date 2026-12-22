@@ -5,9 +5,10 @@ After=network.target
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/home/exedev/power-map
+WorkingDirectory=/srv/power-map/live
+SyslogIdentifier=%N
+Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/etc/power-map/.env
-# Requires uv on PATH (/usr/local/bin/uv); see infra/power-map.service.
 # Runs the classification drain: identifier rules for every active org, then
 # (with JEV_SUGGESTIONS_ENABLED on) asks Jev about at most 200 orgs that have no
 # answer from the pinned model. Writes suggestion and run rows only; it never
@@ -16,7 +17,9 @@ EnvironmentFile=/etc/power-map/.env
 # is the dead-man. Exit 3 (jev_failed): a permanent Jev failure (no key, a 4xx,
 # a malformed reply, another model), or Jev failing with no stored answer for
 # 48 h. A one-off blip is not an alert.
-ExecStart=uv run python -m scripts.classify_suggestions --source all --execute --origin timer --limit 200
+# The release WorkingDirectory= resolved, never python through live: a run that
+# outlives a switch would import the next release's packages (#1028, skills#649).
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.classify_suggestions --source all --execute --origin timer --limit 200
 # The DB connect and each Jev request are retried in-process on one 645 s
 # budget (#833); tests/test_infra_retry.py holds the worst case inside this.
 # No Restart=: the check-in would report every attempt.
@@ -33,4 +36,4 @@ Environment=STATUS_MONITOR_ID=01M8D76JHGGE1JXC9HD43YNANE
 Environment=STATUS_EXIT_KINDS=3:jev_failed
 LoadCredential=status-checkin:/etc/power-map/status-api.key
 SetCredential=status-checkin:\n
-ExecStopPost=-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n
+ExecStopPost=-/usr/bin/python3 scripts/status_checkin.py %n

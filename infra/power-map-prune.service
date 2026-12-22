@@ -5,14 +5,17 @@ After=network.target
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/home/exedev/power-map
+WorkingDirectory=/srv/power-map/live
+SyslogIdentifier=%N
+Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/etc/power-map/.env
-# Requires uv on PATH (/usr/local/bin/uv); see infra/power-map.service.
 # Each table prunes on its own window, 90 days by default (src.core.maintenance
 # Retention); override one with --tombstone-retention-days or
 # --request-log-retention-days. Merge tombstones never expire (#607). The #495
 # 104-day hold was released in #502; the outbox and its window went in #651.
-ExecStart=uv run python -m scripts.prune --execute
+# The release WorkingDirectory= resolved, never python through live: a run that
+# outlives a switch would import the next release's packages (#1028, skills#649).
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.prune --execute
 # A transient connect failure (DNS, refused, timeout) is retried in-process for
 # up to 645 s, then fails in this run (#833): this bounds the worst case, which
 # tests/test_infra_retry.py holds inside it. No Restart=: the check-in would
@@ -29,4 +32,4 @@ TimeoutStartSec=900
 Environment=STATUS_MONITOR_ID=01M4RF3TS7HK2PMZFQ3P5JXE6F
 LoadCredential=status-checkin:/etc/power-map/status-api.key
 SetCredential=status-checkin:\n
-ExecStopPost=-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n
+ExecStopPost=-/usr/bin/python3 scripts/status_checkin.py %n

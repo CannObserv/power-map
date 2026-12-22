@@ -5,10 +5,10 @@ After=network.target
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/home/exedev/power-map
+WorkingDirectory=/srv/power-map/live
+SyslogIdentifier=%N
+Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/etc/power-map/.env
-# Requires uv on PATH (/usr/local/bin/uv); see infra/power-map.service.
-#
 # Compares this host's public egress IP against the cluster's live Trusted
 # Sources, read from the DO API using DO_API_TOKEN (/etc/power-map/.env). The
 # cluster gates on source IP, so a rotation takes every DB-backed route down —
@@ -36,7 +36,9 @@ EnvironmentFile=/etc/power-map/.env
 # Exits 5 when the DO API refuses for good (401/403/404, no such cluster): the
 # guard is blind until DO_API_TOKEN is fixed, even if the fallback agrees, so it
 # checks in `unreadable` (#833). A transient API failure stays quiet.
-ExecStart=uv run python -m scripts.check_egress_ip
+# The release WorkingDirectory= resolved, never python through live: a run that
+# outlives a switch would import the next release's packages (#1028, skills#649).
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.check_egress_ip
 TimeoutStartSec=120
 
 # After every run, ok or alert, a check-in with co-status (#566): a failed run
@@ -50,4 +52,4 @@ Environment=STATUS_MONITOR_ID=01M4RF3TKYG22293FQG8N4QX0Z
 Environment=STATUS_EXIT_KINDS=3:drift,5:unreadable,6:resolver
 LoadCredential=status-checkin:/etc/power-map/status-api.key
 SetCredential=status-checkin:\n
-ExecStopPost=-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n
+ExecStopPost=-/usr/bin/python3 scripts/status_checkin.py %n

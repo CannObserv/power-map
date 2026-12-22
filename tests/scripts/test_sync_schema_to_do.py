@@ -37,8 +37,10 @@ def test_sync_data_script_is_retired():
     assert "sync-data-to-do.sh" not in SYNC.read_text()
 
 
-def test_sync_schema_names_apply_schema_as_the_production_step():
-    assert re.search(r'echo ".*Production schema:.*apply-schema\.sh', SYNC.read_text())
+def test_sync_schema_names_the_deploy_as_the_production_step():
+    assert re.search(
+        r'echo ".*Production schema:.*scripts/deploy\.sh --no-restart', SYNC.read_text()
+    )
 
 
 def _provisioning_block() -> str:
@@ -50,13 +52,19 @@ def test_provisioning_applies_production_schema_before_seeding():
     block = _provisioning_block()
 
     assert "sync-data-to-do.sh" not in block
-    assert "\nbash scripts/apply-schema.sh\n" in block
-    assert block.index("bash scripts/apply-schema.sh\n") < block.index("seed_locales_scripts.py")
+    # The first deploy applies it, and refuses without both directories (#1028).
+    deploy = block.index("\nscripts/deploy.sh --no-restart\n")
+    assert deploy < block.index("seed_locales_scripts.py")
+    for made in ("-m 755 /srv/power-map\n", "-m 755 /var/lib/power-map\n"):
+        assert block.index(made) < deploy
 
 
-def test_provisioning_ready_check_waits_for_the_listener():
-    # power-map.service is Type=simple: restart returns before uvicorn listens.
-    assert "curl -fsS --retry 10 --retry-connrefused" in _provisioning_block()
+def test_provisioning_ends_by_proving_the_build():
+    # --verify waits for the listener: power-map.service is Type=simple, so a
+    # restart returns before uvicorn does.
+    block = _provisioning_block()
+    enable = block.index("systemctl enable power-map\n")
+    assert enable < block.index("scripts/deploy.sh --verify")
 
 
 def test_production_seed_command_loads_the_env_file():

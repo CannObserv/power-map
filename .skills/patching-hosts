@@ -29,8 +29,8 @@ quiet 09:30-09:40
 # co-power-map-ready "stopped reporting" past its 480 s grace, then "recovered".
 
 # --- what the reboot chain stops ------------------------------------------
-# Stopped before the reboot; after boot its first start is checked. That start
-# runs ExecStartPre (uv sync + apply-schema.sh), which needs the managed DB.
+# Stopped before the reboot; after boot its first start is checked. The app
+# opens its database pool before it serves, so that start needs the managed DB.
 service power-map.service
 
 # --- the data store -------------------------------------------------------
@@ -73,24 +73,25 @@ exception purged:nginx 2027-03-16 unused; purged with /var/log/nginx, base image
 exception purged:fwupd 2027-03-16 no firmware on a VM; purged, base image may still ship it
 
 # --- exceptions -----------------------------------------------------------
-# The restarter scan can't follow a uv-run module. None of these starts or
-# restarts a unit: they audit the DB, probe /ready or the egress IP, prune
-# TTL rows, or pull and dry-run datasets, and report to co-status (infra/,
-# docs/AUDITS.md, docs/GUARDS.md). A new uv-run timer needs its line (the guard
-# reds).
-exception not-restarter:power-map-ancillary-orphans.service 2027-05-13 uv-run audit or report; starts and restarts no unit
-exception not-restarter:power-map-anomaly.service 2027-05-13 uv-run audit or report; starts and restarts no unit
-exception not-restarter:power-map-assignment-rel-windows.service 2027-05-13 uv-run audit or report; starts and restarts no unit
-exception not-restarter:power-map-classification.service 2027-05-13 uv-run drain; writes suggestion rows; starts and restarts no unit
-exception not-restarter:power-map-datasets-pull.service 2027-05-13 uv-run audit or report; starts and restarts no unit
-exception not-restarter:power-map-desired-state.service 2027-05-13 uv-run audit or report; starts and restarts no unit
-exception not-restarter:power-map-egress-ip.service 2027-05-13 uv-run audit or report; starts and restarts no unit
-exception not-restarter:power-map-infra-drift.service 2027-05-13 uv-run audit or report; starts and restarts no unit
-exception not-restarter:power-map-openapi-parity.service 2027-05-13 uv-run audit or report; starts and restarts no unit
-exception not-restarter:power-map-prune.service 2027-05-13 uv-run audit or report; starts and restarts no unit
-exception not-restarter:power-map-ready.service 2027-05-13 uv-run audit or report; starts and restarts no unit
-exception not-restarter:power-map-schema-parity.service 2027-05-13 uv-run audit or report; starts and restarts no unit
-exception not-restarter:power-map-seat-occupancy.service 2027-05-13 uv-run audit or report; starts and restarts no unit
+# The restarter scan can't follow a module the release's python runs. None of
+# these starts or restarts a unit: they audit the DB, the host or the release,
+# probe /ready or the egress IP, prune TTL rows, or pull and dry-run datasets,
+# and report to co-status (infra/,
+# docs/AUDITS.md, docs/GUARDS.md). A new timer needs its line (the guard reds).
+exception not-restarter:power-map-ancillary-orphans.service 2027-05-13 an audit or report; starts and restarts no unit
+exception not-restarter:power-map-anomaly.service 2027-05-13 an audit or report; starts and restarts no unit
+exception not-restarter:power-map-assignment-rel-windows.service 2027-05-13 an audit or report; starts and restarts no unit
+exception not-restarter:power-map-classification.service 2027-05-13 a drain; writes suggestion rows; starts and restarts no unit
+exception not-restarter:power-map-datasets-pull.service 2027-05-13 an audit or report; starts and restarts no unit
+exception not-restarter:power-map-desired-state.service 2027-05-13 an audit or report; starts and restarts no unit
+exception not-restarter:power-map-drift.service 2027-05-13 an audit or report; starts and restarts no unit
+exception not-restarter:power-map-egress-ip.service 2027-05-13 an audit or report; starts and restarts no unit
+exception not-restarter:power-map-infra-drift.service 2027-05-13 an audit or report; starts and restarts no unit
+exception not-restarter:power-map-openapi-parity.service 2027-05-13 an audit or report; starts and restarts no unit
+exception not-restarter:power-map-prune.service 2027-05-13 an audit or report; starts and restarts no unit
+exception not-restarter:power-map-ready.service 2027-05-13 an audit or report; starts and restarts no unit
+exception not-restarter:power-map-schema-parity.service 2027-05-13 an audit or report; starts and restarts no unit
+exception not-restarter:power-map-seat-occupancy.service 2027-05-13 an audit or report; starts and restarts no unit
 # power-map.service's OnFailure= target logs and posts a notice; it starts
 # and restarts no unit (scripts/notify_unit_failure.py).
 exception not-restarter:power-map-notify-failure@.service 2027-05-13 logs and notifies on failure; starts and restarts no unit

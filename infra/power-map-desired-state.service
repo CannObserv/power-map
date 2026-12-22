@@ -12,21 +12,23 @@ After=network.target power-map-datasets-pull.service
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/home/exedev/power-map
+WorkingDirectory=/srv/power-map/live
+SyslogIdentifier=%N
+Environment=PYTHONDONTWRITEBYTECODE=1
+# The release is read-only: state goes to /var/lib/power-map (src/core/state.py).
+StateDirectory=power-map
 EnvironmentFile=/etc/power-map/.env
-# Requires uv on PATH (/usr/local/bin/uv); see infra/power-map.service.
-#
 # Three steps, in order; a oneshot runs its ExecStart= lines sequentially and
 # stops at the first non-zero exit, so a broken step reaches `systemctl
 # --failed` instead of the next step reading a stale input.
 #
 #   1. export_pm_tables   — producer_crosswalk + curation_overlay → Parquet under
-#                           data/usa_wa_snapshots/_pm/ (read-only on the database;
+#                           <state>/usa_wa_snapshots/_pm/ (read-only on the database;
 #                           the DSN is echoed)
-#   2. build_desired_state — dbt build → data/desired_state/*.parquet + BUILD.json
+#   2. build_desired_state — dbt build → <state>/desired_state/*.parquet + BUILD.json
 #                           (no database)
 #   3. apply_desired_state — the DRY RUN: diff against live Postgres, write
-#                           data/applier/<run-id>/ and a ledger line. Exit 0 for
+#                           <state>/applier/<run-id>/ and a ledger line. Exit 0 for
 #                           clean or blocked (both recorded — the streak #501 waits
 #                           on is counted here), 3 when a person is needed (stale),
 #                           4 when entries have waited unapplied past the 3-day
@@ -35,11 +37,13 @@ EnvironmentFile=/etc/power-map/.env
 #                           unit: it is a person's flag. Not a SuccessExitStatus:
 #                           the wait is the alert.
 #
-# `--group mapping` on every step: the API service's own `uv sync` prunes the
-# group from this checkout's venv, and `uv run --group` reinstalls it exactly.
-ExecStart=uv run --group mapping python -m scripts.export_pm_tables
-ExecStart=uv run --group mapping python -m scripts.build_desired_state
-ExecStart=uv run --group mapping python -m scripts.apply_desired_state
+# The build installs the `mapping` group (dbt) in every release: build_extra in
+# scripts/deploy_hooks.sh.
+# The release WorkingDirectory= resolved, never python through live: a run that
+# outlives a switch would import the next release's packages (#1028, skills#649).
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.export_pm_tables
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.build_desired_state
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.apply_desired_state
 # export and apply each retry a transient connect failure in-process for up to
 # 645 s (#833); this bounds all three steps together, and tests/test_infra_retry.py
 # holds their worst case inside it. No Restart=: it would start again from export.
@@ -56,4 +60,4 @@ Environment=STATUS_MONITOR_ID=01M4RF3TQTTWRF76HXRTCSQF9C
 Environment=STATUS_EXIT_KINDS=3:needs-a-person,4:unapplied
 LoadCredential=status-checkin:/etc/power-map/status-api.key
 SetCredential=status-checkin:\n
-ExecStopPost=-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n
+ExecStopPost=-/usr/bin/python3 scripts/status_checkin.py %n

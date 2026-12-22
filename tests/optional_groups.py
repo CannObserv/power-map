@@ -2,8 +2,7 @@
 
 `uv run` is *inexact* — it installs what the invocation asks for and leaves
 everything else alone. `uv sync` is *exact* — it removes every group not
-requested. So a bare `uv sync` anywhere (prod's `power-map.service`
-ExecStartPre included) strips `browser` and `seed` from the environment, and
+requested. So a bare `uv sync` strips `browser` and `seed` from the environment, and
 because their test modules `importorskip` at module scope, the loss reads as a
 few skips against an otherwise green suite.
 

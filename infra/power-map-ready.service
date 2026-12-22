@@ -5,10 +5,10 @@ After=network.target
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/home/exedev/power-map
+WorkingDirectory=/srv/power-map/live
+SyslogIdentifier=%N
+Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/etc/power-map/.env
-# Requires uv on PATH (/usr/local/bin/uv); see infra/power-map.service.
-#
 # Polls GET /ready on the production worker. A failing run exits 3, so the unit
 # shows in `systemctl --failed` (the ambient signal the SessionStart hook reads)
 # and checks in `not-ready` below; the reason slug is in the journal. The next
@@ -21,7 +21,9 @@ EnvironmentFile=/etc/power-map/.env
 #
 # Two probes 10s apart per run means a lone blip stays quiet; worst case is
 # ~30s of probing.
-ExecStart=uv run python -m scripts.check_ready
+# The release WorkingDirectory= resolved, never python through live: a run that
+# outlives a switch would import the next release's packages (#1028, skills#649).
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.check_ready
 TimeoutStartSec=120
 
 # After every run, ok or alert, a check-in with co-status (#566): a failed run
@@ -35,4 +37,4 @@ Environment=STATUS_MONITOR_ID=01M4RF3TJAFN2VG5SFPM9N4F90
 Environment=STATUS_EXIT_KINDS=3:not-ready
 LoadCredential=status-checkin:/etc/power-map/status-api.key
 SetCredential=status-checkin:\n
-ExecStopPost=-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n
+ExecStopPost=-/usr/bin/python3 scripts/status_checkin.py %n

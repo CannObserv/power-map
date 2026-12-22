@@ -5,19 +5,17 @@ string is injected as the Jinja global ``asset_version`` so templates can write
 ``href="/static/admin/admin.css?v={{ asset_version }}"``.
 
 Resolution order:
-1. ``git rev-parse --short HEAD`` — short commit SHA when run from a checkout.
-2. Unix-epoch seconds fallback — for container builds and dev contexts that
-   lack git or a working tree.
+1. The release's ``REVISION`` (``src.core.revision``) — production (#1028).
+2. ``git rev-parse --short HEAD`` — short commit SHA when run from a checkout.
+3. Unix-epoch seconds fallback — for dev contexts that lack git or a working
+   tree. It differs between workers, so it must never be what production serves.
 
 The value is computed once at import time and cached in ``ASSET_VERSION``.
 
-Caveat: the SHA reflects the **git checkout**, not a hash of the static-asset
-bytes themselves. For the current single-VM, in-place checkout-and-restart
-deploy model this is equivalent. In a deploy where the running process and
-the git tree could diverge (e.g. a release artifact bind-mounted alongside an
-unrelated checkout, or the process kept alive across ``git pull`` without a
-restart), the SHA would no longer match what's actually being served — switch
-to hashing the asset files directly if that model becomes relevant.
+A release is read-only and a process serves the one it started in, so
+``REVISION`` names exactly the bytes served. In a checkout the SHA reflects the
+**git checkout**, not a hash of the asset bytes: an uncommitted edit, or a pull
+under a running dev server, isn't in it.
 
 The fallback timestamp is the **process-start** epoch, not an asset content
 hash either: it cache-busts on every restart even when asset bytes are
@@ -44,12 +42,15 @@ from src.api.admin.people_name_parts import ARRAY_CAP
 from src.core.jurisdictions import relationship_category_label
 from src.core.logging import get_logger
 from src.core.normalizers.person_name import NON_DECOMPOSABLE_TYPES
+from src.core.revision import DEV, REVISION
 
 logger = get_logger(__name__)
 
 
 def compute_asset_version() -> str:
     """Return a short cache-bust version string for admin static assets."""
+    if REVISION != DEV:
+        return REVISION
     try:
         out = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],

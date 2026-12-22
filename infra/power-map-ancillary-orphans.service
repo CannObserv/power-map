@@ -5,9 +5,10 @@ After=network.target
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/home/exedev/power-map
+WorkingDirectory=/srv/power-map/live
+SyslogIdentifier=%N
+Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/etc/power-map/.env
-# Requires uv on PATH (/usr/local/bin/uv); see infra/power-map.service.
 # Counts polymorphic rows (links, contact_methods, identifiers, entity_events, …)
 # keyed on (entity_type, entity_id) that name an entity id no longer present, for
 # every hard-deletable type, plus citations — the no-FK orphan class a merge, a
@@ -15,7 +16,9 @@ EnvironmentFile=/etc/power-map/.env
 # re-home first; this is the continuous backstop.
 # Exits 3 when any orphan exists, so the unit shows as failed in
 # `systemctl --failed` and alerts as `orphans`. Read-only.
-ExecStart=uv run python -m scripts.audit_ancillary_orphans
+# The release WorkingDirectory= resolved, never python through live: a run that
+# outlives a switch would import the next release's packages (#1028, skills#649).
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.audit_ancillary_orphans
 # A transient connect failure (DNS, refused, timeout) is retried in-process for
 # up to 645 s, then fails in this run (#833): this bounds the worst case, which
 # tests/test_infra_retry.py holds inside it. No Restart=: the check-in would
@@ -33,4 +36,4 @@ Environment=STATUS_MONITOR_ID=01M4RF3TVWSXDK4XASWNNJ4CW0
 Environment=STATUS_EXIT_KINDS=3:orphans
 LoadCredential=status-checkin:/etc/power-map/status-api.key
 SetCredential=status-checkin:\n
-ExecStopPost=-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n
+ExecStopPost=-/usr/bin/python3 scripts/status_checkin.py %n

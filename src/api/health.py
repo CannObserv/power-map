@@ -17,6 +17,7 @@ from pydantic import BaseModel
 
 import src.core.db as db
 from src.core.logging import get_logger
+from src.core.revision import REVISION
 
 logger = get_logger(__name__)
 
@@ -29,10 +30,11 @@ health_router = APIRouter(tags=["health"])
 
 
 class HealthResponse(BaseModel):
-    """Liveness payload."""
+    """Liveness payload: ``build`` is the version, ``revision`` the deployed commit."""
 
     status: str
     build: str
+    revision: str
 
 
 class ReadyResponse(BaseModel):
@@ -51,7 +53,7 @@ class NotReadyResponse(BaseModel):
 @health_router.get("/health", response_model=HealthResponse, operation_id="getHealth")
 async def health() -> HealthResponse:
     """Liveness: the process is up. No external calls."""
-    return HealthResponse(status="ok", build=APP_VERSION)
+    return HealthResponse(status="ok", build=APP_VERSION, revision=REVISION)
 
 
 @health_router.get(

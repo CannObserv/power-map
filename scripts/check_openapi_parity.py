@@ -5,7 +5,7 @@ schema is the unit test ``tests/clients/python/test_drift.py``: a change to the
 public schema cannot be committed without regenerating ``clients/python``. That
 gate runs in-process at commit time. This backstop compares what the production
 workers actually serve at ``/openapi.json`` with ``clients/python/openapi.json``
-in the main checkout, the deployed commit. It catches what the gate cannot see:
+in the live release, the deployed commit. It catches what the gate cannot see:
 a schema that depends on runtime configuration, a deploy that skipped the gate,
 and a pull that was never followed by a restart (``info.version`` then differs).
 

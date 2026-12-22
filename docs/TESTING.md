@@ -136,8 +136,7 @@ uv run --group browser --group seed --group mapping --env-file /etc/power-map/.e
 
 Notes:
 - **The tier cannot vanish quietly** (#450). `uv sync` is *exact*: it prunes every
-  group it isn't asked for, so a bare `uv sync` anywhere — including
-  `power-map.service`'s `ExecStartPre` — removes Playwright, and the modules'
+  group it isn't asked for, so a bare `uv sync` removes Playwright, and the modules'
   `pytest.importorskip` turns ~200 tests into "3 skipped" against a green suite.
   Two guards in `tests/conftest.py` (helpers in `tests/optional_groups.py`):
   asking for the tier with Playwright absent **exits 2** instead of collecting 0,

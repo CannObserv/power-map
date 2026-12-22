@@ -5,19 +5,21 @@
 # Uses the migrations user (DDL privileges) rather than the app user (DML only).
 # Idempotent — safe to re-run; all DDL uses IF NOT EXISTS guards.
 #
-# Usage (any cwd — the script works from the checkout that owns it):
+# Usage (any cwd — the script works from the tree that owns it):
 #   bash scripts/apply-schema.sh              # PRODUCTION; main checkout only
 #   bash scripts/apply-schema.sh --test       # TEST_DATABASE_URL; allowed anywhere
 #   bash scripts/apply-schema.sh --yes|-y     # PRODUCTION; skip the guards
 #   bash scripts/apply-schema.sh --dry-run    # guards + target echo, then stop
 #   bash scripts/apply-schema.sh --probe      # connect + SELECT 1, apply nothing (#748)
 #
-# Called automatically by the systemd unit (ExecStartPre) on every restart.
+# A deploy runs it, from the release it is about to switch to: the `migrate`
+# hook in scripts/deploy_hooks.sh, with --yes (#1028). A release has a REVISION
+# file and its own read-only venv, so there it runs .venv/bin/python; in a
+# checkout it runs `uv run`.
 #
 # Guards (#398). A schema bug reached production because this was run by hand
-# from a worktree, believing it targeted the test database. Every hard failure
-# below must be untrippable by the systemd shape — main checkout, no TTY, no
-# flags — because a non-zero ExecStartPre means the service does not start:
+# from a worktree, believing it targeted the test database. A non-zero exit here
+# refuses a deploy, so a hard failure below is one of these and nothing else:
 #
 #   refuse (exit 2)  targeting production from a linked git worktree
 #   refuse (exit 2)  targeting production interactively without confirmation
@@ -25,12 +27,13 @@
 #   degrade          the target echo, when the DSN or python3 will not cooperate
 #
 # That last rule is the same rule: diagnostics on this path may not abort a
-# restart, and a DSN that is not a parseable URL is never echoed at all.
+# deploy, and a DSN that is not a parseable URL is never echoed at all.
 #
-# --probe answers "would this script's connect succeed right now?" for
-# scripts/pre-restart-check.sh (#748): the same DSN resolution, a short connect
-# timeout (POWER_MAP_PROBE_TIMEOUT, default 10 s) in place of asyncpg's 60 s, and
-# no apply. It applies nothing, so the production guards do not apply to it.
+# --probe answers "would a restarted app reach its database right now?" for
+# scripts/pre-restart-check.sh (#748): the app's DATABASE_URL (with --test, the
+# test database), resolved the same way, a short connect timeout
+# (POWER_MAP_PROBE_TIMEOUT, default 10 s) in place of asyncpg's 60 s, and no
+# apply. It applies nothing, so the production guards do not apply to it.
 #
 # Exit codes: 0 applied (or dry run, or probe reachable), 1 usage or
 # configuration error, 2 guard refusal (nothing was applied), 3 the probe could
@@ -74,8 +77,12 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+# A restart connects as the app; only an apply connects as the migrations user.
+if [ "$PROBE" -eq 1 ] && [ "$IS_PROD" -eq 1 ]; then
+    TARGET_VAR=DATABASE_URL
+fi
 
-# ── Work from the checkout that owns this script ─────────────────────────────
+# ── Work from the tree that owns this script ─────────────────────────────
 # The applied schema.sql, the git context the guards read, and the uv project
 # must all describe one tree — otherwise the "checkout:" line below reports a
 # different tree than the file the caller invoked. Resolved without `dirname`
@@ -90,6 +97,19 @@ cd "$script_dir/.." || {
     echo "cannot reach the repo root from ${script_dir}" >&2
     exit 1
 }
+
+# A release (scripts/deploy.sh writes REVISION last) is read-only and has its own
+# venv: uv would try to sync it. --no-sync on the checkout's probe: a probe must
+# not rewrite a venv another process imports from (#450).
+RELEASE=""
+if [ -f REVISION ]; then
+    RELEASE="$(cat REVISION)"
+    apply_python=(.venv/bin/python)
+    probe_python=(.venv/bin/python)
+else
+    apply_python=(uv run python)
+    probe_python=(uv run --no-sync python)
+fi
 
 # ── Resolve the DSN ──────────────────────────────────────────────────────────
 # The environment wins (systemd populates it from EnvironmentFile); a manual
@@ -111,7 +131,7 @@ if [ -z "$DSN" ]; then
 fi
 
 # ── Echo the target (redacted — the DSN carries a password) ──────────────────
-# Best-effort by construction: this is diagnostic output on the ExecStartPre
+# Best-effort by construction: this is diagnostic output on the deploy's
 # path, so neither a missing python3 nor an unparseable DSN may abort the run.
 # A DSN that is not a real URL is never echoed at all — urlparse would hand
 # back the credentials as the "path" and we would print them into the journal.
@@ -152,12 +172,14 @@ echo "target: ${TARGET_DESC} (${TARGET_LABEL})" >&2
 
 # ── Git context ──────────────────────────────────────────────────────────────
 # Every git call here degrades rather than aborting: an unusable git must not
-# end a restart, and it must not be *inferred* from either (a blank
+# refuse a deploy, and it must not be *inferred* from either (a blank
 # --git-common-dir would make `cd ""` succeed and mimic a linked worktree).
 # When the layout cannot be read the guard is announced as unavailable and the
 # run proceeds — same as a non-git directory, and the other guards still apply.
 LINKED_WORKTREE=0
-if git rev-parse --git-dir >/dev/null 2>&1; then
+if [ -n "$RELEASE" ]; then
+    echo "release: ${RELEASE}" >&2
+elif git rev-parse --git-dir >/dev/null 2>&1; then
     git_dir="$(git rev-parse --git-dir 2>/dev/null || true)"
     common_dir="$(git rev-parse --git-common-dir 2>/dev/null || true)"
     [ -z "$git_dir" ] || git_dir="$(cd "$git_dir" 2>/dev/null && pwd -P || true)"
@@ -178,7 +200,7 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
 
     if [ "$IS_PROD" -eq 1 ] && [ "$PROBE" -eq 0 ]; then
         # Tracked modifications only: untracked files cannot change schema.sql,
-        # and a warning that fires on every restart stops being read.
+        # and a warning that always fires stops being read.
         if [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
             echo "WARNING: checkout has uncommitted changes — production schema should come from a clean tree" >&2
         fi
@@ -235,12 +257,10 @@ if [ "$PROBE" -eq 1 ]; then
         echo "POWER_MAP_PROBE_TIMEOUT must be a positive number of seconds" >&2
         exit 1
     fi
-    # --no-sync: a probe must not rewrite the venv the running service imports
-    # from, which in the main checkout is production's (#450). Only the class of
-    # a failure is printed: asyncpg's messages can carry the user and host, and
-    # a traceback would carry more.
+    # Only the class of a failure is printed: asyncpg's messages can carry the
+    # user and host, and a traceback would carry more.
     POWER_MAP_TARGET_DSN="$DSN" POWER_MAP_PROBE_TIMEOUT="$PROBE_TIMEOUT" \
-        uv run --no-sync python - <<'PY'
+        "${probe_python[@]}" - <<'PY'
 import asyncio
 import os
 import sys
@@ -269,7 +289,7 @@ PY
     exit $?
 fi
 
-POWER_MAP_TARGET_DSN="$DSN" uv run python - <<'PY'
+POWER_MAP_TARGET_DSN="$DSN" "${apply_python[@]}" - <<'PY'
 import asyncio
 import os
 import sys

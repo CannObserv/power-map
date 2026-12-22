@@ -34,9 +34,10 @@ The rest are pure parses of the file:
   (2026-12-16, #804). fwupd was held while it soaked, so its conffile prompt
   (the exeuntu image deletes the file) couldn't stop the maintenance lane; the
   purge released the hold, so the knob holds nothing for it.
-- **Every ``uv run`` timer service is declared not a restarter.** The probe's
-  restarter scan can't follow a ``uv run`` module, so each is a finding until
-  the knob says it only audits or reports. Adding a timer without its line reds.
+- **Every timer service is declared not a restarter.** The probe's restarter
+  scan can't follow a module the release's python runs (#1028), so each is a
+  finding until the knob says it only audits or reports. Adding a timer without
+  its line reds.
 - **Each third-party apt origin has a policy**: Tailscale, NodeSource and the
   GitHub CLI are followed in the maintenance lane, by site.
 - **No step overlaps a scheduled job.** Each timer in ``infra/`` that fires at a
@@ -239,20 +240,21 @@ def _exceptions() -> dict[str, list[str]]:
     return {words[0]: words[1:] for words in _named("exception")}
 
 
-def _uv_run_timer_services() -> set[str]:
-    """Each tracked service a tracked timer starts whose command is ``uv run``."""
+def _release_timer_services() -> set[str]:
+    """Each tracked service a tracked timer starts through the release's venv (#1028)."""
     services = set()
     for timer in INFRA.glob("*.timer"):
         service = INFRA / timer.name.replace(".timer", ".service")
         text = service.read_text(encoding="utf-8") if service.is_file() else ""
-        if re.search(r"^ExecStart=uv run ", text, re.MULTILINE):
+        if re.search(r"^ExecStart=/bin/sh -c '.*\.venv/bin/", text, re.MULTILINE):
             services.add(service.name)
     return services
 
 
-def test_each_uv_run_timer_service_is_not_a_restarter() -> None:
-    services = _uv_run_timer_services()
-    assert services, "no uv-run timer service found in infra/: the parse is broken"
+def test_each_release_timer_service_is_not_a_restarter() -> None:
+    services = _release_timer_services()
+    timers = {t.with_suffix(".service").name for t in INFRA.glob("*.timer")}
+    assert services == timers, f"started some other way: {sorted(timers - services)}"
     declared = {
         key.removeprefix("not-restarter:")
         for key in _exceptions()

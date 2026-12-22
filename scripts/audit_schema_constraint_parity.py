@@ -31,7 +31,7 @@ Reference ahead (#632): the default reference is the shared test DB, which
 worktrees apply their schema to (``apply-schema.sh --test``) before their PR
 deploys. Each object missing in the target is classified against the deployed
 ``schema.sql`` (``--deployed-schema``, default this checkout's
-``src/core/schema.sql``; the unit runs from the main checkout, which is the
+``src/core/schema.sql``; the unit runs from the live release, which is the
 deployed commit). Declared there → real drift. Not declared → the reference is
 ahead of the deploy: a pending deploy, or a stray branch's apply — logged as a
 WARNING naming the objects, not a failure. Matching rules (name-level, with
@@ -43,7 +43,8 @@ reference carries a long-lived or abandoned branch's schema, not a deploy that
 is due. ``apply-schema.sh --test`` from main does not remove it (the apply is
 additive): ship the branch, or drop the named objects from the reference or
 rebuild it from an empty schema. The per-object streaks persist in
-``--state-file`` (default ``data/schema_parity/reference_ahead.json``); a run
+``--state-file`` (default ``schema_parity/reference_ahead.json`` in the state
+directory, ``src/core/state.py``); a run
 that never reaches the diff leaves them alone, and one that has a streak to keep
 (or an unreadable file to replace) but cannot write it fails, since the
 escalation would otherwise never fire.
@@ -110,14 +111,13 @@ from src.core.schema_parity import (
     snapshot_triggers,
     snapshot_unique_indexes,
 )
+from src.core.state import state_path
 
 logger = get_logger(__name__)
 
-#: The checkout this script runs from; the unit runs it from the deployed main checkout.
+#: The tree this script runs from: for the unit, the live release.
 DEFAULT_DEPLOYED_SCHEMA = SCHEMA_PATH
-DEFAULT_STATE_PATH = (
-    Path(__file__).resolve().parents[1] / "data" / "schema_parity" / "reference_ahead.json"
-)
+REFERENCE_AHEAD = "schema_parity/reference_ahead.json"
 DEFAULT_ESCALATE_AFTER = 3
 EXIT_FAILURE = 3
 EXIT_REFERENCE_AHEAD = 4
@@ -546,11 +546,12 @@ def main() -> None:
         default=DEFAULT_DEPLOYED_SCHEMA,
         help="schema.sql of the deployed commit (default: this checkout's src/core/schema.sql)",
     )
+    state_file = state_path(REFERENCE_AHEAD)
     parser.add_argument(
         "--state-file",
         type=Path,
-        default=DEFAULT_STATE_PATH,
-        help="per-object reference-ahead run counts (default data/schema_parity/…)",
+        default=state_file,
+        help=f"per-object reference-ahead run counts (default {state_file})",
     )
     parser.add_argument(
         "--escalate-after",

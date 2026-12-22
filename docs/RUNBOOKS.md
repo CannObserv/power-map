@@ -400,8 +400,8 @@ allowlist** — an exemption set is a place for a live script to hide. If a new
 script genuinely cannot comply, change the sweep with a reason in the diff.
 
 `apply-schema.sh` deliberately keeps its **own copy** of the redaction logic
-rather than importing `_dsn.py` — it runs as `ExecStartPre` on the systemd
-unit, where an import failure would mean a failed production restart. The two
+rather than importing `_dsn.py` — a deploy runs it before the switch
+(#1028), where an import failure would refuse the deploy. The two
 copies are pinned in agreement by
 `tests/scripts/test_dsn.py::test_redaction_matches_apply_schema_sh`.
 

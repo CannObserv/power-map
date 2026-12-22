@@ -97,24 +97,22 @@ handler logs a crit line tagged `power-map-unit-failure` first, then runs
 (`idempotency_key = {unit}:{invocation_id}`), variables `unit`, `result`, `host`
 and `journal_cmd`, refused unless Notifier's `/health` says `production`.
 `RestartMode=direct` keeps each restart out of `failed`, so the handler fires
-once, when 10 starts land inside 600 s (a refused `ExecStartPre` schema apply
-included) and systemd gives up. Only a fast failure trips it. A connect that
-hangs because the DB is unreachable takes about 65 s per attempt, so it never
-trips, and that loop is kept on purpose (`docs/RUNBOOK_DB_TRIAGE.md` § Restarting
-during an outage, #748). The service then stays down until
+once, when 10 starts land inside 300 s and systemd gives up. A refused database
+connection trips it (about 15 s a start). One that hangs takes about 73 s, so it
+never trips, and the API comes back by itself: kept on purpose
+(`docs/RUNBOOK_DB_TRIAGE.md` § Restarting during an outage, #748). The service then stays down until
 `sudo systemctl reset-failed power-map && bash scripts/pre-restart-check.sh && sudo systemctl start power-map`. The
 stored template's wording is `scripts/notifier/unit-failure.json`.
 
-The handler runs `.venv/bin/python`, not `uv run`, so a `notifier-client` pin
-move reaches it only at the API restart's `ExecStartPre` `uv sync`: pull and
-restart back-to-back, or new code runs on the old SDK in between (#831).
+The handler runs the live release's python, so its code and its `notifier-client`
+always come from one build (#831, #1028).
 
 ## Install and prove
 
 The ids are not secrets and live in the units: each `STATUS_MONITOR_ID` from
 status#36 (then flip `MONITOR_IDS_PENDING` in `tests/test_infra_alerting.py`), and
 the handler's `NOTIFIER_TEMPLATE_ID` and `NOTIFIER_CHANNEL_IDS` from the publisher
-and notifier#114. Then re-run each unit's install line.
+and notifier#114. Then deploy, which installs the units.
 
 ```bash
 # Keys, once: the operator writes each terminal to terminal, never echoed

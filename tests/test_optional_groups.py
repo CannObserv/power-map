@@ -1,9 +1,8 @@
 """Guards for the optional dependency groups (#450).
 
 `uv sync` is *exact*: it prunes every group that isn't requested, so a bare
-`uv sync` (prod's `power-map.service` ExecStartPre, or a habitual dev
-invocation) silently removes `browser` and `seed` from the environment. The
-test modules for those groups `importorskip` at module scope, so the loss
+`uv sync` (a habitual dev invocation) silently removes `browser` and `seed` from
+the environment. The test modules for those groups `importorskip` at module scope, so the loss
 shows up as a couple of skips and a green suite — a pass that proves strictly
 less than it did, with nothing to point at.
 
@@ -158,7 +157,7 @@ sys.exit(pytest.main(["--collect-only", "-q", "--no-cov", "-p", "no:cacheprovide
 
 
 def test_unit_suite_collects_with_every_optional_group_absent():
-    """Prod's venv — pruned by ExecStartPre's exact `uv sync` — must still collect.
+    """A venv pruned by a bare, exact `uv sync` must still collect.
 
     A module that imports an optional group's package at module scope without
     `importorskip` is a collection *error*, not a skip, and the pre-commit unit

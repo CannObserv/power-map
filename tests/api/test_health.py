@@ -38,7 +38,17 @@ def test_health_returns_ok_and_build(client):
     """
     resp = client.get("/health")
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ok", "build": version("power-map")}
+    # `dev`: this process runs a checkout, not a release (#1028).
+    assert resp.json() == {"status": "ok", "build": version("power-map"), "revision": "dev"}
+
+
+def test_health_reports_the_release_it_runs(client, monkeypatch):
+    """The deploy verifies a restart by this field, and `build` stays the version:
+    consumers compare it with their pinned client (docs/PUBLIC_API.md)."""
+    monkeypatch.setattr("src.api.health.REVISION", "a85243ca224a")
+    body = client.get("/health").json()
+    assert body["revision"] == "a85243ca224a"
+    assert body["build"] == version("power-map")
 
 
 def test_app_version_derived_from_package():

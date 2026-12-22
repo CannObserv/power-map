@@ -6,7 +6,7 @@ triggers that used to cascade into it stay: they bump the parent's
 ``updated_at``, which the detail ETags key on (#392). ETag behaviour itself is
 asserted end to end in ``tests/api/public/test_ancillary_touch_etag.py``.
 
-The drop rides ``apply_schema`` (ExecStartPre on every restart), so it must
+The drop rides ``apply_schema`` (every deploy), so it must
 reconcile a database that still carries the outbox, and be a no-op on one that
 does not.
 """

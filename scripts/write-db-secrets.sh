@@ -199,7 +199,7 @@ SQL
 
 # ── 6. Smoke-test the new DSNs, before they replace the old ones ─────────────
 # A DSN that cannot connect (password, CA, hostname) must never reach the env
-# file: the next restart's ExecStartPre would fail and :8000 stay down. Each is
+# file: the next restart could not open its pool and :8000 stay down. Each is
 # a hard failure — `psql … && echo` would not trip set -e. Each connects with the
 # parts its DSN is built from, so no password reaches psql's argv.
 smoke() {  # smoke <VAR> <user> <password> <database>

@@ -46,6 +46,9 @@ env:
   # Every uv call asserts uv.lock matches pyproject.toml instead of quietly
   # re-resolving a stale lock.
   UV_LOCKED: "1"
+  # tests/deploy/ skips where the deploy core can't run (flock, jq, GNU stat).
+  # This runner has them, so a skip here is a failure (#1028).
+  GNUBIN_REQUIRED: "1"
 
 jobs:
   pre-commit:

@@ -15,9 +15,9 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 -- ULID, so a release that later seeds that slug collides on the slug, not on
 -- the id: `ON CONFLICT (id)` never fires and the INSERT raises unique_violation.
 --
--- That abort is not survivable. apply-schema.sh is ExecStartPre= on the API
--- unit, so a failed apply means the service does not start — mid-deploy, on a
--- release CI called green, triggered by state that exists only in production.
+-- That abort refuses the deploy: scripts/deploy_hooks.sh applies this file before
+-- the switch, so nothing ships until someone repairs the row — on a release CI
+-- called green, triggered by state that exists only in production.
 --
 -- Called with the seed rows staged in a temp table, ahead of each seed INSERT.
 -- Two outcomes per colliding slug:
