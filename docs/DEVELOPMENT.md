@@ -83,7 +83,7 @@ bash scripts/apply-schema.sh --test
 ```
 
 Uses `TEST_DATABASE_URL`, the same DB the integration suite applies the schema to
-(`tests/conftest.py`). Production picks the change up on the next `systemctl restart` after merge.
+(`tests/conftest.py`). Production picks the change up at the next deploy (`docs/COMMANDS.md` § Deploy).
 
 ### Python client (#618)
 

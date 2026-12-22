@@ -9,8 +9,8 @@ sweep, after they had already sat in prod.
 
 The same silent-drift window exists for **functions and triggers** (#331): they
 are all ``CREATE OR REPLACE`` and self-heal on the next ``apply_schema`` (every
-``systemctl restart power-map``), but between a partial apply / hand-applied
-hotfix and that restart, prod can run a stale body undetected. The touch
+deploy), but between a partial apply / hand-applied hotfix and that deploy, prod
+can run a stale body undetected. The touch
 trigger surface (~a dozen ``touch_parent_*`` functions + ``trg_touch_*``
 triggers maintaining the ``updated_at`` every detail ETag keys on) is
 load-bearing enough to guard.
@@ -18,7 +18,7 @@ load-bearing enough to guard.
 **Unique indexes** (#816) are the fourth kind. A unique index built in a
 warn-don't-abort ``DO`` block (``uq_role_org_title``, ``uq_role_structural``,
 ``uq_role_assignment_person_role_start``, ``uq_identifiers_cannabis_observer``)
-skips itself on a duplicate so the restart never aborts (#398/#748); the journal
+skips itself on a duplicate so the deploy never aborts (#398/#748); the journal
 WARNING is the only other trace, and each is the sole guard of an invariant the
 code relies on.
 

@@ -7,7 +7,7 @@ gate runs in-process at commit time. This backstop compares what the production
 workers actually serve at ``/openapi.json`` with ``clients/python/openapi.json``
 in the live release, the deployed commit. It catches what the gate cannot see:
 a schema that depends on runtime configuration, a deploy that skipped the gate,
-and a pull that was never followed by a restart (``info.version`` then differs).
+and a switch that was never followed by a restart (``info.version`` then differs).
 
 It also checks the release tag (#631), the pin ``power-map-client`` consumers
 install from. ``v<served info.version>`` must exist on GitHub and point at a
@@ -351,8 +351,10 @@ def main(
         for line in found:
             logger.warning("openapi parity: %s", line)
         logger.warning(
-            "openapi parity: %s differs from %s — restart if a pull was not followed by "
-            "one, otherwise find the change that bypassed the snapshot gate",
+            "openapi parity: %s differs from %s — if /health's revision is not the live "
+            "release's REVISION, the API was not restarted after a deploy: restart it "
+            "(docs/COMMANDS.md § Service Management); otherwise find the change that "
+            "bypassed the snapshot gate",
             args.url,
             args.snapshot,
         )
