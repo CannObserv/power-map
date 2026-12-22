@@ -11,15 +11,17 @@ T = TypeVar("T", bound="HealthResponse")
 
 @_attrs_define
 class HealthResponse:
-    """Liveness payload.
+    """Liveness payload: ``build`` is the version, ``revision`` the deployed commit.
 
     Attributes:
         status (str):
         build (str):
+        revision (str):
     """
 
     status: str
     build: str
+    revision: str
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -27,12 +29,15 @@ class HealthResponse:
 
         build = self.build
 
+        revision = self.revision
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
             {
                 "status": status,
                 "build": build,
+                "revision": revision,
             }
         )
 
@@ -45,9 +50,12 @@ class HealthResponse:
 
         build = d.pop("build")
 
+        revision = d.pop("revision")
+
         health_response = cls(
             status=status,
             build=build,
+            revision=revision,
         )
 
         health_response.additional_properties = d

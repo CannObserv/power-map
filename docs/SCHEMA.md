@@ -31,7 +31,7 @@ decides whether you need to open the target, and nothing more.
 - Structured name parts: `person_name_parts` is a 1:0..1 sidecar to `person_names`, never auto-written — only an upstream source or a human confirmation populates it. Full rules → `docs/NAMES.md` §"Structured parts (`person_name_parts` sidecar)".
 - BCP 47 / ISO 15924 lookups (`bcp47_locales`, `iso15924_scripts`) FK-validate `person_names.locale` / `.script`; seed them after a fresh `apply_schema` (`apply_schema` WARNs when either is empty). Seed command → `docs/COMMANDS.md`.
 - Inline constraint drift (#307/#312/#315/#392): `CREATE TABLE IF NOT EXISTS` no-ops, so an inline `CHECK`/`FK`/`ON DELETE` change added after a table shipped never reaches an existing DB — ship an idempotent reconciliation `DO` block with it, and place a *backfilling* block before that table's `set_updated_at()` trigger. Continuous guard: daily `power-map-schema-parity.timer`. Full rules → `docs/SCHEMA_INDEXES.md` §"Unique Indexes (PostgreSQL 15+)".
-- Seeded lookups — slug reconciliation (#458): every seeded lookup pairs a ULID PK with a UNIQUE slug, and a bare `INSERT … VALUES` aborts on an operator-created duplicate slug — taking `ExecStartPre` and the service start with it. Stage rows in `_seed_<table>` and call `reconcile_seeded_slugs()` first. Full rules → `docs/SCHEMA_INDEXES.md` §"Seeded lookups — slug reconciliation".
+- Seeded lookups — slug reconciliation (#458): every seeded lookup pairs a ULID PK with a UNIQUE slug, and a bare `INSERT … VALUES` aborts on an operator-created duplicate slug, which refuses the deploy. Stage rows in `_seed_<table>` and call `reconcile_seeded_slugs()` first. Full rules → `docs/SCHEMA_INDEXES.md` §"Seeded lookups — slug reconciliation".
 - Integration test fixtures acquire from the session-scoped `db_pool`, never `asyncpg.connect`; endpoint tests use the lifespan-less rollback client (#288). Both recipes, and the `loop_scope="session"` gotcha → `docs/TESTING.md` § Endpoint-test client.
 - A11y test tiers — static lint → rendered lxml sweep → real-browser axe sweep, all three sharing one route enumeration in `tests/api/admin/admin_routes.py` (never re-derive). The browser tier is marker-gated and never runs in pre-commit. Full rules → `docs/TESTING.md` § Browser Testing.
 
@@ -125,7 +125,7 @@ What an organization *is*, decided by an operator from sources that only suggest
 
 ## Guards (#398)
 
-The guards on `scripts/apply-schema.sh`, which applies `src/core/schema.sql`; when to run it is in `docs/COMMANDS.md` § Deploy.
+The guards on `scripts/apply-schema.sh`, which applies `src/core/schema.sql`. In production a deploy runs it (§ Applying in a deploy).
 
 The bare invocation writes to **production**. Guards, all skipped by `--yes`:
 
@@ -133,10 +133,10 @@ The bare invocation writes to **production**. Guards, all skipped by `--yes`:
 |---|---|
 | Linked git worktree | **refuses**, exit 2 — nothing applied; points at `--test` |
 | Interactive (TTY) | prompts for the database name before applying (or the word `production`, when the DSN yields no database name) |
-| Tracked modifications / branch ≠ `main` | WARNING only — never blocks a restart (untracked files are ignored) |
+| Tracked modifications / branch ≠ `main` | WARNING only — never blocks (untracked files are ignored) |
 
 Every run echoes its target first — `target: user@host:port/db (PRODUCTION)` plus the checkout,
-branch and SHA — so a mistaken run is visible in scrollback and in the journal. The echo is
+branch and SHA, or the release — so a mistaken run is visible in scrollback and in the journal. The echo is
 best-effort by design: a DSN that is not a parseable URL is reported as
 `(unparsed DSN — cannot redact)` and never printed, since it would carry the password, and a
 missing `python3` degrades the same way rather than failing the run.
@@ -144,19 +144,35 @@ missing `python3` degrades the same way rather than failing the run.
 The guards read the checkout that owns the script, not the caller's cwd — the script `cd`s to its
 own repo root first, so the tree it reports is the tree whose `schema.sql` it applies. A git that
 cannot report its worktree layout (or a directory that is not a checkout) announces the guard as
-unavailable and proceeds, rather than ending a restart on an environmental quirk.
+unavailable and proceeds, rather than refusing a deploy on an environmental quirk.
 
 | Flag | Effect |
 |---|---|
 | `--test` | target `TEST_DATABASE_URL` instead; allowed anywhere, never prompts |
-| `--yes`, `-y` | skip the production guards. `ExecStartPre` never passes this — the unit's invocation satisfies the guards instead of skipping them |
+| `--yes`, `-y` | skip the production guards; what the deploy's `migrate` hook passes |
+| `--probe` | connect as the app (`DATABASE_URL`) and `SELECT 1`, apply nothing; for `scripts/pre-restart-check.sh` (#748) |
 | `--dry-run` | run the guards, echo the target, stop without applying |
 | `--help`, `-h` | usage on stdout, exit 0 |
 
-Exit codes: `0` applied (or dry run), `1` usage/configuration error, `2` guard refusal.
+Exit codes: `0` applied (or dry run, or probe reachable), `1` usage/configuration error, `2` guard
+refusal, `3` probe unreachable.
 
-Never add a guard that the systemd shape (main checkout, no TTY, no flags) can trip:
-`apply-schema.sh` is `ExecStartPre`, so a non-zero exit means the service does not start. That
-covers the diagnostics too — the target echo must degrade rather than abort.
+Never add a guard that a deploy's shape (a release, no TTY, `--yes`) can trip: a non-zero exit
+refuses the deploy. That covers the diagnostics too — the target echo must degrade rather than abort.
 
 `scripts/sync-schema-to-do.sh` delegates its test-database apply to `apply-schema.sh --test`.
+
+## Applying in a deploy (#1028)
+
+`scripts/deploy_hooks.sh` `migrate` applies the release's `schema.sql` **before the switch, while the
+old build still serves**, so:
+
+- **Expand-only.** A deploy may add; it may not drop, rename or tighten what the running build uses.
+  A drop ships in a later deploy than the code that stopped using it. A rollback runs the old code on
+  the new schema for the same reason.
+- **`lock_timeout` is 5 s in the first phase** (one transaction, `src/core/db.py`). A table it can't
+  lock in time rolls the phase back and refuses the deploy; run it again. The second phase
+  (`CONCURRENTLY`) has none: a timeout there can leave an invalid index that `IF NOT EXISTS` skips.
+- **`/var/lib/power-map/schema_revision`** holds the last commit applied. A commit it contains is
+  skipped, as an older `schema.sql` would put old function and view bodies back. After a restore or a
+  move to another database, delete it (`docs/RUNBOOK_DB_MIGRATION.md`).

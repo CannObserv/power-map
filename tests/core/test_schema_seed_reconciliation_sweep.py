@@ -2,9 +2,9 @@
 
 The failure this guards is invisible in CI and fatal in production: a seed block
 that conflicts on the PK alone aborts when an operator-created row already holds
-the slug it is about to claim, and the abort takes ``ExecStartPre`` — and the
-service — down with it. The exposure is created by *adding a row to an existing
-seed*, which is exactly the edit that looks too small to think about.
+the slug it is about to claim, and the abort refuses the deploy. The exposure is
+created by *adding a row to an existing seed*, which is exactly the edit that
+looks too small to think about.
 
 So the rule is structural rather than per-table: a table pairing a ULID ``id``
 PK with a UNIQUE natural key — however that key is spelled, and whatever it is

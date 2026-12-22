@@ -33,10 +33,11 @@ from scripts._dsn import add_dsn_args, build_parser, resolve_dsn
 from src.core.ingestion.mapping.parquet import PM_EXPORT_DIR, TableSpec, write_parquet
 from src.core.logging import configure_logging, get_logger
 from src.core.retry import Backoff, connect_with_retry
+from src.core.state import state_path
 
 logger = get_logger(__name__)
 
-DEFAULT_ROOT = "data/usa_wa_snapshots"
+SNAPSHOTS = "usa_wa_snapshots"
 
 # Column order here is Parquet column order — the models' `sources.yml`
 # reads by name, but the integration test pins the order so a reordered
@@ -125,9 +126,8 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging()
     parser = build_parser(__doc__)
     add_dsn_args(parser)
-    parser.add_argument(
-        "--root", default=DEFAULT_ROOT, help=f"Snapshot store (default {DEFAULT_ROOT})"
-    )
+    snapshots = state_path(SNAPSHOTS)
+    parser.add_argument("--root", default=snapshots, help=f"Snapshot store (default {snapshots})")
     args = parser.parse_args(argv)
     dsn = resolve_dsn(args, parser)
     try:

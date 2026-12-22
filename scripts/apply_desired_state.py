@@ -70,11 +70,12 @@ from src.core.ingestion.mapping import load_manifest
 from src.core.ingestion.mapping.manifest import Thresholds
 from src.core.logging import configure_logging, get_logger
 from src.core.retry import Backoff, connect_with_retry
+from src.core.state import state_path
 
 logger = get_logger(__name__)
 
-DEFAULT_DESIRED = "data/desired_state"
-DEFAULT_OUT = "data/applier"
+DESIRED = "desired_state"
+APPLIER = "applier"
 SOURCE = PRODUCER_SOURCE  # the seed's value; a mismatch here scopes zero rows
 
 EXIT_OK = 0
@@ -315,12 +316,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--execute", action="store_true", help="Write the diff (default: dry run, report only)"
     )
-    parser.add_argument(
-        "--desired", type=Path, default=Path(DEFAULT_DESIRED), help=f"default {DEFAULT_DESIRED}"
-    )
-    parser.add_argument(
-        "--out", type=Path, default=Path(DEFAULT_OUT), help=f"Run artifacts (default {DEFAULT_OUT})"
-    )
+    desired = state_path(DESIRED)
+    parser.add_argument("--desired", type=Path, default=desired, help=f"default {desired}")
+    out = state_path(APPLIER)
+    parser.add_argument("--out", type=Path, default=out, help=f"Run artifacts (default {out})")
     parser.add_argument(
         "--allow-creates",
         type=_at_least(0),

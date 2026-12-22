@@ -45,12 +45,13 @@ from src.core.ingestion.mapping import (
     write_desired_state,
 )
 from src.core.logging import configure_logging, get_logger
+from src.core.state import state_path
 
 logger = get_logger(__name__)
 
-DEFAULT_ROOT = "data/usa_wa_snapshots"
-DEFAULT_OUT = "data/desired_state"
-DEFAULT_DUCKDB = "data/mapping.duckdb"
+SNAPSHOTS = "usa_wa_snapshots"
+DESIRED = "desired_state"
+DUCKDB = "mapping.duckdb"
 
 
 def build(
@@ -93,15 +94,14 @@ def main(argv: list[str] | None = None) -> int:
     """Entry point; returns the process exit code."""
     configure_logging()
     parser = build_parser(__doc__)
+    snapshots = state_path(SNAPSHOTS)
+    parser.add_argument("--root", default=snapshots, help=f"Snapshot store (default {snapshots})")
+    desired = state_path(DESIRED)
     parser.add_argument(
-        "--root", default=DEFAULT_ROOT, help=f"Snapshot store (default {DEFAULT_ROOT})"
+        "--out", default=desired, help=f"Desired-state directory (default {desired})"
     )
-    parser.add_argument(
-        "--out", default=DEFAULT_OUT, help=f"Desired-state directory (default {DEFAULT_OUT})"
-    )
-    parser.add_argument(
-        "--duckdb", default=DEFAULT_DUCKDB, help=f"duckdb working file (default {DEFAULT_DUCKDB})"
-    )
+    duckdb = state_path(DUCKDB)
+    parser.add_argument("--duckdb", default=duckdb, help=f"duckdb working file (default {duckdb})")
     args = parser.parse_args(argv)
     try:
         # Loaded here rather than inside `check_contracts` so the `ValueError`

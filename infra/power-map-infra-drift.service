@@ -4,9 +4,10 @@ Description=power-map daily infra drift check (infra/ vs the installed copies) (
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/home/exedev/power-map
-# Requires uv on PATH (/usr/local/bin/uv); see infra/power-map.service.
-# Compares every file infra/installed.toml lists (this checkout's, the deployed
+WorkingDirectory=/srv/power-map/live
+SyslogIdentifier=%N
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Compares every file infra/installed.toml lists (this release's, the deployed
 # commit) with its installed copy under /etc, and every power-map* unit or
 # drop-in under /etc/systemd/system with the manifest. Exit 3 when a copy's
 # directives differ, a copy is missing, an installed unit has no repo file, or
@@ -15,7 +16,9 @@ WorkingDirectory=/home/exedev/power-map
 # A copy that differs in comments or blank lines only is exit 4, a journal
 # WARNING, success here. Exit 1 on an unreadable copy or a manifest that does
 # not match infra/. Read-only and unprivileged; it never installs anything.
-ExecStart=uv run python -m scripts.check_infra_drift
+# The release WorkingDirectory= resolved, never python through live: a run that
+# outlives a switch would import the next release's packages (#1028, skills#649).
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.check_infra_drift
 SuccessExitStatus=4
 TimeoutStartSec=120
 
@@ -30,4 +33,4 @@ Environment=STATUS_MONITOR_ID=01M4RF3V1B7N7SWKGCK0CVMPB9
 Environment=STATUS_EXIT_KINDS=1:unreadable,3:drift
 LoadCredential=status-checkin:/etc/power-map/status-api.key
 SetCredential=status-checkin:\n
-ExecStopPost=-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n
+ExecStopPost=-/usr/bin/python3 scripts/status_checkin.py %n

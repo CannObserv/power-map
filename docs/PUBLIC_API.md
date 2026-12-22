@@ -264,7 +264,7 @@ Read bucket. `{"items": [{entity_type, entity_id, url, field_name?}]}`, 1–500;
 
 Unauthenticated probes live at root level, outside `/api/v1` (#343) — not part of the keyed API surface, exempt from rate limits and request logging:
 
-- `GET /health` — liveness: `{"status": "ok", "build": "<version>"}`; no external calls.
+- `GET /health` — liveness: `{"status": "ok", "build": "<version>", "revision": "<commit>"}`; no external calls. `revision` is the deployed commit's first 12 digits (`dev` outside a release, #1028): it names a deploy, `build` the contract.
 - `GET /ready` — readiness: bounded DB pool check; `200 {"status": "ok"}` or `503 {"status": "unavailable", "reason": "no_pool" | "pool_timeout" | "db_error"}`. It is the operator's probe and is left out of `/openapi.json` (#618). A consumer checks `/health`, comparing its `build` with its pinned client version.
 
 ---

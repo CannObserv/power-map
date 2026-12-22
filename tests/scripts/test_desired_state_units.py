@@ -1,11 +1,11 @@
 """The nightly desired-state chain's systemd units (#499 step 9).
 
 One oneshot service runs the three PM-side steps in order — export, build,
-apply (dry) — each under `uv run --group mapping`, because the API service's
-own `uv sync` prunes that group from the main checkout's venv. systemd runs
-multiple ExecStart= lines of a oneshot sequentially and stops at the first
-failure, so a broken step reaches `systemctl --failed`. The timer fires after
-the 09:00 UTC pull.
+apply (dry) — from the live release, whose build adds the `mapping` group
+(`build_extra` in `scripts/deploy_hooks.sh`, #1028). systemd runs multiple
+ExecStart= lines of a oneshot sequentially and stops at the first failure, so a
+broken step reaches `systemctl --failed`. The timer fires after the 09:00 UTC
+pull.
 
 The pull is a separate unit on its own timer, and its failure does not hold the
 chain back — by design (#535): a chain that ran on known-stale inputs and says
@@ -31,7 +31,7 @@ def _lines(path: Path, key: str) -> list[str]:
     return [ln.split("=", 1)[1] for ln in path.read_text().splitlines() if ln.startswith(f"{key}=")]
 
 
-def test_the_service_runs_the_three_steps_in_order_under_the_mapping_group():
+def test_the_service_runs_the_three_steps_in_order():
     steps = _lines(SERVICE, "ExecStart")
 
     assert [s.split("scripts.")[1].split()[0] for s in steps] == [
@@ -39,7 +39,6 @@ def test_the_service_runs_the_three_steps_in_order_under_the_mapping_group():
         "build_desired_state",
         "apply_desired_state",
     ]
-    assert all(s.startswith("uv run --group mapping python -m scripts.") for s in steps)
 
 
 def test_the_service_never_executes():
@@ -47,10 +46,10 @@ def test_the_service_never_executes():
     assert not any("--execute" in s for s in _lines(SERVICE, "ExecStart"))
 
 
-def test_the_service_is_a_oneshot_in_the_main_checkout_with_the_system_env_only():
+def test_the_service_is_a_oneshot_on_the_live_release_with_the_system_env_only():
     """#724: never the repo `.env` — `tests/test_infra_env_files.py` sweeps every unit."""
     assert _lines(SERVICE, "Type") == ["oneshot"]
-    assert _lines(SERVICE, "WorkingDirectory") == ["/home/exedev/power-map"]
+    assert _lines(SERVICE, "WorkingDirectory") == ["/srv/power-map/live"]
     assert _lines(SERVICE, "EnvironmentFile") == ["/etc/power-map/.env"]
 
 

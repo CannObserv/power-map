@@ -98,7 +98,7 @@ production workers actually serve: once a day it fetches
 checkout, which is the deployed commit. A difference exits 3, and the journal
 names what differs: `info.version`, paths and `components.schemas`, each list
 capped at ten names. It catches a schema that depends on runtime configuration,
-a deploy that skipped the gate, and a pull with no restart (the versions then
+a deploy that skipped the gate, and a switch with no restart (the versions then
 differ). A fetch failure exits 1, because `/ready`'s guard owns liveness. It is
 read-only, and alerts through its check-in as `drift`, `untagged` (exit 4,
 below) or `unfetchable`.
@@ -129,11 +129,12 @@ sudo journalctl -u power-map-openapi-parity -f
 
 A host guard, not a data audit; it carries a timer like the others.
 
-The host runs **copies** of `infra/`, made by the install lines in
+The host runs **copies** of `infra/`: the units a deploy installs (#1028), the host
+files by the install lines in
 [COMMANDS.md § Service Management](COMMANDS.md#service-management), so a merged
-and pulled change to one does nothing until that line re-runs. On 2026-09-24 two
+change does nothing until that runs. On 2026-09-24 two
 units had been stale for 15 and 46 days. `scripts/check_infra_drift.py` compares
-each file with its copy once a day, from the main checkout (the deployed
+each file with its copy once a day, from the live release (the deployed
 commit). `infra/installed.toml` says where each copy lives, because the host
 drop-ins are not at `/etc/systemd/system/<name>`. A unit test fails until every
 file under `infra/` except `terraform/` is listed there, and until each host
@@ -143,8 +144,8 @@ file's path agrees with its `sudo install -t` line.
   lines are dropped), **missing** copy, or an **orphan** (a `power-map*` unit or
   drop-in under `/etc/systemd/system`, `systemctl edit` overrides included, that
   no repo file accounts for), or a **disabled** unit (installed, but the `.wants/`
-  link its `WantedBy=` asks for, or `RequiredBy=`'s `.requires/`, is absent):
-  exit 3. The journal shows the directive diff.
+  link its `WantedBy=` asks for, or `RequiredBy=`'s `.requires/`, is absent, and the manifest's `not_enabled`
+  doesn't name it): exit 3. The journal shows the directive diff.
 - **resolvconf** (#944): host state rather than a copy. Any `resolvconf` on
   tailscaled's PATH (`/usr/{local/,}{s,}bin`) is exit 3: at its next start
   tailscaled can take the `systemd-resolved` shim for openresolv and drop every
@@ -167,6 +168,21 @@ touch production, so the fix stays a person's.
 ```bash
 uv run python -m scripts.check_infra_drift   # compare once, now
 sudo journalctl -u power-map-infra-drift -f
+```
+
+## Release drift check (issue #1028)
+
+`power-map-drift` (hourly, **installed but not enabled** until its co-status monitor
+exists) runs the vendored `scripts/deploy_drift.py` from the live release. It alerts when
+`live` lags `main` in code that runs for over 8 h, is not on `main`, or when an installed unit
+or host file differs from the release's. Its settings are `pyproject.toml`'s
+`[tool.deploying-releases.drift]`; it needs no database and no env file. To enable it: the
+monitor's id goes in the table, its key in `/etc/power-map/status-checkin.key`, and the timer
+comes out of `infra/installed.toml`'s `not_enabled`. It overlaps the infra guard on the units
+(#1062).
+
+```bash
+/srv/power-map/live/.venv/bin/python /srv/power-map/live/scripts/deploy_drift.py   # once, now
 ```
 
 ## Root disk: the cohort disk GC (issue #705)

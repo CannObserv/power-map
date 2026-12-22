@@ -64,11 +64,12 @@ from src.core.ingestion.datasets import (
 )
 from src.core.logging import configure_logging, get_logger
 from src.core.retry import CONNECT_TIMEOUT, Backoff
+from src.core.state import state_path
 
 logger = get_logger(__name__)
 
 DEFAULT_BASE_URL = "https://usa-wa.exe.xyz:8000"
-DEFAULT_ROOT = "data/usa_wa_snapshots"
+SNAPSHOTS = "usa_wa_snapshots"
 DEFAULT_KEEP = 3
 TOKEN_VAR = "USA_WA_TOKEN"
 # Per request; a large file may stream for a while. The connect is bounded
@@ -193,9 +194,8 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("USA_WA_DATASETS_URL", DEFAULT_BASE_URL),
         help=f"Publisher root (env USA_WA_DATASETS_URL, default {DEFAULT_BASE_URL})",
     )
-    parser.add_argument(
-        "--root", default=DEFAULT_ROOT, help=f"Snapshot store (default {DEFAULT_ROOT})"
-    )
+    snapshots = state_path(SNAPSHOTS)
+    parser.add_argument("--root", default=snapshots, help=f"Snapshot store (default {snapshots})")
     parser.add_argument(
         "--dataset",
         action="append",

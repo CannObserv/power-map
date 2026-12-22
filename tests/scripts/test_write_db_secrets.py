@@ -321,8 +321,8 @@ def test_a_dsn_that_cannot_connect_fails_before_the_env_file_changes(
 ) -> None:
     """A smoke test that fails must fail the script, and leave the old DSNs in place.
 
-    Otherwise a rotation writes a dead DSN, reports Done, and the next restart's
-    ExecStartPre takes the service down.
+    Otherwise a rotation writes a dead DSN, reports Done, and the next restart
+    leaves the service down.
     """
     result, fake_etc, log = _run(tmp_path, _outputs(ca_pem), psql_fail_on=f"//{user}@")
     assert result.returncode != 0

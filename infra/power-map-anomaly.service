@@ -5,14 +5,17 @@ After=network.target
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/home/exedev/power-map
+WorkingDirectory=/srv/power-map/live
+SyslogIdentifier=%N
+Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/etc/power-map/.env
-# Requires uv on PATH (/usr/local/bin/uv); see infra/power-map.service.
 # Logs a WARNING per key at/above the threshold (default 5000/hr; env
 # API_ANOMALY_HOURLY_THRESHOLD, <= 0 disables) and exits 3 — the unit shows as
 # failed, so anomalies surface in `systemctl --failed` and as an `anomaly`
 # alert check-in. Exit 3 (not 2) stays distinct from argparse usage errors.
-ExecStart=uv run python -m scripts.check_api_anomalies
+# The release WorkingDirectory= resolved, never python through live: a run that
+# outlives a switch would import the next release's packages (#1028, skills#649).
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.check_api_anomalies
 # A transient connect failure (DNS, refused, timeout) is retried in-process for
 # up to 645 s, then fails in this run (#833): this bounds the worst case, which
 # tests/test_infra_retry.py holds inside it. No Restart=: the check-in would
@@ -30,4 +33,4 @@ Environment=STATUS_MONITOR_ID=01M4RF3TN7DPWYFPKT42555RMZ
 Environment=STATUS_EXIT_KINDS=3:anomaly
 LoadCredential=status-checkin:/etc/power-map/status-api.key
 SetCredential=status-checkin:\n
-ExecStopPost=-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n
+ExecStopPost=-/usr/bin/python3 scripts/status_checkin.py %n

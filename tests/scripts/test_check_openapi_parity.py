@@ -209,11 +209,11 @@ def test_defaults_read_production_and_the_committed_snapshot():
 # --- the unit files ----------------------------------------------------------
 
 
-def test_service_runs_the_guard_read_only_from_the_main_checkout():
+def test_service_runs_the_guard_from_the_live_release():
     unit = (ROOT / "infra" / "power-map-openapi-parity.service").read_text()
     assert "Type=oneshot" in unit
-    assert "WorkingDirectory=/home/exedev/power-map" in unit
-    assert "ExecStart=uv run python -m scripts.check_openapi_parity" in unit
+    assert "WorkingDirectory=/srv/power-map/live\n" in unit
+    assert "python -m scripts.check_openapi_parity\n" in unit
 
 
 def test_timer_is_daily_and_persistent():

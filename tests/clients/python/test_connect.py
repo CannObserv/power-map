@@ -21,7 +21,7 @@ def _capture():
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         seen.append(request)
-        return httpx2.Response(200, json={"status": "ok", "build": "0.0.0"})
+        return httpx2.Response(200, json={"status": "ok", "build": "0.0.0", "revision": "dev"})
 
     return seen, httpx2.MockTransport(handler)
 

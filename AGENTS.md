@@ -94,12 +94,12 @@ Single VM: production API on 8000 (`--workers 2`, systemd `power-map.service`); 
 
 **All development work must be done in a git worktree** — never edit the main checkout directly. After teardown, run `git worktree prune`. Sole exemption (#505): a **spike** — a read-only or throwaway probe answering a feasibility question, keeping no code. Keeping anything re-classifies the task, and that lands in a worktree.
 
-**Worktree setup (required after creation, #450):** `bash scripts/worktree-setup.sh <worktree-path>`. **Never share a venv with the main checkout**: production's units `uv run` / `ExecStartPre=uv sync` there, rewriting a shared venv mid-suite. What it provisions → `docs/DEVELOPMENT.md` § Worktree setup.
+**Worktree setup (required after creation, #450):** `bash scripts/worktree-setup.sh <worktree-path>`. **Never share a venv with the main checkout**: a `uv run` or `uv sync` in either rewrites a shared venv mid-suite. What it provisions → `docs/DEVELOPMENT.md` § Worktree setup.
 
 Only the hazards are here; commands → `docs/COMMANDS.md`, dev loop → `docs/DEVELOPMENT.md`.
 
 - `bash scripts/apply-schema.sh` **targets PRODUCTION from any directory** — main checkout only, and it refuses in a linked worktree (exit 2, #398). From a worktree, `--test`.
-- `bash scripts/pre-restart-check.sh && sudo systemctl restart power-map`: the restart also applies any pending schema change, and without the check a DB outage loops it in `start-pre` (#748).
+- `bash scripts/pre-restart-check.sh && sudo systemctl restart power-map`: restarts the live release. Code and schema ship only by `scripts/deploy.sh` (#1028). Without the check a DB outage takes the API down (#748).
 - `/health` + `/ready` are unauthenticated probes (#343); a `pool_timeout` from `/ready` means the egress IP likely rotated out of DO Trusted Sources → `docs/RUNBOOK_DB_TRIAGE.md` (#410).
 
 **Operational scripts are dry run by default (#402/#399):** `DATABASE_URL` resolves to **production** from any directory, so a `scripts/` writer gates its write behind `--execute` and echoes its target first. Rules → `docs/RUNBOOKS.md` § Operational scripts.

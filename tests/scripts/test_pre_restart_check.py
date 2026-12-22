@@ -1,10 +1,9 @@
 """The pre-restart reachability check: scripts/pre-restart-check.sh (#748).
 
-A restart while the database is unreachable does not fail: `ExecStartPre`'s
-`apply-schema.sh` hangs on its connect, each attempt takes ~65 s, the start
-limit never trips, and the unit loops in `start-pre` until the database comes
-back — then applies any pending schema with nobody watching. The check runs
-before every documented restart and refuses while the probe cannot connect.
+The app opens its pool before it serves, so a restart while the database is
+unreachable turns a degraded API (up, /ready 503) into a down one. The check
+runs before every documented restart, and as the deploy's `pre_switch_check`
+(#1028), and refuses while the app's own DSN cannot connect.
 
 These tests run the real scripts (the probe needs this checkout's venv), with
 an environment that never inherits a real DSN. "The DB is down" is played two
@@ -121,7 +120,7 @@ def _env(tmp_path: Path, dsn: str | None, ready_url: str, **over: str) -> dict[s
         "POWER_MAP_PROBE_TIMEOUT": "1",
     }
     if dsn is not None:
-        env["MIGRATIONS_DATABASE_URL"] = dsn
+        env["DATABASE_URL"] = dsn
     env.update(over)
     return env
 
@@ -209,8 +208,16 @@ def test_failing_ready_reason_is_reported(tmp_path, refused_dsn, ready_503):
     assert "pool_timeout" in _out(result)
 
 
+def test_no_message_promises_a_schema_apply(tmp_path, refused_dsn):
+    """A restart applies no schema any more: the deploy's migrate hook does (#1028)."""
+    for args in ((), ("--force",)):
+        out = _out(_run(tmp_path, *args, dsn=refused_dsn, ready_url=_service_down()))
+        assert "schema" not in out.replace("apply-schema.sh", "")
+        assert "start-pre" not in out
+
+
 def test_missing_dsn_refuses_rather_than_passing(tmp_path):
-    """No DSN means the restart's own apply fails too — never a green light."""
+    """No DSN means the restarted app has no pool either — never a green light."""
     result = _run(tmp_path, dsn=None, ready_url=_service_down())
 
     assert result.returncode == 1, _out(result)
@@ -263,7 +270,7 @@ def _test_dsn() -> str:
 
 @pytest.mark.integration
 def test_reachable_database_passes_with_the_service_down(tmp_path):
-    """The stuck-unit recovery: :8000 down (start-pre loop), DB back → go."""
+    """The recovery: :8000 down (a restart loop), DB back → go."""
     result = _run(
         tmp_path, dsn=_test_dsn(), ready_url=_service_down(), POWER_MAP_PROBE_TIMEOUT="10"
     )

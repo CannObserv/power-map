@@ -71,7 +71,10 @@ sudo systemctl daemon-reload
 ### Step 4 — Start the service against DO
 
 `/etc/power-map/.env` already points `DATABASE_URL` at DO (written by
-`write-db-secrets.sh`). Check the
+`write-db-secrets.sh`). Since #1028 a deploy skips a schema it has already applied, by
+the record `/var/lib/power-map/schema_revision`, which knows nothing of a new
+database: on any later move or restore, `rm` it, and re-deploy the live build
+(`scripts/deploy.sh "$(cat /srv/power-map/live/REVISION)"`) to apply the schema. Check the
 DSN reaches it, then start:
 
 ```bash

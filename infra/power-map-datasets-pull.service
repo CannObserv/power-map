@@ -5,14 +5,17 @@ After=network.target
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/home/exedev/power-map
+WorkingDirectory=/srv/power-map/live
+SyslogIdentifier=%N
+Environment=PYTHONDONTWRITEBYTECODE=1
+# The release is read-only: state goes to /var/lib/power-map (src/core/state.py).
+StateDirectory=power-map
 EnvironmentFile=/etc/power-map/.env
-# Requires uv on PATH (/usr/local/bin/uv); see infra/power-map.service.
 # Requires USA_WA_TOKEN — an exe.dev VM bearer token for usa-wa's private
 # proxy. Without it the script exits 2 before making a request rather than
 # collecting a login page (see the module docstring).
 #
-# Writes only into data/usa_wa_snapshots/, never the database; the gated step
+# Writes only into <state>/usa_wa_snapshots/, never the database; the gated step
 # is the applier (#499). Takes no flags: the subscription is the pins in the
 # mapping project's sources.yml (#536). Exits 1 when a dataset failed
 # verification, published a contract its pin refuses, was subscribed but absent
@@ -20,7 +23,9 @@ EnvironmentFile=/etc/power-map/.env
 # (#551) — so all four reach `systemctl --failed` instead of passing as a quiet
 # night. The last two are the ones that look most like one: every dataset then
 # reads `unchanged`.
-ExecStart=uv run python -m scripts.pull_datasets
+# The release WorkingDirectory= resolved, never python through live: a run that
+# outlives a switch would import the next release's packages (#1028, skills#649).
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.pull_datasets
 # A transient failure of any request (DNS, refused, timeout, 5xx, 429) is
 # retried in-process on one 645 s budget for the run, then fails in this run
 # (#833); a 401/403/404 or the login page fails at once. 1260 s ends the worst
@@ -39,4 +44,4 @@ Environment=STATUS_MONITOR_ID=01M4RF3TPFD6H3CE9S8GBAEZ09
 Environment=STATUS_EXIT_KINDS=2:unconfigured
 LoadCredential=status-checkin:/etc/power-map/status-api.key
 SetCredential=status-checkin:\n
-ExecStopPost=-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n
+ExecStopPost=-/usr/bin/python3 scripts/status_checkin.py %n

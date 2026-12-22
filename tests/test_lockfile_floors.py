@@ -5,7 +5,7 @@ releases under it carry a known vulnerability. The resolver knows nothing of
 advisories, and most of these packages arrive transitively, unconstrained by
 ``pyproject.toml``, so a later re-lock (a downgrade forced by another package,
 a hand-resolved conflict) could quietly bring a bad release back.
-These tests read ``uv.lock`` itself, the file ``ExecStartPre``'s ``uv sync``
+These tests read ``uv.lock`` itself, the file each release's ``uv sync``
 installs from.
 
 A package ``pyproject.toml`` declares directly carries its floor there too

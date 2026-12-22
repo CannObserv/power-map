@@ -19,7 +19,7 @@ from tests.test_infra_alerting import values
 REPO = Path(__file__).resolve().parents[1]
 INFRA = REPO / "infra"
 SERVICES = sorted(INFRA.glob("*.service"))
-DEPLOYED = Path("/home/exedev/power-map")
+LIVE = Path("/srv/power-map/live")
 SYSTEM_ENV = "/etc/power-map/.env"
 EXEC_KEYS = ("ExecStartPre", "ExecStart", "ExecStartPost", "ExecStopPost")
 ENV_FILE_ARG = re.compile(r"--env-file[ =]\"?([^\s\")]+)")
@@ -39,9 +39,9 @@ def _scripts(unit: Path) -> list[Path]:
                     continue
                 path = Path(token)
                 if path.is_absolute():
-                    if not path.is_relative_to(DEPLOYED):
+                    if not path.is_relative_to(LIVE):
                         continue  # a system script: not this repo's to read
-                    path = path.relative_to(DEPLOYED)
+                    path = path.relative_to(LIVE)
                 found.append(REPO / path)
     return found
 
@@ -60,8 +60,10 @@ def test_the_units_that_load_an_env_file_still_load_the_system_one():
 
 def test_no_script_a_unit_runs_passes_the_repo_env_to_uv():
     scripts = [s for unit in SERVICES for s in _scripts(unit)]
+    # What the deploy runs for them (#1028), against the same env file.
+    for name in ("apply-schema.sh", "pre-restart-check.sh", "deploy_hooks.sh"):
+        scripts.append(REPO / "scripts" / name)
 
-    assert REPO / "scripts/apply-schema.sh" in scripts
     for script in scripts:
         text = script.read_text()
         assert set(ENV_FILE_ARG.findall(text)) <= {SYSTEM_ENV}, script.name

@@ -1,9 +1,9 @@
 """Guards on scripts/apply-schema.sh (#398).
 
-The script targets **production** (`MIGRATIONS_DATABASE_URL`) and is wired as
-``ExecStartPre`` on the systemd unit, so every hard-fail guard here must be one
-the unit's shape (main checkout, no TTY, no flags) can never trip — otherwise a
-guard bug becomes a failed prod restart.
+The script targets **production** (`MIGRATIONS_DATABASE_URL`) and is run by the
+deploy's `migrate` hook from the release (#1028), so every hard-fail guard here
+must be one that shape (a release, no TTY, `--yes`) can never trip — otherwise a
+guard bug refuses a production deploy.
 
 Each test builds a throwaway git repo in ``tmp_path`` holding a copy of the
 script, so the assertions never depend on this checkout's branch or cleanliness
@@ -334,7 +334,7 @@ def test_unparsable_dsn_is_never_echoed(repo, tmp_path):
 
 
 def test_missing_python3_does_not_abort(repo, tmp_path):
-    """The echo is cosmetic; on ExecStartPre a non-zero exit stops the service."""
+    """The echo is cosmetic; in a deploy a non-zero exit refuses it."""
     stub_bin = tmp_path / "bin"
     stub_bin.mkdir()
     for tool in ("bash", "git", "grep", "cut", "tail", "cat"):
@@ -533,7 +533,7 @@ def test_confirmation_falls_back_when_the_dsn_is_unparsable(repo, tmp_path):
 
 
 # --------------------------------------------------------------------------- #
-# --probe — "would ExecStartPre's connect succeed?" (#748)
+# --probe — "would a restarted app reach its database?" (#748, #1028)
 #
 # These run the real script, not a throwaway copy: the probe connects through
 # this checkout's venv. This checkout is a linked worktree whenever the suite
@@ -565,14 +565,14 @@ def _probe(tmp_path: Path, *args: str, **over: str | None) -> subprocess.Complet
 
 
 def test_probe_unreachable_exits_3(tmp_path):
-    result = _probe(tmp_path, MIGRATIONS_DATABASE_URL=_refused_dsn())
+    result = _probe(tmp_path, DATABASE_URL=_refused_dsn())
 
     assert result.returncode == 3, _out(result)
     assert "schema applied" not in _out(result)
 
 
 def test_probe_reports_the_exception_class_only(tmp_path):
-    result = _probe(tmp_path, MIGRATIONS_DATABASE_URL=_refused_dsn())
+    result = _probe(tmp_path, DATABASE_URL=_refused_dsn())
 
     out = _out(result)
     assert "ConnectionRefusedError" in out or "OSError" in out, out
@@ -582,7 +582,7 @@ def test_probe_reports_the_exception_class_only(tmp_path):
 
 def test_probe_skips_the_worktree_refusal(tmp_path):
     """It applies nothing, so the #398 production guards have nothing to guard."""
-    result = _probe(tmp_path, MIGRATIONS_DATABASE_URL=_refused_dsn())
+    result = _probe(tmp_path, DATABASE_URL=_refused_dsn())
 
     assert result.returncode == 3, _out(result)
     assert "refusing" not in _out(result)
@@ -599,7 +599,7 @@ def test_probe_never_prompts_on_a_tty(tmp_path):
         text=True,
         env=_env(
             tmp_path,
-            MIGRATIONS_DATABASE_URL=_refused_dsn(),
+            DATABASE_URL=_refused_dsn(),
             POWER_MAP_PROBE_TIMEOUT="1",
             HOME=os.environ.get("HOME"),
         ),
@@ -618,19 +618,26 @@ def test_probe_never_prompts_on_a_tty(tmp_path):
 
 
 def test_probe_rejects_a_non_numeric_timeout(tmp_path):
-    result = _probe(
-        tmp_path, MIGRATIONS_DATABASE_URL=_refused_dsn(), POWER_MAP_PROBE_TIMEOUT="soon"
-    )
+    result = _probe(tmp_path, DATABASE_URL=_refused_dsn(), POWER_MAP_PROBE_TIMEOUT="soon")
 
     assert result.returncode == 1, _out(result)
     assert "POWER_MAP_PROBE_TIMEOUT" in _out(result)
 
 
+def test_probe_connects_as_the_app_not_as_the_migrations_user(tmp_path):
+    """A restart opens the app's pool and applies nothing (#1028)."""
+    result = _probe(tmp_path, DATABASE_URL=_refused_dsn(), MIGRATIONS_DATABASE_URL=None)
+    assert result.returncode == 3, _out(result)
+
+    result = _probe(tmp_path, DATABASE_URL=None, MIGRATIONS_DATABASE_URL=_refused_dsn())
+    assert result.returncode == 1, _out(result)
+
+
 def test_probe_missing_dsn_exits_1(tmp_path):
-    result = _probe(tmp_path, MIGRATIONS_DATABASE_URL=None)
+    result = _probe(tmp_path, DATABASE_URL=None)
 
     assert result.returncode == 1
-    assert "MIGRATIONS_DATABASE_URL not set" in _out(result)
+    assert "DATABASE_URL not set" in _out(result)
 
 
 def test_probe_is_in_the_usage(repo, tmp_path):
@@ -653,7 +660,7 @@ def test_probe_reachable_exits_0_and_applies_nothing(tmp_path):
 
 def test_probe_does_not_warn_about_where_schema_comes_from(tmp_path):
     """The dirty-tree and branch warnings are about an apply; a probe makes none."""
-    result = _probe(tmp_path, MIGRATIONS_DATABASE_URL=_refused_dsn())
+    result = _probe(tmp_path, DATABASE_URL=_refused_dsn())
 
     assert "production schema should come from" not in _out(result)
 
@@ -661,7 +668,57 @@ def test_probe_does_not_warn_about_where_schema_comes_from(tmp_path):
 @pytest.mark.parametrize("value", ["0", "0.0", "00"])
 def test_probe_rejects_a_zero_timeout(tmp_path, value):
     """A zero timeout fails every connect at once and would read as an outage."""
-    result = _probe(tmp_path, MIGRATIONS_DATABASE_URL=_refused_dsn(), POWER_MAP_PROBE_TIMEOUT=value)
+    result = _probe(tmp_path, DATABASE_URL=_refused_dsn(), POWER_MAP_PROBE_TIMEOUT=value)
 
     assert result.returncode == 1, _out(result)
     assert "POWER_MAP_PROBE_TIMEOUT" in _out(result)
+
+
+# --------------------------------------------------------------------------- #
+# From a release (#1028): the deploy's migrate and pre-switch hooks run it there
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def release(tmp_path: Path) -> Path:
+    """A release-shaped tree: no git, REVISION, its own venv, whose python records its call."""
+    root = tmp_path / "releases" / "a85243ca224a"
+    (root / "scripts").mkdir(parents=True)
+    (root / ".venv" / "bin").mkdir(parents=True)
+    shutil.copy(SCRIPT, root / "scripts" / "apply-schema.sh")
+    (root / "REVISION").write_text("a85243ca224a\n")
+    python = root / ".venv" / "bin" / "python"
+    python.write_text('#!/usr/bin/env bash\necho "release python in $PWD: $*"\ncat >/dev/null\n')
+    python.chmod(0o755)
+    return root
+
+
+def _no_uv(tmp_path: Path) -> str:
+    """A PATH whose uv fails: a release never syncs, so it must never be asked."""
+    stub = tmp_path / "no-uv"
+    stub.mkdir(exist_ok=True)
+    (stub / "uv").write_text("#!/usr/bin/env bash\necho 'uv was run' >&2\nexit 97\n")
+    (stub / "uv").chmod(0o755)
+    return f"{stub}:{os.environ['PATH']}"
+
+
+@pytest.mark.parametrize("args", [("--yes",), ("--probe",)])
+def test_a_release_runs_its_own_venv(release, tmp_path, args):
+    result = _run(release, tmp_path, *args, PATH=_no_uv(tmp_path), DATABASE_URL=PROD_DSN)
+
+    assert result.returncode == 0, _out(result)
+    assert f"release python in {release}: -" in _out(result)
+
+
+def test_a_release_names_its_build_and_warns_of_no_git(release, tmp_path):
+    """It is not a checkout, by design: no guard is missing there."""
+    result = _run(release, tmp_path, "--yes", PATH=_no_uv(tmp_path))
+
+    assert "release: a85243ca224a" in _out(result)
+    assert "WARNING" not in _out(result)
+
+
+def test_a_checkout_still_runs_uv(repo, tmp_path):
+    result = _run(repo, tmp_path, "--yes", PATH=_no_uv(tmp_path))
+
+    assert result.returncode == 97, _out(result)

@@ -5,9 +5,12 @@ After=network.target
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/home/exedev/power-map
+WorkingDirectory=/srv/power-map/live
+SyslogIdentifier=%N
+Environment=PYTHONDONTWRITEBYTECODE=1
+# The release is read-only: state goes to /var/lib/power-map (src/core/state.py).
+StateDirectory=power-map
 EnvironmentFile=/etc/power-map/.env
-# Requires uv on PATH (/usr/local/bin/uv); see infra/power-map.service.
 # Snapshots every constraint (pg_get_constraintdef), function (pg_get_functiondef),
 # trigger (pg_get_triggerdef) and standalone unique index (pg_get_indexdef plus
 # validity, #816) on the reference DB (PARITY_REFERENCE_URL, default
@@ -19,16 +22,18 @@ EnvironmentFile=/etc/power-map/.env
 # version-sensitive kinds (all but constraints) skip on a PG-major mismatch. Exit 3 (not 2) stays
 # distinct from argparse usage errors; the unit shows as failed, so drift
 # surfaces in `systemctl --failed` and alerts as `drift`.
-# A reference-only object the deployed src/core/schema.sql (this checkout's) does
+# A reference-only object the deployed src/core/schema.sql (this release's) does
 # not declare is the reference running ahead of a deploy (#632): exit 4, a journal
 # WARNING, success here. Past 3 consecutive daily runs it escalates to exit 3;
-# the per-object streaks live in data/schema_parity/reference_ahead.json.
+# the per-object streaks live in <state>/schema_parity/reference_ahead.json.
 # It also checks the database CONNECT allowlist on prod's cluster (#680): each
 # database the env file's three DSNs name admits only its owner, those DSNs'
 # users and _doadmin_monitor. A missing or extra grantee (PUBLIC, after a reset)
 # exits 3; scripts/write-db-secrets.sh restores the set it owns.
 # Read-only on both databases; the state file is its only write.
-ExecStart=uv run python -m scripts.audit_schema_constraint_parity
+# The release WorkingDirectory= resolved, never python through live: a run that
+# outlives a switch would import the next release's packages (#1028, skills#649).
+ExecStart=/bin/sh -c 'exec "$$(pwd -P)/.venv/bin/$$0" "$$@"' python -m scripts.audit_schema_constraint_parity
 # A transient connect failure, either DB, (DNS, refused, timeout) is retried in-process for
 # up to 645 s, then fails in this run (#833): this bounds the worst case, which
 # tests/test_infra_retry.py holds inside it. No Restart=: the check-in would
@@ -47,4 +52,4 @@ Environment=STATUS_MONITOR_ID=01M4RF3TTG1CFY7W7J53XRPH6Y
 Environment=STATUS_EXIT_KINDS=3:drift
 LoadCredential=status-checkin:/etc/power-map/status-api.key
 SetCredential=status-checkin:\n
-ExecStopPost=-/usr/bin/python3 /home/exedev/power-map/scripts/status_checkin.py %n
+ExecStopPost=-/usr/bin/python3 scripts/status_checkin.py %n

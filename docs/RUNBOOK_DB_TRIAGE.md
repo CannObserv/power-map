@@ -96,29 +96,30 @@ Then close the loop so it does not silently recur:
 
 ### Restarting during an outage (#748)
 
-**Don't.** `ExecStartPre`'s `apply-schema.sh` connects before the server starts.
-While the source-IP gate drops it, each attempt hangs for asyncpg's 60 s connect
-default, so the unit loops in `start-pre`. That turns a degraded API into a down
-one, and any pending schema then applies unwatched when the DB returns. Every
-documented restart therefore runs `bash scripts/pre-restart-check.sh` first. It
-probes the migrations DSN directly, with a 10 s timeout, and refuses with exit 3
-while that probe fails. `/ready` is only context, so the check works with :8000
-down. `--force` overrides it. `shipping-work` runs it too: `.skills/pre_restart`
-names it, so Step 8 offers no restart row while it refuses (#760).
+**Don't.** The app opens its database pool before it serves. While the
+source-IP gate drops the connect, each start hangs for asyncpg's 60 s default and
+dies after about 70 s, so a degraded API becomes a down one. Every documented
+restart therefore runs `bash scripts/pre-restart-check.sh` first. It connects
+with the app's own `DATABASE_URL`, with a 10 s timeout, and refuses with exit 3
+while that fails. `/ready` is only context, so the check works with :8000 down.
+`--force` overrides it. A deploy runs the same check before it applies the schema
+or switches (`pre_switch_check`, #1028), so it refuses with nothing changed.
 
-**A unit stuck in `start-pre` is the signature of an outage, not of a bad
-deploy.** The journal shows a connect `TimeoutError` from `apply-schema.sh`
-about every 66 s. Fix the gate (§ Fix). The unit comes up on its own at the next
-attempt: no restart, and no `reset-failed`.
+**`Restart=always`, and what a journal full of starts means.** uvicorn exits 0
+when its workers can't start, so `on-failure` would leave the API down for good.
+The two outages differ by how long a start takes to die:
 
-The loop is kept on purpose. 10 starts take about 650 s, longer than the 600 s
-window, so the start limit never trips and #566's crash-loop alert stays silent.
-`power-map-ready` and `power-map-egress-ip` alert instead (§ Scheduled guards).
-A bounded loop (a short connect timeout, or a tighter `StartLimit*`) would land
-the unit in `failed` and need a person to restart it. That trade only pays on a
-supervised restart, and the check now gates that. The restarts nobody issues
-(a crash under `Restart=on-failure`, an OOM kill, a reboot) carry
-already-applied schema, so for them coming back unaided is worth more.
+- **The connect hangs** (an egress-IP rotation): about 73 s per attempt, so the
+  300 s / 10 start limit never trips. Fix the gate (§ Fix) and the API comes back
+  at the next attempt: no restart, no `reset-failed`. `power-map-ready` and
+  `power-map-egress-ip` alert meanwhile (§ Scheduled guards).
+- **The connect is refused** (the cluster is down, a wrong port): about 15 s per
+  attempt, so ten starts trip the limit in 150 s. The unit lands in `failed`,
+  #566's crash-loop alert fires once, and a person starts it again once the
+  database answers: `sudo systemctl reset-failed power-map && bash scripts/pre-restart-check.sh && sudo systemctl start power-map`.
+
+Neither is a bad deploy. One that can't import never gets this far: the build
+refuses it.
 
 ### Other reasons on `/ready`
 
@@ -127,11 +128,11 @@ already-applied schema, so for them coming back unaided is worth more.
 | `pool_timeout` | pool acquire or probe query timed out | the table above |
 | `no_pool` | lifespan never built the pool | `journalctl -u power-map` around the last restart |
 | `db_error` | the query raised | the logged exception carries the detail; `/ready` deliberately does not |
-| `unreachable` (guard-side) | nothing listening on :8000 | `systemctl status power-map`; `activating (start-pre)` is an outage, so don't restart (§ Restarting during an outage) |
+| `unreachable` (guard-side) | nothing listening on :8000 | `systemctl status power-map`; a restart every ~73 s is an outage, so don't restart (§ Restarting during an outage) |
 
 A TLS failure (`SSLCertVerificationError`, or `FileNotFoundError` naming the `sslrootcert`
-path) reads as `db_error` on a running service. On a restart it is worse: `ExecStartPre`'s
-`apply-schema.sh` connects first and fails, so :8000 never comes up (`unreachable`). First
+path) reads as `db_error` on a running service. On a restart it is worse: the
+app can't open its pool, so :8000 never comes up (`unreachable`). First
 move: § Connection boundary → *TLS failures*.
 
 ### Name resolution

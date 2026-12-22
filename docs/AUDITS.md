@@ -210,7 +210,7 @@ schema-wide, so a new constraint on an existing table usually still reads as
 drift until it deploys). Ambiguity reads as declared, i.e. as drift; an empty or
 unreadable deployed schema fails as misconfigured. Changed bodies (mismatches)
 are not classified: a branch that rewrites a function still fails the run until
-it deploys, so **restart promptly after merging a schema change**.
+it deploys, so **deploy promptly after merging a schema change**.
 
 An object ahead for more than 3 consecutive runs (`--escalate-after`; at most one
 run counts per UTC day) fails with `ESCALATED`: a long-lived or abandoned branch,

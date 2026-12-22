@@ -101,8 +101,8 @@ def test_the_guard_unit_counts_comment_only_drift_as_success():
 
     assert f"SuccessExitStatus={drift.EXIT_COMMENT_ONLY}" in lines
     assert "User=exedev" in lines
-    assert "WorkingDirectory=/home/exedev/power-map" in lines
-    assert "ExecStart=uv run python -m scripts.check_infra_drift" in lines
+    assert "WorkingDirectory=/srv/power-map/live" in lines
+    assert any(ln.endswith(" python -m scripts.check_infra_drift") for ln in lines)
 
 
 def test_every_timer_can_be_enabled():
@@ -180,8 +180,8 @@ def host(tmp_path: Path):
 
     manifest: dict[str, Path] = {}
 
-    def run() -> list[drift.Finding]:
-        return drift.audit(infra, manifest, root=root)
+    def run(**kwargs) -> list[drift.Finding]:
+        return drift.audit(infra, manifest, root=root, **kwargs)
 
     return install, run, root
 
@@ -507,6 +507,35 @@ def test_every_wanted_by_target_needs_its_link(host):
     assert "multi-user" not in finding.detail
 
 
+def test_a_unit_the_manifest_leaves_off_is_not_reported_disabled(host):
+    """A unit installed ahead of its enabling (#1028: the drift timer, until its monitor)."""
+    install, run, root = host
+    install("power-map-x.timer", TIMER, TIMER)
+
+    assert run(not_enabled=frozenset({"power-map-x.timer"})) == []
+    assert _kinds(run(not_enabled=frozenset({"power-map-y.timer"}))) == {
+        "power-map-x.timer": drift.DISABLED
+    }
+
+
+def test_not_enabled_may_name_only_a_listed_file(tmp_path: Path):
+    manifest = tmp_path / "installed.toml"
+    entry = '"a.timer" = "/etc/systemd/system/a.timer"\n'
+    manifest.write_text(f'not_enabled = ["a.timer"]\n[installed]\n{entry}')
+    assert drift.load_not_enabled(manifest) == {"a.timer"}
+    manifest.write_text(f"[installed]\n{entry}")
+    assert drift.load_not_enabled(manifest) == frozenset()
+    for bad in ('["b.timer"]', '"a.timer"', "[1]"):
+        manifest.write_text(f"not_enabled = {bad}\n[installed]\n{entry}")
+        with pytest.raises(drift.ManifestError, match="not_enabled"):
+            drift.load_not_enabled(manifest)
+
+
+def test_only_the_release_drift_timer_is_left_off():
+    """Its monitor doesn't exist yet (#1028 step 9). Every other timer must be enabled."""
+    assert drift.load_not_enabled(INFRA / "installed.toml") == {"power-map-drift.timer"}
+
+
 def test_a_missing_unit_is_not_also_reported_disabled(host):
     install, run, _ = host
     install("power-map-x.timer", TIMER)
@@ -534,9 +563,9 @@ def test_the_remedy_names_sections_commands_md_has():
         for ln in COMMANDS_MD.read_text().splitlines()
         if ln.startswith("## ")
     }
-    named = re.findall(r"§ ([A-Z]\w*(?: \w+)*?)(?= or |;|$)", drift.REMEDY)
+    named = re.findall(r"§ ([A-Z][\w ]*)\)", drift.REMEDY)
 
-    assert named == ["Service Management", "Scheduled timers"]
+    assert named == ["Deploy", "Service Management"]
     assert set(named) <= headings
 
 

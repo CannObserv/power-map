@@ -100,11 +100,8 @@ Two checks arrived with the `d3f91c8` pin. `main` ahead of its upstream is named
 | `using-github-cli` | `gregoryfoster-skills` | GH_TOKEN, gh auth, gh 401, Bad credentials, install the gh-env hook, gh version, projectCards, export the token |
 
 ² **Project override — `using-git-worktrees` (#450):** its `worktree-create.sh` links a new
-worktree's `.venv` at the main checkout's. Here the main checkout is production's working
-directory, so that shared venv is rewritten by the service's own tooling — `uv run` (the
-systemd units, one every 2 min) restamps the project version, `uv sync` (ExecStartPre)
-prunes the opt-in groups. `scripts/worktree-setup.sh` undoes the link straight after
-creation.
+worktree's `.venv` at the main checkout's, so any `uv run` or `uv sync` in one rewrites the
+other's. `scripts/worktree-setup.sh` undoes the link straight after creation.
 Upstream's opt-out, `.skills/worktree_venv none` (gregoryfoster/skills#201), isn't adopted here. Details → `docs/DEVELOPMENT.md` § Development.
 
 ¹ Description-driven: `brainstorming` before any creative work (this project's preferences: AGENTS.md § Design & Planning); `systematic-debugging` on any bug/test failure; `verification-before-completion` before any completion claim or commit; `test-driven-development` before writing implementation code.
@@ -113,7 +110,7 @@ Upstream's opt-out, `.skills/worktree_venv none` (gregoryfoster/skills#201), isn
 
 ⁴ **`using-mayfly-chat` (#564)** — needs Node.js ≥18 (the wrapper exits `4` without it). The channel URL is read, write **and delete** access: never commit it anywhere. `tests/test_no_channel_urls.py` reds on one in a tracked file; for untracked output, run the skill's `references/security.md` leak check. `tests/test_skills_listing.py` keeps this table, `skills/` and `.claude/skills/` in step.
 
-⁵ **`shipping-work` merge knobs.** `.skills/merge_mode` `pr` (#784): work reaches `main` only through a PR. `.skills/pr_merge` `on-green` (#1023, skills#760): a ship merges its own PR once every check on its head is green (`pr-merge.sh merge`, `--match-head-commit`). The pull follows once `pr-merge.sh wait-main` sees `gate.yml`'s push run on the merge commit green (#1025). Restarts keep `.skills/pre_restart`. Both knobs are read from the primary checkout; guards `tests/test_merge_mode_knob.py`, `tests/test_pr_merge_knob.py`.
+⁵ **`shipping-work` merge knobs.** `.skills/merge_mode` `pr` (#784): work reaches `main` only through a PR. `.skills/pr_merge` `on-green` (#1023, skills#760): a ship merges its own PR once every check on its head is green (`pr-merge.sh merge`, `--match-head-commit`). The pull follows once `pr-merge.sh wait-main` sees `gate.yml`'s push run on the merge commit green (#1025). `.skills/deploy_command` (#1028, skills#345): it then offers the release deploy, which runs the #748 check itself. All are read from the primary checkout; guards `tests/test_{merge_mode,pr_merge,deploy_command}_knob.py`.
 
 ## SocratiCode MCP Tools
 

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "power-map",
-    "version": "0.99.1"
+    "version": "0.100.0"
   },
   "paths": {
     "/health": {
@@ -7004,15 +7004,20 @@
           "build": {
             "type": "string",
             "title": "Build"
+          },
+          "revision": {
+            "type": "string",
+            "title": "Revision"
           }
         },
         "type": "object",
         "required": [
           "status",
-          "build"
+          "build",
+          "revision"
         ],
         "title": "HealthResponse",
-        "description": "Liveness payload."
+        "description": "Liveness payload: ``build`` is the version, ``revision`` the deployed commit."
       },
       "IdentifyBatchGroup": {
         "properties": {

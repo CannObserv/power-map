@@ -31,6 +31,15 @@ def test_compute_asset_version_uses_git_short_hash_when_available():
     assert result == "abc1234"
 
 
+def test_compute_asset_version_is_the_release_a_release_runs():
+    """A release has no git, and the timestamp differs between the two workers (#1028)."""
+    with (
+        patch.object(assets, "REVISION", "a85243ca224a"),
+        patch.object(assets.subprocess, "check_output", side_effect=AssertionError("asked git")),
+    ):
+        assert assets.compute_asset_version() == "a85243ca224a"
+
+
 def test_compute_asset_version_falls_back_when_git_missing():
     """If `git` binary is absent, fall back to a unix-timestamp string."""
     with patch.object(assets.subprocess, "check_output", side_effect=FileNotFoundError):

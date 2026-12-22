@@ -441,6 +441,53 @@ async def test_apply_schema_unique_index_stays_in_transaction():
     )
 
 
+async def _statements_sent(*, nested: bool) -> tuple[list[str], list[str]]:
+    """What apply_schema sends inside its transaction, and after it."""
+    inside: list[str] = []
+    after: list[str] = []
+    open_tx = False
+
+    class FakeTx:
+        async def __aenter__(self):
+            nonlocal open_tx
+            open_tx = True
+
+        async def __aexit__(self, *_):
+            nonlocal open_tx
+            open_tx = False
+
+    mock_conn = MagicMock()
+    mock_conn.transaction.return_value = FakeTx()
+    mock_conn.execute = AsyncMock(side_effect=lambda s: (inside if open_tx else after).append(s))
+    mock_conn.fetchval = AsyncMock(return_value=1)
+    mock_conn.is_in_transaction.return_value = nested
+    with patch.object(db_module, "SCHEMA_PATH") as mock_path:
+        mock_path.read_text.return_value = (
+            "CREATE TABLE t (id INT);\nCREATE INDEX IF NOT EXISTS idx_t ON t (id);"
+        )
+        await apply_schema(mock_conn)
+    return inside, after
+
+
+@pytest.mark.asyncio
+async def test_apply_schema_bounds_its_lock_waits_in_the_transaction_only():
+    """The schema applies while the old build serves (#1028): a DDL lock queued
+    behind a long read blocks every later query on that table. The index phase is
+    unbounded: a timeout there leaves an invalid index IF NOT EXISTS then skips."""
+    inside, after = await _statements_sent(nested=False)
+
+    assert inside[0].startswith("SET LOCAL lock_timeout = '5s';")
+    assert after and not any("lock_timeout" in s for s in after)
+
+
+@pytest.mark.asyncio
+async def test_apply_schema_leaves_a_callers_transaction_its_own_lock_timeout():
+    """SET LOCAL outlives a savepoint: it would bind the rest of the caller's work."""
+    inside, after = await _statements_sent(nested=True)
+
+    assert not any("lock_timeout" in s for s in inside + after)
+
+
 @pytest.mark.asyncio
 async def test_apply_schema_falls_back_when_inside_transaction():
     """When conn is already in a transaction, Phase 2 uses plain CREATE INDEX.

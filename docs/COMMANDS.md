@@ -90,16 +90,18 @@ bash scripts/write-db-secrets.sh
 # 5. Install extensions on both DBs; apply schema + seeds to the test DB
 bash scripts/sync-schema-to-do.sh
 
-# 6. Apply schema to the production DB — main checkout only (#398, #581)
-bash scripts/apply-schema.sh
+# 6. First release: applies the schema, links live, installs the units (§ Deploy)
+sudo install -d -o root -g root -m 755 /srv/power-map
+sudo install -d -o exedev -g exedev -m 755 /var/lib/power-map
+scripts/deploy.sh --no-restart
 
 # 7. Seed BCP 47 / ISO 15924 lookup tables (once per fresh DB; needs step 6)
 #    Writes; omit --execute to preview first (#402)
 uv run --env-file /etc/power-map/.env --group seed scripts/seed_locales_scripts.py --execute
 
-# 8. Start the service and confirm it reaches the DB (retries: Type=simple)
-bash scripts/pre-restart-check.sh && sudo systemctl restart power-map
-curl -fsS --retry 10 --retry-connrefused --retry-delay 2 localhost:8000/ready
+# 8. Enable the API (and each timer, § Scheduled timers), then prove the build
+sudo systemctl enable power-map
+scripts/deploy.sh --verify "$(cat /srv/power-map/live/REVISION)"
 ```
 
 This builds an **empty** production DB. Disaster recovery is a restore of `co-pm-db-1` from DO's managed backups, not these steps (runbook: #582).
@@ -148,8 +150,9 @@ Production runs on port 8000 under systemd.
 # Status
 sudo systemctl status power-map
 
-# Restart after code changes — the check refuses (exit 3) while the DB is unreachable (#748)
-bash scripts/pre-restart-check.sh && sudo systemctl restart power-map
+# Restart the live release, for an env change — code ships by § Deploy. The check
+# refuses (exit 3) while the DB is unreachable (#748)
+cd /srv/power-map/live && bash scripts/pre-restart-check.sh && sudo systemctl restart power-map
 
 # Tail logs
 sudo journalctl -u power-map -f
@@ -159,10 +162,7 @@ sudo journalctl -u power-map -f
 # no_pool | pool_timeout | db_error.
 curl -fsS localhost:8000/health && curl -fsS localhost:8000/ready
 
-# Install (first time or after updating either unit)
-sudo cp infra/power-map.service infra/power-map-notify-failure@.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now power-map
+# Units: a deploy installs the ones that differ (§ Deploy). The host files below are by hand.
 
 # Host memory config (#541) — host-wide, affects every co-tenant process
 sudo install -Dm644 -t /etc/systemd/system/system.slice.d infra/system.slice.d/90-power-map-memory.conf
@@ -273,41 +273,38 @@ sudo tailscale debug netmap | jq -c .PacketFilter   # [] — nothing may connect
 
 ---
 
-## Deploy (after merging to main on the VM)
+## Deploy
 
-
-Schema is applied automatically on every `systemctl restart` via `ExecStartPre=bash scripts/apply-schema.sh`.
-A restart is sufficient for both code-only and schema changes. Always run the check first
-(#748). Why, and what a unit stuck in `start-pre` means: `docs/RUNBOOK_DB_TRIAGE.md`
-§ Restarting during an outage.
+Production runs releases (#1028): root-owned, read-only builds under
+`/srv/power-map/releases/<sha12>`, with `/srv/power-map/live` linking the one that
+serves. A `git pull` deploys nothing. Once `main`'s gate is green, from the main checkout:
 
 ```bash
-git pull                              # pull merged commits
-bash scripts/pre-restart-check.sh && sudo systemctl restart power-map   # applies schema then starts server
-sudo journalctl -u power-map -f      # watch startup; schema errors surface here
+setsid -w scripts/deploy.sh             # origin/main; .skills/deploy_command, so a ship offers it
+scripts/deploy.sh <sha12>               # roll back, or deploy another commit on main
+curl -fsS localhost:8000/health         # .revision is the build that answers
+journalctl -t power-map-deploy -n 20    # every switch, refusal and rollback
 ```
+
+It checks CI, builds, checks the database is reachable, applies the schema
+([SCHEMA.md § Applying in a deploy](SCHEMA.md#applying-in-a-deploy-1028)), switches the link,
+installs the units that differ, restarts the API and proves `/health` and `/ready`; on a failure it
+switches back. Exit 0: verified. 1: refused, or switched back to a build that answers. 4: production is
+on a build that **doesn't** answer. Not between 09:00 and 09:45 UTC or around 00:00 UTC: a timer's run
+could mix two builds.
+
+- **v0.100.0 is the oldest build it can deploy.** Earlier commits have no `src/core/revision.py`, which
+  the build check imports, and are refused.
+- **Settings and hooks** are `scripts/deploy_hooks.sh`; `scripts/deploy.sh` is the vendored core, never
+  edited. Decisions: `docs/plans/2026-12-22-releases.md`.
+- **Host files** (§ Service Management: sysctl, needrestart, apt, the slice and tailscaled drop-ins) are
+  compared, never installed: re-run their install line. A **new timer** is installed but not enabled.
+- **State** is `/var/lib/power-map` (`exedev`'s), never the release.
 
 Then tag the release, which is the pin for `power-map-client` consumers (#618):
 `git tag -a v<version> -m v<version> && git push origin v<version>`, at the deployed
 `main`. The daily `power-map-openapi-parity` run checks it (#631): an untagged or
 mis-tagged deployed version exits 4, after a 2 h grace from the restart.
-
-If `infra/power-map.service` changed in the pull, reinstall the unit first (see § Service Management —
-"Install (first time or after updating infra/power-map.service)") before restarting. Likewise the
-host files (`infra/system.slice.d/`, `infra/sysctl.d/`, `infra/tailscaled.service.d/`,
-`infra/needrestart.conf.d/`, `infra/apt-preferences.d/`): the host runs copies, so a pull changes nothing until the matching
-§ Service Management block re-runs (`power-map-infra-drift` flags a skip, #560).
-
-To apply schema without restarting (e.g. after a manual `git pull` mid-session) — **from the
-main checkout, on `main`**:
-
-```bash
-bash scripts/apply-schema.sh
-```
-
-**Note:** `apply-schema.sh` uses `MIGRATIONS_DATABASE_URL` (DDL privileges). `systemctl restart`
-loads this from `EnvironmentFile=/etc/power-map/.env` automatically; a standalone invocation
-reads the same file directly, so `/etc/power-map/.env` must be present.
 
 ### Guards (#398)
 
@@ -372,19 +369,19 @@ row names**; this is a roster, not a reference.
 | `power-map-assignment-rel-windows` | daily | `audit_assignment_relationship_windows.py` — drifted RA→RA edge windows | [AUDITS.md](AUDITS.md) |
 | `power-map-classification` | daily | `classify_suggestions.py --source all --execute` — org-kind suggestions (rules, then Jev); exit 3 = `jev_failed` | [RUNBOOKS.md](RUNBOOKS.md) |
 | `power-map-infra-drift` | daily | `check_infra_drift.py` — `infra/` vs the installed copies | [GUARDS.md](GUARDS.md) |
+| `power-map-openapi-parity` | daily | `check_openapi_parity.py` — served vs committed `openapi.json`, and its `v<version>` tag | [GUARDS.md](GUARDS.md) |
+| `power-map-drift` | hourly | `deploy_drift.py` — does `live` lag `main`, or the host the release? **Not enabled** until its monitor exists (#1028) | [GUARDS.md](GUARDS.md) |
 
 Not in `infra/`: `cannobserv-disk-gc` (05:15 UTC) and `cannobserv-disk-headroom` (10 min), the cohort's disk GC (#705) → [GUARDS.md § Root disk](GUARDS.md#root-disk-the-cohort-disk-gc-issue-705).
-| `power-map-openapi-parity` | daily | `check_openapi_parity.py` — served vs committed `openapi.json`, and its `v<version>` tag | [GUARDS.md](GUARDS.md) |
 
 An audit timer exits **3** on a finding, which is what puts it in
 `systemctl --failed` (exit 4 fails openapi-parity, a tag finding, but is a
 warning for schema-parity and infra-drift: `SuccessExitStatus=4`);
-exit 1 is a real error. Installing or inspecting any of them takes the same
-shape:
+exit 1 is a real error. A deploy installs them; enabling a new one, and
+inspecting any, takes the same shape:
 
 ```bash
-sudo cp infra/<unit>.service infra/<unit>.timer /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now <unit>.timer
+sudo systemctl enable --now <unit>.timer
 
 systemctl list-timers <unit>.timer     # next / last run
 sudo systemctl start <unit>.service    # run once, now
