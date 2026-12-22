@@ -203,7 +203,9 @@ def test_the_handler_logs_first_then_dispatches_fail_open():
     assert "%i" in starts[0]
     assert starts[1] == f"-{RELEASE_PYTHON} -m scripts.notify_unit_failure %i"
     assert values(HANDLER, "Service", "Type") == ["oneshot"]
-    assert values(HANDLER, "Service", "WorkingDirectory") == [LIVE]
+    # `-`: a missing or dangling live link fails the API at CHDIR, and without it
+    # would fail this handler the same way, before its first line is logged.
+    assert values(HANDLER, "Service", "WorkingDirectory") == [f"-{LIVE}"]
 
 
 def test_the_handler_reads_its_key_as_a_credential():

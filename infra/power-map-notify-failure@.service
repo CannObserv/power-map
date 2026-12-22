@@ -11,7 +11,9 @@ Description=Report the failure of %i to the journal and Notifier (issue #566)
 [Service]
 Type=oneshot
 User=exedev
-WorkingDirectory=/srv/power-map/live
+# `-`: with the live link missing or dangling, the API fails at CHDIR; the logger
+# line below must still run.
+WorkingDirectory=-/srv/power-map/live
 SyslogIdentifier=%N
 Environment=PYTHONDONTWRITEBYTECODE=1
 # None of these is a secret. Empty = journal only, logged; filled in from
