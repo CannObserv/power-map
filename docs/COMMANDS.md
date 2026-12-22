@@ -281,7 +281,7 @@ serves. A `git pull` deploys nothing. Once `main`'s gate is green, from the main
 
 ```bash
 setsid -w scripts/deploy.sh             # origin/main; .skills/deploy_command, so a ship offers it
-scripts/deploy.sh <sha12>               # roll back, or deploy any commit on main
+scripts/deploy.sh <sha12>               # roll back, or deploy another commit on main
 curl -fsS localhost:8000/health         # .revision is the build that answers
 journalctl -t power-map-deploy -n 20    # every switch, refusal and rollback
 ```
@@ -293,6 +293,8 @@ switches back. Exit 0: verified. 1: refused, or switched back to a build that an
 on a build that **doesn't** answer. Not between 09:00 and 09:45 UTC or around 00:00 UTC: a timer's run
 could mix two builds.
 
+- **v0.100.0 is the oldest build it can deploy.** Earlier commits have no `src/core/revision.py`, which
+  the build check imports, and are refused.
 - **Settings and hooks** are `scripts/deploy_hooks.sh`; `scripts/deploy.sh` is the vendored core, never
   edited. Decisions: `docs/plans/2026-12-22-releases.md`.
 - **Host files** (§ Service Management: sysctl, needrestart, apt, the slice and tailscaled drop-ins) are
