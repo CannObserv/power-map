@@ -58,15 +58,10 @@ bash scripts/sync-data-to-do.sh   # script removed (#581)
 
 Confirm: "All row counts match — ready for cutover" printed with no mismatches.
 
-### Step 3 — Update and reload the service unit
+### Step 3 — The service unit
 
-The updated `power-map.service` removes the `After=postgresql.service`
-dependency. Install it now:
-
-```bash
-sudo cp infra/power-map.service /etc/systemd/system/power-map.service
-sudo systemctl daemon-reload
-```
+Nothing to do: a deploy installs the units (#1028), and `power-map.service` has
+had no `After=postgresql.service` since the 2026 cutover.
 
 ### Step 4 — Start the service against DO
 
@@ -151,16 +146,11 @@ sudo nano /etc/power-map/.env
 # 3. Ensure local postgres is running
 sudo systemctl start postgresql
 
-# 4. Restore the old service unit (if already updated in step 3 of cutover)
-#    The old unit had After=postgresql.service — restore it from git if needed:
-git show main:infra/power-map.service | sudo tee /etc/systemd/system/power-map.service
-sudo systemctl daemon-reload
-
-# 5. Start the service — the check probes the restored DSN first (#748)
+# 4. Start the service — the check probes the restored DSN first (#748)
 bash scripts/pre-restart-check.sh && sudo systemctl start power-map
 sudo systemctl status power-map
 
-# 6. Verify
+# 5. Verify
 curl -sf https://power-map.exe.xyz:8000/health
 ```
 

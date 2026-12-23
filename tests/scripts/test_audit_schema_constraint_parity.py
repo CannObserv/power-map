@@ -430,7 +430,7 @@ def test_main_exits_3_on_a_missing_deployed_schema(monkeypatch, tmp_path):
 
 
 def test_main_defaults_to_this_checkouts_schema_sql():
-    """The unit runs from the main checkout, so its schema.sql is the deployed one."""
+    """The unit runs the live release, so its schema.sql is the deployed one (#1028)."""
     assert audit.DEFAULT_DEPLOYED_SCHEMA == audit.SCHEMA_PATH
 
 

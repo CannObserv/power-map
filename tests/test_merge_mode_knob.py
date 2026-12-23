@@ -1,7 +1,8 @@
 """`.skills/merge_mode` is `pr`: work reaches `main` only through a merged PR.
 
-The operator's decision, 2026-11-09: no local merge into the main checkout,
-which is production's `WorkingDirectory=`, so a local merge there is a deploy.
+The operator's decision, 2026-11-09: no local merge into the main checkout. It
+was what production ran then, so a merge there was a deploy; since #1028 a deploy
+takes only a CI-green commit on `main`, and `main`'s ruleset refuses a direct push.
 gregoryfoster/skills#342 added the knob. `shipping-work` and
 `using-git-worktrees` read it to open a PR instead of merging, and the skills
 refresh hook (#560) proposes its daily submodule bump as one PR from

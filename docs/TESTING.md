@@ -305,14 +305,12 @@ environment trap below in another costume, and it disappears the moment `WORKTRE
 points outside the repo. `npm ci` rather than `npm install` for the reason `uv sync` beats
 `uv run`: lockfile-exact, not re-resolved.
 
-`worktree-create.sh` (vendored skill) links a new worktree's `.venv` at the main checkout's —
-and the main checkout is production's working directory. Nine `power-map*` units run `uv run`
-there, `power-map-ready` every two minutes; `uv run` reinstalls the project, so a shared venv
-gets its version metadata restamped to main's mid-suite, and `power-map.service`'s
-`ExecStartPre=uv sync` prunes the opt-in groups outright (#450). With a warm uv cache the
-per-worktree sync takes under a second and hardlinks into `~/.cache/uv`, so the link never
-paid for the shared mutable state. It also means a worktree's dependency changes can no
-longer mutate the environment the live uvicorn workers import from.
+`worktree-create.sh` (vendored skill) links a new worktree's `.venv` at the main checkout's.
+A `uv run` in either reinstalls the project, so a shared venv gets its version metadata
+restamped to the other's mid-suite, and a bare `uv sync` prunes the opt-in groups outright
+(#450). With a warm uv cache the per-worktree sync takes under a second and hardlinks into
+`~/.cache/uv`, so the link never paid for the shared mutable state. Production is out of
+reach either way: it runs each release's own venv (#1028).
 
 ## Ship gate
 

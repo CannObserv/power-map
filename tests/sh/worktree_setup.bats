@@ -40,7 +40,7 @@ setup() {
 @test "refuses when git reports an empty layout (never guesses linked)" {
     # `cd ""` succeeds in bash, so an empty --git-dir would resolve to $TARGET,
     # mismatch the common dir and read as a linked worktree — in the main
-    # checkout that would sync production's venv. Same shape apply-schema.sh
+    # checkout that would sync the main venv. Same shape apply-schema.sh
     # guards (#398).
     local shim="$BATS_TEST_TMPDIR/shim"
     mkdir -p "$shim"
@@ -72,7 +72,7 @@ EOF
 @test "run from a subdirectory targets the worktree root, not the subdirectory" {
     # The guard passes from any subdir, so without canonicalising, a shared
     # .venv symlink at the root goes unseen and `uv sync` installs straight
-    # through it into the main checkout's (production's) venv.
+    # through it into the main checkout's venv.
     ln -s "$FAKE_MAIN/.venv" "$FAKE_WORKTREE/.venv"
     echo "GH_TOKEN=x" > "$FAKE_MAIN/.env"
     mkdir -p "$FAKE_WORKTREE/scripts"
@@ -222,8 +222,8 @@ EOF
     # `-d` dereferences, so a link at the main checkout's node_modules looks
     # provisioned — and it is the same shared-mutable-environment trap as the
     # .venv symlink this script exists to undo (#450), in its most direct form:
-    # the worktree runs production's installed versions, and its own npm writes
-    # back into production's working directory. It is also the obvious
+    # the worktree runs main's installed versions, and its own npm writes
+    # back into the main checkout. It is also the obvious
     # pre-#554 workaround, so the state is one an operator arrives with.
     mkdir -p "$FAKE_MAIN/node_modules/.bin"
     : > "$FAKE_MAIN/node_modules/.bin/vitest"

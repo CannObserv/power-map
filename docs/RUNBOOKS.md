@@ -211,14 +211,9 @@ uv run "${env_args[@]}" python -m scripts.prune --execute
 uv run "${env_args[@]}" python -m scripts.prune --execute --request-log-retention-days 30
 ```
 
-Scheduled (production): a daily systemd timer runs `--execute`. Install / update:
+Scheduled (production): a daily systemd timer, installed by a deploy, runs `--execute`:
 
 ```bash
-sudo cp infra/power-map-prune.service infra/power-map-prune.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now power-map-prune.timer
-
-# Inspect
 systemctl list-timers power-map-prune.timer   # next/last run
 sudo systemctl start power-map-prune.service   # run once, now
 sudo journalctl -u power-map-prune -f          # logs (rows pruned per run)
@@ -294,12 +289,7 @@ uv run "${env_args[@]}" python -m scripts.accept_classification_suggestions --fi
 
 **Three runners, one drain.** The API's in-process drainer (each worker, woken on org creation with a 5 s debounce, else every 15 min, at most 50 orgs; never checks in), this CLI, and `power-map-classification.timer` (daily, `--source all --execute --origin timer --limit 200`). The timer is the dead-man: it waits up to 60 s for a drain already running (else logs "skipped"), its DB connect and Jev calls ride out a blip on the #833 budget, and it exits 3 (`jev_failed`) on a permanent Jev failure (no key, a 4xx, a malformed reply, another model answering) or when Jev has failed with no stored answer for 48 h. co-status monitor `co-power-map-classification` (CannObserv/status#144).
 
-Install the timer:
-
 ```bash
-sudo cp infra/power-map-classification.service infra/power-map-classification.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now power-map-classification.timer
 sudo journalctl -u power-map-classification -f
 ```
 

@@ -157,14 +157,9 @@ uv run "${env_args[@]}" python -m scripts.check_api_anomalies
 uv run "${env_args[@]}" python -m scripts.check_api_anomalies --threshold 1000
 ```
 
-Scheduled (production): an hourly systemd timer. Install / update:
+Scheduled (production): an hourly systemd timer, installed by a deploy:
 
 ```bash
-sudo cp infra/power-map-anomaly.service infra/power-map-anomaly.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now power-map-anomaly.timer
-
-# Inspect
 systemctl list-timers power-map-anomaly.timer    # next/last run
 sudo systemctl start power-map-anomaly.service   # run once, now
 sudo journalctl -u power-map-anomaly -f          # WARNINGs per anomalous key
@@ -243,14 +238,9 @@ uv run "${env_args[@]}" python -m scripts.audit_schema_constraint_parity
 uv run "${env_args[@]}" python -m scripts.audit_schema_constraint_parity --reference-url "$SCRATCH_URL"
 ```
 
-Scheduled (production): a daily systemd timer. Install / update:
+Scheduled (production): a daily systemd timer, installed by a deploy:
 
 ```bash
-sudo cp infra/power-map-schema-parity.service infra/power-map-schema-parity.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now power-map-schema-parity.timer
-
-# Inspect
 systemctl list-timers power-map-schema-parity.timer    # next/last run
 sudo systemctl start power-map-schema-parity.service   # run once, now
 sudo journalctl -u power-map-schema-parity -f          # drift / reference-ahead report
@@ -285,14 +275,9 @@ uv run "${env_args[@]}" python -m scripts.cleanup_role_assignment_ancillary_orph
 uv run "${env_args[@]}" python -m scripts.cleanup_role_assignment_ancillary_orphans --execute  # supervised
 ```
 
-Scheduled (production): a daily audit timer. Install / update:
+Scheduled (production): a daily audit timer, installed by a deploy:
 
 ```bash
-sudo cp infra/power-map-ancillary-orphans.service infra/power-map-ancillary-orphans.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now power-map-ancillary-orphans.timer
-
-# Inspect
 systemctl list-timers power-map-ancillary-orphans.timer    # next/last run
 sudo systemctl start power-map-ancillary-orphans.service   # run once, now
 sudo journalctl -u power-map-ancillary-orphans -f          # orphan breakdown on failure
@@ -350,14 +335,9 @@ uv run "${env_args[@]}" python -m scripts.audit_seat_occupancy               # r
 uv run "${env_args[@]}" python -m scripts.audit_seat_occupancy --baseline 0  # every pair as a failure
 ```
 
-Scheduled (production): a daily timer. Install / update:
+Scheduled (production): a daily timer, installed by a deploy:
 
 ```bash
-sudo cp infra/power-map-seat-occupancy.service infra/power-map-seat-occupancy.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now power-map-seat-occupancy.timer
-
-# Inspect
 systemctl list-timers power-map-seat-occupancy.timer    # next/last run
 sudo systemctl start power-map-seat-occupancy.service   # run once, now
 sudo journalctl -u power-map-seat-occupancy -f          # pair log + verdict
