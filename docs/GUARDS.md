@@ -94,8 +94,8 @@ PR (`clients/python/README.md`).
 
 That gate checks the code. `scripts/check_openapi_parity.py` checks what the
 production workers actually serve: once a day it fetches
-`localhost:8000/openapi.json` and compares it with the snapshot in the main
-checkout, which is the deployed commit. A difference exits 3, and the journal
+`localhost:8000/openapi.json` and compares it with the snapshot in the live
+release, which is the deployed commit. A difference exits 3, and the journal
 names what differs: `info.version`, paths and `components.schemas`, each list
 capped at ten names. It catches a schema that depends on runtime configuration,
 a deploy that skipped the gate, and a switch with no restart (the versions then
@@ -177,7 +177,8 @@ sudo journalctl -u power-map-infra-drift -f
 or host file differs from the release's. Its settings are `pyproject.toml`'s
 `[tool.deploying-releases.drift]`; it needs no database and no env file. Its key is `/etc/power-map/status-checkin.key`
 (root, 0400). GitHub not answering means no check-in, so a long outage reads `missing`. To
-silence it on purpose, stop the timer **and** disable the monitor: either alone can still page.
+silence it on purpose, stop the timer **and** then disable the monitor: either alone can still page.
+To resume, enable the timer, start the service once for a check-in, and only then enable the monitor.
 It overlaps the infra guard on the units (#1062).
 
 ```bash

@@ -11,12 +11,11 @@
 #
 # Why the venv (#450). `worktree-create.sh` links a new worktree's .venv at the
 # main checkout's, so every checkout shares one mutable environment while being
-# isolated in every other respect. The main checkout is production's working
-# directory: nine systemd units run `uv run` there (`power-map-ready` every two
-# minutes), and `uv run` reinstalls the project, so a worktree suite gets its
-# version metadata restamped to main's mid-run. `power-map.service`'s
-# `ExecStartPre=uv sync` goes further and prunes the opt-in groups, taking the
+# isolated in every other respect. A `uv run` in any of them reinstalls the
+# project, so a suite elsewhere gets its version metadata restamped mid-run. A
+# bare `uv sync` goes further and prunes the opt-in groups, taking the
 # ~200-test browser tier with it — an `importorskip` away from a silent pass.
+# (Production ran the main checkout's venv until #1028; each release has its own.)
 # The link bought a dependency resolve that a warm uv cache does in under a
 # second, hardlinked, so it was never worth the shared mutable state.
 #
@@ -114,7 +113,7 @@ TARGET_ROOT="$(cd "$TARGET" && git rev-parse --show-toplevel 2>/dev/null || true
 # Read the raw paths first and refuse an empty answer rather than resolving it:
 # `cd ""` *succeeds* in bash, so an empty --git-dir would resolve to $TARGET,
 # mismatch the common dir and read as a linked worktree — in the main checkout
-# that would sync production's venv. apply-schema.sh guards the same shape.
+# that would sync the main venv. apply-schema.sh guards the same shape.
 raw_git_dir="$(cd "$TARGET" && git rev-parse --git-dir)"
 raw_common_dir="$(cd "$TARGET" && git rev-parse --git-common-dir)"
 if [ -z "$raw_git_dir" ] || [ -z "$raw_common_dir" ]; then
@@ -132,8 +131,9 @@ if [ "$git_dir" = "$common_dir" ]; then
     cat >&2 <<EOF
 refusing: $TARGET is the main checkout, not a linked worktree.
 
-The main checkout is production's working directory — its .venv is the one
-systemd runs from. Create a worktree first, then set that up:
+The main checkout's .venv runs the operator scripts and the git hooks, and its
+SocratiCode settings write the shared index. Create a worktree first, then set
+that up:
 
   bash skills-vendor/gregoryfoster-skills/skills/using-git-worktrees/scripts/worktree-create.sh --new <branch>
   bash scripts/worktree-setup.sh <worktree-path>
@@ -142,7 +142,7 @@ EOF
 fi
 
 # A linked worktree always has a work tree, so an unresolvable root here is
-# unexplained — never guess, the cost of being wrong is production's venv.
+# unexplained — never guess, the cost of being wrong is the main venv.
 if [ -z "$TARGET_ROOT" ]; then
     echo "ERROR: git did not report a checkout root for $TARGET — refusing to guess" >&2
     exit 2
@@ -186,8 +186,8 @@ fi
 #
 # A *symlink* is removed first, for the reason the .venv symlink above is: `-d`
 # dereferences, so a link at the main checkout's node_modules reads as
-# provisioned while handing the worktree production's installed versions — and
-# its own npm writes back through the link into production's working directory.
+# provisioned while handing the worktree main's installed versions — and its own
+# npm writes back through the link into the main checkout.
 # That link is the obvious pre-#554 workaround, so it is a state an operator
 # arrives with rather than a hypothetical.
 if [ -f "$TARGET/package-lock.json" ]; then

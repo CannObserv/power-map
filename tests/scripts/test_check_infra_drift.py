@@ -51,7 +51,7 @@ def test_the_enumeration_skips_terraform_and_the_manifest_itself():
 
 
 def test_top_level_units_install_under_systemd_by_name():
-    """COMMANDS.md installs every unit with `sudo cp infra/<unit> /etc/systemd/system/`."""
+    """A deploy installs every unit there (#1028); the manifest must say the same."""
     manifest = drift.load_manifest(drift.MANIFEST)
     for rel, installed in manifest.items():
         if "/" not in rel:

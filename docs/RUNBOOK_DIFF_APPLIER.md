@@ -255,11 +255,6 @@ versions are the ones it offered (`currency`, #535).
           (.inputs_behind // [] | if length > 0 then join("; ") else "-" end)] | @tsv'
   ```
 
-Install the nightly chain once (`docs/COMMANDS.md` § Scheduled timers lists it):
-
-```bash
-sudo cp infra/power-map-desired-state.service infra/power-map-desired-state.timer /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now power-map-desired-state.timer
-```
+A deploy installs the nightly chain's units (`docs/COMMANDS.md` § Scheduled timers lists them).
 
 Design: `docs/plans/2026-09-10-diff-applier-design.md`.

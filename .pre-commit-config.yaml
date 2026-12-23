@@ -53,6 +53,7 @@ repos:
           tests/test_outbox_retired_refs.py
           tests/test_patching_hosts_knob.py
           tests/test_pr_merge_knob.py
+          tests/test_release_docs.py
           tests/test_retired_skill_refs.py
           tests/test_skills_listing.py
           tests/test_socraticode_doc_parity.py

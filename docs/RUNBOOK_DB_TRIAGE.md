@@ -164,14 +164,9 @@ outage).
 `not-ready` through co-status (#566); the journal carries the slug. Both guards'
 cadence, hatches and overrides are in [GUARDS.md](GUARDS.md). `power-map-egress-ip.timer`
 (every 5 min, #410) catches this specific cause and names the new address in its journal.
-Install / update either:
+A deploy installs both.
 
 ```bash
-sudo cp infra/power-map-ready.service infra/power-map-ready.timer /etc/systemd/system/
-sudo cp infra/power-map-egress-ip.service infra/power-map-egress-ip.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now power-map-ready.timer power-map-egress-ip.timer
-
 # Verify the alert path end to end (opens then closes a real issue)
 READY_CHECK_FORCE_FAIL=1 uv run python -m scripts.check_ready
 uv run python -m scripts.check_ready

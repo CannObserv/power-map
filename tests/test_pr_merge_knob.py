@@ -3,7 +3,7 @@
 The operator's decision, 2026-12-16 (#1023, gregoryfoster/skills#760). With the
 knob, `shipping-work`'s `pr-merge.sh merge` waits until every check on the PR's
 head is green twice running, then merges with `--match-head-commit`. The pull
-into the main checkout (production's `WorkingDirectory=`) waits on
+into the main checkout, which the deploy runs from, waits on
 `pr-merge.sh wait-main`, which needs a push-triggered check on the merge commit:
 `gate.yml`'s push run on `main` (#1025).
 

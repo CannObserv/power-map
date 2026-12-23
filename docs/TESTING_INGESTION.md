@@ -44,8 +44,8 @@ desired-state directory from dicts.
 Every module here calls `pytest.importorskip("duckdb")` before its first
 `src.core.ingestion` import — integration modules included, since collection
 imports a module before its marker deselects it. `applier_pg` reaches dbt
-through `mapping`, and the main checkout's venv is production's, pruned of the
-`mapping` group on every restart: an unguarded module is a collection *error*
+through `mapping`, and a bare `uv sync` prunes the main checkout's venv of the
+`mapping` group: an unguarded module is a collection *error*
 there, and every commit made in main fails the unit hook (#545).
 `tests/test_optional_groups.py` collects the suite with each optional group's
 package blocked and fails on any such error.

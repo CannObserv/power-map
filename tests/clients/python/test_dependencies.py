@@ -59,7 +59,7 @@ def test_an_import_is_matched_to_its_distribution_name():
 
     The canary is a runtime dependency of power-map, so it is installed in every
     venv. ``dateutil`` was the first choice, but only the opt-in ``mapping``
-    group pulls it in: production's bare ``uv sync`` prunes it, and the canary
-    then failed every commit made in the main checkout (#545's trap).
+    group pulls it in: a bare ``uv sync`` prunes it, and the canary then failed
+    every commit made in the main checkout (#545's trap).
     """
     assert _distributions({"yaml", "httpx"}) == {"pyyaml", "httpx"}
