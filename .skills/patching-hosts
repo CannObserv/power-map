@@ -95,9 +95,8 @@ exception not-restarter:power-map-seat-occupancy.service 2027-05-13 an audit or 
 # power-map.service's OnFailure= target logs and posts a notice; it starts
 # and restarts no unit (scripts/notify_unit_failure.py).
 exception not-restarter:power-map-notify-failure@.service 2027-05-13 logs and notifies on failure; starts and restarts no unit
-# The journal is volatile on this image (systemd-journal-flush masked);
-# reboot-chain.sh copies it last, and --post-boot reads the copy.
-exception journal:volatile 2027-05-13 image masks the flush; the reboot chain copies it
+# No journal:volatile line: the journal is persistent since the flush was
+# unmasked (#944), so the probe reports it if the image masks it again.
 
 # --- not declared here ----------------------------------------------------
 # image-owner: left out. This repo is public and the image repo isn't, so the
