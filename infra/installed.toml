@@ -6,10 +6,8 @@
 # checks each host file's path against its `sudo install -t` line in
 # docs/COMMANDS.md. Paths are absolute.
 
-# Installed but off on purpose, so not reported as disabled. The release drift
-# timer waits for its co-status monitor: enabling it takes this entry out (#1028
-# step 9).
-not_enabled = ["power-map-drift.timer"]
+# Installed but off on purpose, so not reported as disabled: none now.
+not_enabled = []
 
 [installed]
 "power-map-drift.service" = "/etc/systemd/system/power-map-drift.service"

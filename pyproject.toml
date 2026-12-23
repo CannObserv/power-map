@@ -95,11 +95,12 @@ filterwarnings = [
 ]
 
 # What the hourly release drift check reads, from the release itself (#1028):
-# scripts/deploy_drift.py's docstring. No `monitor` yet: a run then checks and
-# logs, but sends nothing. The hooks say the same things to the deploy
+# scripts/deploy_drift.py's docstring. The hooks say the same things to the deploy
 # (scripts/deploy_hooks.sh); tests/deploy/test_deploy_drift.py holds them equal.
 [tool.deploying-releases.drift]
 repo = "CannObserv/power-map"
+# co-power-map-drift (CannObserv/status#221). A new id needs a deploy.
+monitor = "01MAJ3YF1E82KVWFDX4CGKD363"
 workflow = "gate.yml"
 units_dir = "infra"
 runtime_paths = [

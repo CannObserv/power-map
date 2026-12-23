@@ -376,7 +376,7 @@ row names**; this is a roster, not a reference.
 | `power-map-classification` | daily | `classify_suggestions.py --source all --execute` — org-kind suggestions (rules, then Jev); exit 3 = `jev_failed` | [RUNBOOKS.md](RUNBOOKS.md) |
 | `power-map-infra-drift` | daily | `check_infra_drift.py` — `infra/` vs the installed copies | [GUARDS.md](GUARDS.md) |
 | `power-map-openapi-parity` | daily | `check_openapi_parity.py` — served vs committed `openapi.json`, and its `v<version>` tag | [GUARDS.md](GUARDS.md) |
-| `power-map-drift` | hourly | `deploy_drift.py` — does `live` lag `main`, or the host the release? **Not enabled** until its monitor exists (#1028) | [GUARDS.md](GUARDS.md) |
+| `power-map-drift` | hourly | `deploy_drift.py` — does `live` lag `main`, or the host the release? (#1028) | [GUARDS.md](GUARDS.md) |
 
 Not in `infra/`: `cannobserv-disk-gc` (05:15 UTC) and `cannobserv-disk-headroom` (10 min), the cohort's disk GC (#705) → [GUARDS.md § Root disk](GUARDS.md#root-disk-the-cohort-disk-gc-issue-705).
 

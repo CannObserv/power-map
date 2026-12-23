@@ -16,6 +16,7 @@ installed copies to them.
 import re
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,7 @@ INFRA = Path(__file__).resolve().parents[1] / "infra"
 LIVE = "/srv/power-map/live"
 # The release drift check (#1028) is the vendored core's unit: it checks in from
 # its own module, with its own key, and tests/deploy/test_deploy_drift.py holds it.
+# Its monitor is the drift table's, not a STATUS_MONITOR_ID=.
 DRIFT = "power-map-drift"
 TIMERS = sorted(t for t in INFRA.glob("power-map-*.timer") if t.stem != DRIFT)
 SERVICES = [t.with_suffix(".service") for t in TIMERS]
@@ -287,3 +289,10 @@ def test_systemd_parses_every_touched_unit_cleanly():
     )
     errors = [ln for ln in proc.stderr.splitlines() if any(e in ln for e in PARSE_ERRORS)]
     assert errors == []
+
+
+def test_the_release_drift_check_names_its_monitor() -> None:
+    """Without one it checks, logs and sends nothing, and exits 1 (CannObserv/status#221)."""
+    table = tomllib.loads((INFRA.parent / "pyproject.toml").read_text(encoding="utf-8"))
+    monitor = table["tool"]["deploying-releases"]["drift"]["monitor"]
+    assert ULID.match(monitor), monitor

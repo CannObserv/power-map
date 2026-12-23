@@ -38,6 +38,11 @@ service power-map.service
 # DigitalOcean managed Postgres (#501), backed up by DO. The run's rollback
 # path is the before-versions apply.sh records.
 
+# --- the patch-due check (#1036) ------------------------------------------
+# co-power-map-patch-due (CannObserv/status#219), checked in to hourly by
+# patching-hosts-due.timer: it alerts when a window closes with patches owed.
+patch-due 01MAJ1SBD55FJP9J9XD5JYQ6TD
+
 # --- checks (never root: they run as the invoking user, here exedev) -------
 # /ready, not /health: only /ready reaches the DB, which is gated on the
 # egress IP, and that can rotate across a reboot (#410,

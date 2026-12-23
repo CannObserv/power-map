@@ -38,6 +38,8 @@ The rest are pure parses of the file:
   scan can't follow a module the release's python runs (#1028), so each is a
   finding until the knob says it only audits or reports. Adding a timer without
   its line reds.
+- **The hourly patch-due check has its monitor** (#1036): without the line,
+  ``install-due.sh`` refuses the host and a missed window alerts nobody.
 - **A volatile journal is a finding, not an exception.** The journal has survived
   reboots since the flush was unmasked (#944); if the image masks it again, the
   probe should say so.
@@ -279,6 +281,16 @@ def test_the_prunes_are_declared_and_none_is_kept() -> None:
 
 def test_fwupd_is_not_held_once_purged() -> None:
     assert "held:fwupd" not in _exceptions()
+
+
+@vendor_only
+def test_the_patch_due_check_has_its_monitor() -> None:
+    """The hourly check's co-status monitor (#1036, CannObserv/status#219), default key and URL."""
+    due = _read_knob()["patch_due"]
+    assert due is not None, "no patch-due line: install-due.sh refuses the host"
+    assert re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{26}", due["monitor"])
+    assert due["key_file"] == "/etc/patching-hosts/status-checkin.key"
+    assert due["url"] == "http://status:9000/api/v1/monitors"
 
 
 def test_a_volatile_journal_is_not_excused() -> None:
