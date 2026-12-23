@@ -186,6 +186,12 @@ sudo install -m644 -t /etc/apt/preferences.d infra/apt-preferences.d/90-power-ma
 # The cap is the cohort's 512M (zz-cannobserv-journal.conf); infra-drift flags a re-mask.
 sudo systemctl unmask systemd-journal-flush.service && sudo journalctl --flush
 journalctl --list-boots | tail -2   # after the next reboot: expect two boots
+
+# systemd's own messages in the journal (#1028): the image logs them to the console, which
+# hides why a unit failed. The drop-in is for the next boot; `log-target` sets it now.
+sudo install -Dm644 -t /etc/systemd/system.conf.d infra/system.conf.d/zz-power-map-log-target.conf
+sudo systemctl log-target journal-or-kmsg
+systemctl log-target   # expect journal-or-kmsg; plain `journal` right after a boot is fine
 ```
 
 `power-map.service`'s `MemoryLow=` is only as good as `system.slice`'s: cgroup2 here is
