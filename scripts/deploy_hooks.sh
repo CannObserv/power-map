@@ -39,7 +39,7 @@ REVISION_PROBE='from src.core.revision import REVISION; print(REVISION)'
 REQUIRED_ARTIFACTS=()
 
 # The host's drop-ins, installed by hand (docs/COMMANDS.md § Service Management)
-# and compared after every deploy. The same five are in infra/installed.toml and
+# and compared after every deploy. The same files are in infra/installed.toml and
 # in pyproject.toml's drift table; tests/test_deploy_config.py holds them equal.
 HOST_CONFIGS=(
   "needrestart.conf.d/power-map.conf=/etc/needrestart/conf.d/power-map.conf"
@@ -47,6 +47,7 @@ HOST_CONFIGS=(
   "sysctl.d/90-power-map-memory.conf=/etc/sysctl.d/90-power-map-memory.conf"
   "system.slice.d/90-power-map-memory.conf=/etc/systemd/system/system.slice.d/90-power-map-memory.conf"
   "tailscaled.service.d/90-power-map-oom.conf=/etc/systemd/system/tailscaled.service.d/90-power-map-oom.conf"
+  "system.conf.d/zz-power-map-log-target.conf=/etc/systemd/system.conf.d/zz-power-map-log-target.conf"
 )
 DERIVED_CONFIGS=()
 # A new unit is installed and named; enabling it is the operator's decision.

@@ -117,6 +117,7 @@ host_configs = [
     "sysctl.d/90-power-map-memory.conf=/etc/sysctl.d/90-power-map-memory.conf",
     "system.slice.d/90-power-map-memory.conf=/etc/systemd/system/system.slice.d/90-power-map-memory.conf",
     "tailscaled.service.d/90-power-map-oom.conf=/etc/systemd/system/tailscaled.service.d/90-power-map-oom.conf",
+    "system.conf.d/zz-power-map-log-target.conf=/etc/systemd/system.conf.d/zz-power-map-log-target.conf",
 ]
 
 [tool.ruff]

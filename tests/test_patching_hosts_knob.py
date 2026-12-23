@@ -38,6 +38,9 @@ The rest are pure parses of the file:
   scan can't follow a module the release's python runs (#1028), so each is a
   finding until the knob says it only audits or reports. Adding a timer without
   its line reds.
+- **A volatile journal is a finding, not an exception.** The journal has survived
+  reboots since the flush was unmasked (#944); if the image masks it again, the
+  probe should say so.
 - **Each third-party apt origin has a policy**: Tailscale, NodeSource and the
   GitHub CLI are followed in the maintenance lane, by site.
 - **No step overlaps a scheduled job.** Each timer in ``infra/`` that fires at a
@@ -276,6 +279,11 @@ def test_the_prunes_are_declared_and_none_is_kept() -> None:
 
 def test_fwupd_is_not_held_once_purged() -> None:
     assert "held:fwupd" not in _exceptions()
+
+
+def test_a_volatile_journal_is_not_excused() -> None:
+    """The flush is unmasked (#944), so a volatile journal is a finding again."""
+    assert "journal:volatile" not in _exceptions()
 
 
 def test_each_third_party_origin_is_followed() -> None:
