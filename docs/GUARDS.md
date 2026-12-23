@@ -172,14 +172,13 @@ sudo journalctl -u power-map-infra-drift -f
 
 ## Release drift check (issue #1028)
 
-`power-map-drift` (hourly, **installed but not enabled** until its co-status monitor
-exists) runs the vendored `scripts/deploy_drift.py` from the live release. It alerts when
+`power-map-drift` (hourly, monitor `co-power-map-drift`) runs the vendored `scripts/deploy_drift.py` from the live release. It alerts when
 `live` lags `main` in code that runs for over 8 h, is not on `main`, or when an installed unit
 or host file differs from the release's. Its settings are `pyproject.toml`'s
-`[tool.deploying-releases.drift]`; it needs no database and no env file. To enable it: the
-monitor's id goes in the table, its key in `/etc/power-map/status-checkin.key`, and the timer
-comes out of `infra/installed.toml`'s `not_enabled`. It overlaps the infra guard on the units
-(#1062).
+`[tool.deploying-releases.drift]`; it needs no database and no env file. Its key is `/etc/power-map/status-checkin.key`
+(root, 0400). GitHub not answering means no check-in, so a long outage reads `missing`. To
+silence it on purpose, stop the timer **and** disable the monitor: either alone can still page.
+It overlaps the infra guard on the units (#1062).
 
 ```bash
 /srv/power-map/live/.venv/bin/python /srv/power-map/live/scripts/deploy_drift.py   # once, now

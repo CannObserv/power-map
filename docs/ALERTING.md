@@ -20,11 +20,17 @@ result (`exit-code`, `timeout`, `signal`, …) or the script's own name for the
 exit from the unit's `STATUS_EXIT_KINDS` (`3:drift`), and `metadata.fault = kind`
 so a change of failure reports at once. A run that never happens (timer
 disabled, unit not reinstalled, VM down, tailnet gone) goes `missing` there.
-Root disk is the one exception (#705): the cohort's canonical sensor,
+Root disk is an exception (#705): the cohort's canonical sensor,
 `cannobserv-disk-headroom`, checks in itself to `co-power-map-disk-headroom`
 (`low-headroom`, `gc-failed`, `gc-stale`), alerting at 85% and held until ≤ 80%
 → [GUARDS.md § Root disk](GUARDS.md#root-disk-the-cohort-disk-gc-issue-705).
-`tests/test_infra_alerting.py` fails on a timer without the hook.
+Two more check in from their own code, each with a copy of the tenant's key:
+`power-map-drift` (→ [GUARDS.md](GUARDS.md#release-drift-check-issue-1028)) and the vendored
+`patching-hosts-due` (#1036: `co-power-map-patch-due`, hourly; `missed` when a patch window closes
+with patches owed). Neither its units nor its key are in `infra/`: `sudo bash
+skills/patching-hosts/scripts/install-due.sh --host power-map`, from the main checkout only,
+as the unit keeps that path. `--check` compares.
+`tests/test_infra_alerting.py` fails on any other timer without the hook.
 
 - **Best-effort.** The command carries `-` and always exits 0: a check-in that
   cannot be sent is a journal WARNING, never a change to the unit's result.

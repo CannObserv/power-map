@@ -298,7 +298,7 @@ def test_an_api_that_is_up_but_not_ready_does_not_verify(harness, tmp_path):
 
 
 def test_the_new_drift_timer_is_installed_but_not_enabled(harness):
-    """Enabling it waits for its co-status monitor (#1028 step 9)."""
+    """ENABLE_NEW is empty: a new timer is enabled by hand, on the operator's word (#1028)."""
     harness.uninstall("power-map-drift.timer")
     harness.uninstall("power-map-drift.service")
     result = deploy(harness)

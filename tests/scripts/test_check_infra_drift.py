@@ -531,9 +531,9 @@ def test_not_enabled_may_name_only_a_listed_file(tmp_path: Path):
             drift.load_not_enabled(manifest)
 
 
-def test_only_the_release_drift_timer_is_left_off():
-    """Its monitor doesn't exist yet (#1028 step 9). Every other timer must be enabled."""
-    assert drift.load_not_enabled(INFRA / "installed.toml") == {"power-map-drift.timer"}
+def test_no_timer_is_left_off():
+    """The release drift timer was, until its co-status monitor existed (#1028 step 9)."""
+    assert drift.load_not_enabled(INFRA / "installed.toml") == frozenset()
 
 
 def test_a_missing_unit_is_not_also_reported_disabled(host):
