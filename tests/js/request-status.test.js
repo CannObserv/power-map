@@ -21,6 +21,7 @@ const scriptCode = readFileSync(
 );
 
 const SAVE_FAILED = "That didn't save. Try again.";
+const NO_ANSWER = 'No answer from the server. Check whether it saved before trying again.';
 const LOAD_FAILED = "That didn't load. Try again.";
 
 let addSpy;
@@ -107,6 +108,11 @@ describe('failure message', () => {
     expect(flashes).toEqual([{ level: 'error', body: SAVE_FAILED }]);
   });
 
+  it.each(['error', 'timeout'])('says a write that got no answer (%s) may have saved', (type) => {
+    finish(send($('save')), type);
+    expect(flashes).toEqual([{ level: 'error', body: NO_ANSWER }]);
+  });
+
   it.each([
     ['a 404', 'load', 404],
     ['a 500', 'load', 500],
@@ -155,7 +161,7 @@ describe('a burst of failures', () => {
 
   it('never drops a failed save behind a failed load', () => {
     finish(send($('save'), { verb: 'get' }), 'error');
-    finish(send($('save')), 'error');
+    finish(send($('save')), 'load', 500);
     expect(flashes.map((f) => f.body)).toEqual([LOAD_FAILED, SAVE_FAILED]);
   });
 });

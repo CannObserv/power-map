@@ -15,6 +15,8 @@
  */
 (function () {
   var SAVE_FAILED = "That didn't save. Try again.";
+  // The request may have been saved before the connection dropped.
+  var NO_ANSWER = 'No answer from the server. Check whether it saved before trying again.';
   var LOAD_FAILED = "That didn't load. Try again.";
   // A page's self-loading fragments all fail together in an outage: say it once.
   var BURST_MS = 1000;
@@ -63,7 +65,7 @@
     var elt = e.detail.elt;
     var target = e.detail.target; // read now: HX-Retarget rewrites detail.target
     var xhr = e.detail.xhr;
-    var message = e.detail.requestConfig.verb === 'get' ? LOAD_FAILED : SAVE_FAILED;
+    var isLoad = e.detail.requestConfig.verb === 'get';
 
     target.setAttribute('aria-busy', 'true');
     xhr.addEventListener('loadend', function () {
@@ -73,7 +75,7 @@
       if (xhr.status < 400) clearStaleError(elt);
     });
     onFailure(xhr, function () {
-      report(elt, message);
+      report(elt, isLoad ? LOAD_FAILED : xhr.status ? SAVE_FAILED : NO_ANSWER);
     });
   });
 

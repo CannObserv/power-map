@@ -203,10 +203,11 @@ request ends, however it ends. No per-form work needed: `request-status.js`, loa
 
 | Request | Message |
 |---|---|
-| `hx-post`, `hx-delete` and the other writes | That didn't save. Try again. |
-| any GET: search, paging, a boosted link, Back, a fragment that loads itself | That didn't load. Try again. |
+| A write (`hx-post`, `hx-delete`, …) answered with a 4xx or 5xx | That didn't save. Try again. |
+| A write that got no answer, so it may have saved | No answer from the server. Check whether it saved before trying again. |
+| Any GET: search, paging, a boosted link, Back, a fragment that loads itself | That didn't load. Try again. |
 
-- The text is a constant, never the response body, because `flash.js` writes HTML.
+- The text is one of these constants, never the response body, because `flash.js` writes HTML.
 - Focus stays on the control that sent the request, so it can be retried.
 - An `error` flash stays until it's dismissed, or until the same control succeeds. Every
   other level leaves after four seconds.

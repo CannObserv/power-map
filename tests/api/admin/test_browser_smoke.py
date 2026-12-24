@@ -1177,8 +1177,11 @@ async def test_list_swaps_announce_one_sentence(live_server, list_sort_rows, pag
 # Failed requests (#1074). Each failure is forced in the browser, so the server
 # never sees the request and the shared seed stays as seeded.
 _SAVE_FAILED = "That didn't save. Try again."
+_NO_ANSWER = "No answer from the server. Check whether it saved before trying again."
 _LOAD_FAILED = "That didn't load. Try again."
 _FAILURES = ["500", "dropped"]
+# A write that got no answer may still have been saved.
+_WRITE_FAILED = {"500": _SAVE_FAILED, "dropped": _NO_ANSWER}
 
 
 async def _force_failure(page, pattern, how: str) -> None:
@@ -1230,7 +1233,7 @@ async def test_failed_save_says_so(live_server, seeded_ids, page, how):
     await _force_failure(page, "**/edit-row/", how)
     await save.focus()
     await page.keyboard.press("Enter")
-    await _assert_one_error(page, _SAVE_FAILED)
+    await _assert_one_error(page, _WRITE_FAILED[how])
     assert await save.evaluate("(b) => b === document.activeElement")
 
 
@@ -1353,7 +1356,7 @@ async def test_failed_delete_flashes_once(live_server, seeded_ids, page, how):
     await _force_failure(page, f"**/admin/people/{pid}/", how)
     await page.click(".danger-zone button[hx-delete][hx-confirm]")
     await page.click('[data-confirm-action="ok"]')
-    await _assert_one_error(page, _SAVE_FAILED)
+    await _assert_one_error(page, _WRITE_FAILED[how])
     assert await page.evaluate("document.activeElement.hasAttribute('hx-delete')")
 
 
@@ -1377,14 +1380,14 @@ async def test_failed_merge_preview_keeps_the_selection(live_server, seeded_ids,
 
 @pytest.mark.parametrize("how", _FAILURES)
 @pytest.mark.parametrize(
-    ("button", "pattern", "message"),
+    ("button", "pattern", "messages"),
     [
-        ("#merge-execute-btn", "**/merge-with/**", _SAVE_FAILED),
-        ("#merge-swap-btn", "**/merge-preview/**", _LOAD_FAILED),
+        ("#merge-execute-btn", "**/merge-with/**", _WRITE_FAILED),
+        ("#merge-swap-btn", "**/merge-preview/**", dict.fromkeys(_FAILURES, _LOAD_FAILED)),
     ],
 )
 async def test_merge_modal_shows_its_own_error(
-    live_server, seeded_ids, page, button, pattern, message, how
+    live_server, seeded_ids, page, button, pattern, messages, how
 ):
     """In the merge modal the error is an alert inside the dialog, with no flash."""
     page = await _select_people_to_merge(page, live_server, seeded_ids)
@@ -1396,7 +1399,7 @@ async def test_merge_modal_shows_its_own_error(
     alert = page.locator("#merge-form .alert--error[role='alert']")
     await alert.wait_for(state="visible", timeout=5_000)
     await page.wait_for_timeout(300)
-    assert await alert.all_text_contents() == [message]
+    assert await alert.all_text_contents() == [messages[how]]
     assert await _flashes(page) == []
     assert await page.locator("[aria-busy]").count() == 0
     assert await page.evaluate("(s) => document.activeElement.matches(s)", button)
