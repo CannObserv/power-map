@@ -35,7 +35,8 @@ beforeEach(() => {
     </div>
     <div id="portal">
       <form id="owner" data-own-errors><button id="inner">Go</button></form>
-    </div>`;
+    </div>
+    <div id="flash-region"></div>`;
   flashes = [];
   addSpy = vi.spyOn(document, 'addEventListener');
   eval(scriptCode);
@@ -156,6 +157,32 @@ describe('a burst of failures', () => {
     finish(send($('save'), { verb: 'get' }), 'error');
     finish(send($('save')), 'error');
     expect(flashes.map((f) => f.body)).toEqual([LOAD_FAILED, SAVE_FAILED]);
+  });
+});
+
+describe('clearing a stale error', () => {
+  const addFlash = (level, body) => {
+    const el = document.createElement('div');
+    el.className = `flash flash--${level}`;
+    el.innerHTML = `<div class="flash__body">${body}</div>`;
+    $('flash-region').append(el);
+  };
+  const bodies = () => [...$('flash-region').children].map((el) => el.textContent);
+
+  it('removes only its own error once the same control succeeds', () => {
+    finish(send($('save')), 'load', 500);
+    addFlash('error', SAVE_FAILED);
+    addFlash('error', 'Could not copy vector.');
+    addFlash('success', 'Saved.');
+    finish(send($('save')), 'load', 200);
+    expect(bodies()).toEqual(['Could not copy vector.', 'Saved.']);
+  });
+
+  it('keeps the error when some other control succeeds', () => {
+    finish(send($('save')), 'load', 500);
+    addFlash('error', SAVE_FAILED);
+    finish(send($('inner'), { verb: 'get' }), 'load', 200);
+    expect(bodies()).toEqual([SAVE_FAILED]);
   });
 });
 

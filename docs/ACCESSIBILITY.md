@@ -208,6 +208,8 @@ request ends, however it ends. No per-form work needed: `request-status.js`, loa
 
 - The text is a constant, never the response body, because `flash.js` writes HTML.
 - Focus stays on the control that sent the request, so it can be retried.
+- An `error` flash stays until it's dismissed, or until the same control succeeds. Every
+  other level leaves after four seconds.
 - The same message shows once for failures within a second of each other, so an outage
   doesn't stack a flash per fragment.
 - A refusal the server expects is not a failure: answer 204, or `htmx_refusal`, with a
@@ -220,7 +222,7 @@ it. A failure from inside that element sends it a `pm:requestFailed` event
 link-successor modals do this: a dialog with `aria-modal` may keep a screen reader from
 hearing a flash outside it, so the error is a `role="alert"` above the modal's buttons.
 
-Guards: `tests/js/request-status.test.js`, and the `test_failed_*`,
+Guards: `tests/js/request-status.test.js`, `tests/js/flash.test.js`, and the `test_failed_*`,
 `test_merge_modal_shows_its_own_error` and `*_not_busy` cases in `test_browser_smoke.py`.
 
 ## Sortable headings (#895)

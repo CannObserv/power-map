@@ -137,7 +137,7 @@ List regions are not live regions: a list announces each swap through its status
 
 ### Behavior
 
-- Auto-dismiss after `auto_dismiss_ms` (default 4000ms)
+- Auto-dismiss after `auto_dismiss_ms` (default 4000ms); an `error` stays until dismissed (#1074)
 - Hover pauses the dismiss timer; mouseleave restarts it
 - Close button (`x`) removes immediately
 - Animation: `flash-in` — 0.2s ease fade + slide from top

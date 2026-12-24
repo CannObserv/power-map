@@ -1264,6 +1264,21 @@ async def test_failed_load_says_so(live_server, list_sort_rows, page, control, p
     assert (await _list_people(page))[0] == "Listsort P01"
 
 
+async def test_error_flash_stays_until_the_retry_works(live_server, seeded_ids, page):
+    """The error outlives the four-second dismissal; the save that works removes it.
+    The retry is answered by hand, so nothing is written."""
+    page, save = await _open_contact_edit(page, live_server, seeded_ids)
+    await _force_failure(page, "**/edit-row/", "500")
+    await save.click()
+    await _assert_one_error(page, _SAVE_FAILED)
+    await page.wait_for_timeout(4_500)
+    await _assert_one_error(page, _SAVE_FAILED)
+    await page.unroute("**/edit-row/")
+    await page.route("**/edit-row/", lambda r: r.fulfill(status=204, body=""))
+    await save.click()
+    await page.wait_for_selector("#flash-region .flash", state="detached", timeout=5_000)
+
+
 async def test_failed_background_loads_say_so_once(live_server, seeded_ids, page):
     """An org page loads several fragments on its own: an outage is one message."""
     failed = []
