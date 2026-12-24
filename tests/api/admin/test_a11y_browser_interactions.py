@@ -22,6 +22,8 @@ States covered:
 - **Curation overlay slot lines** (#498) — loaded after the page by
   ``hx-trigger="load"``, so the full-page sweep (which runs at
   ``domcontentloaded``) scans their hosts empty; waited for, then axed.
+- **Sticky chrome** (#1058) — not axe: Tab and Shift+Tab through a list taller than
+  the window, checking that the focused control is never wholly covered.
 - **Archived person delete confirm modal** (#426 archived seeds) — the
   ``hx-confirm`` interception is a real DOM modal (``admin-modal.js``), not a
   browser-native dialog, so it is axe-evaluable. Closed via Escape.
@@ -154,3 +156,44 @@ async def test_archived_person_delete_confirm_modal_axe_clean(live_server, seede
     # Cancel non-destructively and confirm the modal tears down.
     await page.keyboard.press("Escape")
     await page.wait_for_selector(".modal-backdrop", state="detached", timeout=_WAIT_MS)
+
+
+# How much of the focused element a hit test can reach: 0 of 9 points means it
+# sits wholly under something else.
+_FOCUS_REACH_JS = """
+() => {
+  const el = document.activeElement;
+  if (!el || el === document.body) return null;
+  const r = el.getBoundingClientRect();
+  let reached = 0, over = '';
+  for (const fx of [0.1, 0.5, 0.9]) for (const fy of [0.1, 0.5, 0.9]) {
+    const hit = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+    if (hit && (hit === el || el.contains(hit))) reached++;
+    else if (hit) over = hit.className || hit.tagName;
+  }
+  return { el: el.outerHTML.slice(0, 120), reached, over: String(over) };
+}
+"""
+
+
+async def test_focus_is_never_hidden_under_sticky_chrome(live_server, seeded_ids, page):
+    """WCAG 2.4.11 (#1058): Tab, then Shift+Tab, through a list too tall for the
+    window. The sticky pagination bar and table head must never cover the focused
+    control whole; `.admin-main`'s scroll padding keeps it clear."""
+    await page.set_viewport_size({"width": 1280, "height": 420})
+    page, _ = await goto_with_retry(page, live_server + "/admin/role-assignments/")
+    main = page.locator(".admin-main")
+    overflow = await main.evaluate("(m) => m.scrollHeight - m.clientHeight")
+    assert overflow > 0, "the list fits the window, so nothing can hide focus"
+    hidden, stops = [], 0
+    for key in ("Tab", "Shift+Tab"):
+        for _ in range(100):
+            await page.keyboard.press(key)
+            state = await page.evaluate(_FOCUS_REACH_JS)
+            if state is None:  # past the last (or first) control
+                break
+            stops += 1
+            if state["reached"] == 0:
+                hidden.append(f"{key}: {state['el']} is under {state['over']}")
+    assert stops > 40, f"only {stops} focus stops: the page did not render its controls"
+    assert not hidden, "focus hidden under sticky chrome (2.4.11):\n  " + "\n  ".join(hidden)

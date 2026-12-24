@@ -15,7 +15,7 @@
             hx-target="#person-embeddings-section"
             hx-swap="outerHTML">Restore</button>
     <button type="button" class="btn btn--sm btn--danger"
-            aria-label="Permanently delete embedding"
+            aria-label="Delete permanently: embedding"
             hx-delete="/admin/people/{{ person_id }}/embeddings/{{ e.model_id }}/{{ e.id }}/permanent/{{ qs }}"
             hx-target="#person-embeddings-section"
             hx-swap="outerHTML"
@@ -29,7 +29,7 @@
             hx-delete="/admin/people/{{ person_id }}/embeddings/{{ e.model_id }}/{{ e.id }}/{{ qs }}"
             hx-target="#person-embeddings-section"
             hx-swap="outerHTML"
-            hx-confirm="Archive this embedding?">Delete</button>
+            hx-confirm="Archive this embedding?">Archive</button>
     {% endif %}
   </td>
 </tr>

@@ -7,6 +7,7 @@
   --color-brand-subtle-border: #ebe1f1;
   --color-green:               #8cbe69; /* co-green — reserved; not used as UI accent */
   --color-brand-glow:          rgba(109,68,136,0.18);
+  --color-on-accent:           #ffffff; /* text on a brand or danger fill */
   --color-surface-0:     #f8fafc;
   --color-surface-1:     #ffffff;
   --color-surface-2:     #1e293b;
@@ -44,7 +45,7 @@
   :root {
     --color-brand: #a78bc4; --color-brand-hover: #c4aed8;
     --color-brand-subtle: #2d1f38; --color-brand-subtle-border: #4a3060;
-    --color-brand-glow: rgba(167,139,196,0.20);
+    --color-brand-glow: rgba(167,139,196,0.20); --color-on-accent: #0f172a;
     --color-surface-0: #0f172a; --color-surface-1: #1e293b; --color-surface-2: #0f172a;
     --color-surface-alt: #172033; --color-surface-warn: #422006;
     --color-text: #f1f5f9; --color-text-muted: #94a3b8; --color-text-inverse: #0f172a;
@@ -61,7 +62,7 @@
 html.dark {
   --color-brand: #a78bc4; --color-brand-hover: #c4aed8;
   --color-brand-subtle: #2d1f38; --color-brand-subtle-border: #4a3060;
-  --color-brand-glow: rgba(167,139,196,0.20);
+  --color-brand-glow: rgba(167,139,196,0.20); --color-on-accent: #0f172a;
   --color-surface-0: #0f172a; --color-surface-1: #1e293b; --color-surface-2: #0f172a;
   --color-surface-alt: #172033; --color-surface-warn: #422006;
   --color-text: #f1f5f9; --color-text-muted: #94a3b8; --color-text-inverse: #0f172a;
@@ -96,7 +97,7 @@ html.dark .flash--error   { background: #450a0a; color: #fca5a5; border-color: #
 html.light {
   --color-brand: #6d4488; --color-brand-hover: #5a3870;
   --color-brand-subtle: #f5f0f8; --color-brand-subtle-border: #ebe1f1;
-  --color-brand-glow: rgba(109,68,136,0.18);
+  --color-brand-glow: rgba(109,68,136,0.18); --color-on-accent: #ffffff;
   --color-surface-0: #f8fafc; --color-surface-1: #ffffff; --color-surface-2: #1e293b;
   --color-surface-alt: #f5f7fb; --color-surface-warn: #fff7e0;
   --color-text: #0f172a; --color-text-muted: #64748b; --color-text-inverse: #f1f5f9;
@@ -134,7 +135,7 @@ body { margin: 0; font-family: var(--font-family-base); font-size: var(--font-si
 a { color: var(--color-brand); }
 a:hover { color: var(--color-brand-hover); }
 
-.skip-link { position: absolute; left: -9999px; top: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--color-brand); color: #fff; border-radius: var(--radius-md); font-weight: 600; z-index: 9999; text-decoration: none; }
+.skip-link { position: absolute; left: -9999px; top: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--color-brand); color: var(--color-on-accent); border-radius: var(--radius-md); font-weight: 600; z-index: 9999; text-decoration: none; }
 .skip-link:focus { left: var(--space-2); }
 
 /* JS-required notice (#287). Renders only inside <noscript>, so it is never
@@ -158,7 +159,9 @@ a:hover { color: var(--color-brand-hover); }
 .admin-sidebar__sublink:hover, .admin-sidebar__sublink[aria-current="page"] { opacity: 1; background: var(--color-sidebar-hover-bg); color: var(--color-sidebar-text-active); }
 .admin-sidebar__section-link { display: flex; align-items: center; padding: var(--space-2) var(--space-5); font-size: var(--font-size-sm); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-text-muted); text-decoration: none; border-left: 3px solid transparent; margin-top: var(--space-4); min-height: 44px; transition: background 0.15s, border-color 0.15s, color 0.15s; }
 .admin-sidebar__section-link:hover, .admin-sidebar__section-link[aria-current="page"] { background: var(--color-sidebar-hover-bg); color: var(--color-sidebar-text-active); border-left-color: var(--color-brand); }
-.admin-main { padding: var(--space-6); overflow-y: auto; }
+/* scroll-padding keeps a focused control clear of the sticky table head above and
+   of the pagination and merge bars below (2.4.11, #1058). */
+.admin-main { padding: var(--space-6); overflow-y: auto; scroll-padding-block: 3.5rem 7.5rem; }
 .admin-footer { font-size: var(--font-size-sm); color: var(--color-text-muted); padding: var(--space-4); border-top: 1px solid var(--color-border); display: flex; align-items: center; justify-content: center; gap: var(--space-1); flex-wrap: wrap; }
 .admin-footer a { color: var(--color-text-muted); }
 .admin-footer a:hover { color: var(--color-brand); }
@@ -213,14 +216,14 @@ a:hover { color: var(--color-brand-hover); }
 .btn { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); font-size: var(--font-size-sm); font-weight: 500; border-radius: var(--radius-md); border: 1px solid transparent; cursor: pointer; text-decoration: none; transition: background 0.15s, border-color 0.15s; white-space: nowrap; min-height: 44px; }
 .btn:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.4; pointer-events: none; cursor: default; }
-.btn--primary { background: var(--color-brand); color: #fff; border-color: var(--color-brand); }
-.btn--primary:hover { background: var(--color-brand-hover); border-color: var(--color-brand-hover); color: #fff; }
+.btn--primary { background: var(--color-brand); color: var(--color-on-accent); border-color: var(--color-brand); }
+.btn--primary:hover { background: var(--color-brand-hover); border-color: var(--color-brand-hover); color: var(--color-on-accent); }
 .btn--secondary { background: var(--color-brand-subtle); color: var(--color-brand); border-color: var(--color-brand-subtle-border); }
 .btn--secondary:hover { background: var(--color-brand-subtle-border); color: var(--color-brand-hover); border-color: var(--color-brand-subtle-border); }
 .btn--ghost { background: transparent; color: var(--color-text); border-color: var(--color-border); }
 .btn--ghost:hover { background: var(--color-surface-0); color: var(--color-text); }
-.btn--danger { background: var(--color-danger); color: #fff; border-color: var(--color-danger); }
-.btn--danger:hover { opacity: 0.88; color: #fff; }
+.btn--danger { background: var(--color-danger); color: var(--color-on-accent); border-color: var(--color-danger); }
+.btn--danger:hover { filter: brightness(0.92); color: var(--color-on-accent); }
 .btn--sm { padding: var(--space-1) var(--space-3); }
 
 .badge { display: inline-block; padding: 0.125rem var(--space-2); border-radius: var(--radius-sm); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
@@ -259,7 +262,7 @@ a.citation-indicator:hover { text-decoration: underline; }
 .data-table tbody tr:last-child td { border-bottom: none; }
 .data-table tbody tr:hover { background: var(--color-surface-0); }
 .data-table tr.is-archived td { color: var(--color-text-muted); text-decoration: line-through; }
-.data-table tr.is-inactive td:first-child { color: var(--color-inactive); }
+.data-table tr.is-inactive td:first-child { color: var(--color-text-muted); }
 /* #895 sortable headings (sortable-table.js; docs/UI_TABLES.md § Sortable Table Headings).
    The <button> fills the <th> and inherits its type; the glyphs are aria-hidden. */
 .th-sort { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0; margin: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; user-select: none; }

@@ -36,6 +36,7 @@ Footer emoji sequence — always wrap decorative emoji in `aria-hidden`:
 | `--color-brand-subtle-border` | `#ebe1f1` | `#4a3060` | Border for tinted background |
 | `--color-green` | `#8cbe69` | `#8cbe69` | co-green — reserved, not used as UI accent |
 | `--color-brand-glow` | `rgba(109,68,136,0.18)` | `rgba(167,139,196,0.20)` | Focus ring glow (`box-shadow`) |
+| `--color-on-accent` | `#ffffff` | `#0f172a` | Text on a brand or danger fill |
 | `--color-surface-0` | `#f8fafc` | `#0f172a` | Page background |
 | `--color-surface-1` | `#ffffff` | `#1e293b` | Card / panel background |
 | `--color-surface-2` | `#1e293b` | `#0f172a` | Legacy dark surface (not used for sidebar) |
@@ -51,7 +52,7 @@ Footer emoji sequence — always wrap decorative emoji in `aria-hidden`:
 | `--color-success` | `#16a34a` | `#4ade80` | Success state |
 | `--color-warning` | `#d97706` | `#fbbf24` | Warning state |
 | `--color-danger` | `#dc2626` | `#f87171` | Danger / error state |
-| `--color-inactive` | `#94a3b8` | `#475569` | Inactive / disabled state |
+| `--color-inactive` | `#94a3b8` | `#475569` | Inactive / disabled state; never text |
 
 ### Component colors (hardcoded, NOT token-based)
 

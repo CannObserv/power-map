@@ -117,8 +117,9 @@ wrong one. `docs/SCHEMA.md` carries the schema-side rules these tests exercise.
 
 The rules this tier enforces live in [`docs/ACCESSIBILITY.md`](ACCESSIBILITY.md).
 
-Real-browser tier: headless Chromium + axe-core full ruleset (colour contrast,
-ARIA roles, landmarks, focus order) over every full-page admin GET route —
+Real-browser tier: headless Chromium + axe-core, tagged for WCAG 2.2 AA plus best
+practices (colour contrast, ARIA roles, landmarks, target size), in the light and
+dark themes, over every full-page admin GET route —
 coverage the render-based lxml sweep (#246) can't reach. Marker-gated
 (`-m browser`), **excluded by default and never run in pre-commit**. Reuses the
 route enumeration + seed dataset in `tests/api/admin/admin_routes.py`, so it and
@@ -153,8 +154,8 @@ Notes:
   alongside the integration suite against the same DB.
 - axe-core is SHA-pinned under `tests/vendor/` (see that README); the run
   verifies the hash at import. The pin lives in **one** place — the shared
-  `tests/api/admin/axe.py` (#438), which also holds the in-page `axe.run`
-  snippet, the violation formatter and the inject-once `axe_check(page, context)`
+  `tests/api/admin/axe.py` (#438), which also holds the axe tags, the in-page
+  `axe.run` snippet, the violation formatter and the inject-once `axe_check(page, context)`
   helper both a11y files call. Keep browser plumbing out of `a11y.py`: that one
   is lxml-based and the fast non-browser tier imports it. Neither `axe.py` nor
   its sibling `browser.py` may import Playwright at module scope (conftest's
@@ -186,7 +187,7 @@ Notes:
   - `test_a11y_browser_interactions.py` (#367) — axe over post-interaction DOM the
     server never renders: inline edit rows, merge mode, portal and stacked modals,
     the archived-entity delete confirm.
-  - `test_browser_smoke.py` (#368) — not a11y: real-browser flow smoke (typeahead
+  - `test_browser_smoke.py` (#368) — mostly not a11y: real-browser flow smoke (typeahead
     select, merge confirm; #547: an inline edit form outliving its overlay note, a
     dup-badge link navigating the page) behind the fast happy-dom Vitest tier. It **mutates** data, so it seeds its
     own disposable rows and never touches the shared session seed — keep that

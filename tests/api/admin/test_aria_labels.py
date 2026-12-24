@@ -1,4 +1,4 @@
-"""Static linting for admin-dashboard accessibility (WCAG 2.1 AA).
+"""Static linting for admin-dashboard accessibility (WCAG 2.2 AA).
 
 Checks:
 

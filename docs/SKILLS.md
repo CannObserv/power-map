@@ -77,6 +77,7 @@ Two checks arrived with the `d3f91c8` pin. `main` ahead of its upstream is named
 | `reviewing-code` | `gregoryfoster-skills` | CR, code review, perform a review |
 | `reviewing-architecture` | `gregoryfoster-skills` | AR, architecture review, architectural review |
 | `enforcing-architecture` | `gregoryfoster-skills` | add a fitness function, enforce this contract, lock this rule |
+| `ensuring-accessibility` | `gregoryfoster-skills` | a11y, accessibility, WCAG, a11y style, a11y audit, a11y guard, accessibility design review |
 | `shipping-work` | `gregoryfoster-skills` | ship it, push GH, close GH, wrap up ⁵ |
 | `brainstorming` | `obra-superpowers` | description-driven¹ |
 | `systematic-debugging` | `obra-superpowers` | description-driven¹ |

@@ -29,7 +29,7 @@ const row = (id, archived) =>
 function mount(rowsHtml, n) {
   document.body.innerHTML =
     '<button type="button" class="btn btn--sm btn--secondary" data-archived-toggle="t"' +
-    ` data-archived-noun="assignment" aria-controls="t" aria-label="Show ${n} archived assignment(s)"` +
+    ` data-archived-noun="assignment" aria-controls="t" aria-label="Show archived (${n}) assignments"` +
     `${n ? '' : ' hidden'}>Show archived (${n})</button>` +
     '<table id="t" class="data-table table--hide-archived">' +
     `<tbody>${rowsHtml}</tbody></table>`;
@@ -78,7 +78,7 @@ describe('archived-toggle', () => {
     mount(row('a') + row('b', true) + row('c', true), 2);
     expect(hidden()).toBe(true);
     expect(btn().textContent).toBe('Show archived (2)');
-    expect(btn().getAttribute('aria-label')).toBe('Show 2 archived assignment(s)');
+    expect(btn().getAttribute('aria-label')).toBe('Show archived (2) assignments');
     expect(btn().hidden).toBe(false);
     expect(table().hasAttribute('hx-vals')).toBe(false);
   });
@@ -105,7 +105,7 @@ describe('archived-toggle', () => {
     swapTbody(row('a') + row('b', true) + row('c', true));
     expect(hidden()).toBe(true);
     expect(btn().textContent).toBe('Show archived (2)');
-    expect(btn().getAttribute('aria-label')).toBe('Show 2 archived assignment(s)');
+    expect(btn().getAttribute('aria-label')).toBe('Show archived (2) assignments');
   });
 
   it('reveals the control when the first archive makes N >= 1', () => {
