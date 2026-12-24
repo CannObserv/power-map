@@ -32,7 +32,8 @@ Read by a script, so keep it to `- key: value` lines (grammar:
 - **render** (#246): lxml over every admin GET route: names and id references resolve.
 - **browser** (#300): axe on every full page, in light and in dark.
 - **interaction** (#367): axe on states no route renders (modals, inline edit rows,
-  merge mode), focus under sticky chrome, and what a list swap announces.
+  merge mode), focus under sticky chrome, what a list swap announces, and what a
+  failed request says.
 
 The `ship` rows need `TEST_DATABASE_URL`, and the browser ones Chromium. They
 truncate or share one test DB, so run them one at a time.
@@ -56,8 +57,8 @@ lowers its floor in the same commit.
 | 3.3.8 Accessible Authentication | Sign-in is exe.dev's, outside this repo |
 
 **Known gaps:** #1071 (320 px reflow, closed mobile sidebar), #1072 (field borders
-and focus), #1073 (focus after a boosted page change), #1074 (failed requests are
-silent). Until they close, the admin doesn't fully meet the target.
+and focus), #1073 (focus after a boosted page change). Until they close, the admin
+doesn't fully meet the target.
 
 ---
 
@@ -193,8 +194,34 @@ the name-parts status, `#split-preview`, the relationship phrase. Guards:
 `test_list_status.py`, `test_browser_smoke.py::test_list_swaps_announce_one_sentence`.
 Design: `docs/plans/2026-12-05-list-region-announcements-design.md`.
 
-During requests, `aria-busy="true"` is automatically set on the swap target via global
-`htmx:beforeRequest` / `htmx:afterSettle` listeners in `base.html`. No per-form work needed.
+While a request runs, its swap target carries `aria-busy="true"`. It clears when the
+request ends, however it ends. No per-form work needed: `request-status.js`, loaded by
+`base.html`, does this and the failure message below.
+
+**When a request fails (#1074).** htmx swaps no 4xx or 5xx, so the page stays as it was. A
+4xx, a 5xx, a dropped connection or a timeout puts one `error` flash in `#flash-region`:
+
+| Request | Message |
+|---|---|
+| `hx-post`, `hx-delete` and the other writes | That didn't save. Try again. |
+| any GET: search, paging, a boosted link, Back, a fragment that loads itself | That didn't load. Try again. |
+
+- The text is a constant, never the response body, because `flash.js` writes HTML.
+- Focus stays on the control that sent the request, so it can be retried.
+- The same message shows once for failures within a second of each other, so an outage
+  doesn't stack a flash per fragment.
+- A refusal the server expects is not a failure: answer 204, or `htmx_refusal`, with a
+  `warning` flash that says why. A bare 4xx only ever gets the constant.
+- An `error` flash leaves merge mode and its selection alone. Any other flash ends it.
+
+**A component that shows its own error** puts `data-own-errors` on the element that handles
+it. A failure from inside that element sends it a `pm:requestFailed` event
+(`detail.message`) and no flash, unless the element has left the page by then. The merge and
+link-successor modals do this: a dialog with `aria-modal` may keep a screen reader from
+hearing a flash outside it, so the error is a `role="alert"` above the modal's buttons.
+
+Guards: `tests/js/request-status.test.js`, and the `test_failed_*`,
+`test_merge_modal_shows_its_own_error` and `*_not_busy` cases in `test_browser_smoke.py`.
 
 ## Sortable headings (#895)
 
@@ -377,7 +404,8 @@ changes that touch **forms, tables/rows, modals, badges, or live regions** befor
 - **Modals** — focus moves in on open, is trapped, and returns to the trigger on close
   (Esc + button); the modal exposes an accessible name.
 - **Live regions** — flash messages and list status lines are announced without stealing
-  focus; a list swap says one sentence, not the table (#971).
+  focus; a list swap says one sentence, not the table (#971); a failed request is
+  announced once, in the merge modal too (#1074).
 - **Skip link** — the first Tab from page load reveals "Skip to main content" and jumps to
   `#main-content`.
 

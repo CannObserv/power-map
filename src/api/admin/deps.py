@@ -149,9 +149,9 @@ def form_row_status(request: Request, errors: dict, status_code: int, row_id: st
 #             the *body text* ("Saved."/"Removed.") carries the create-vs-delete meaning
 #   warning — rejected, nothing changed (bad input, uniqueness/409 conflict)
 #   error   — unexpected operation failure only. None on this server-side
-#             flash_trigger path; the sole `error` use is the client-side
-#             clipboard-copy failure in admin/*/partials/_link_row.html — a
-#             genuine operation failure, the exemplar of the reserved level.
+#             flash_trigger path; the `error` uses are client-side: a failed
+#             request (request-status.js, #1074) and the clipboard-copy
+#             failure in admin/*/partials/_link_row.html.
 #   info    — retired from mutation confirmations
 # So `removed` flashes `success` (was `info` pre-#353) — a delete is a successful
 # mutation, matching the Danger Zone `deleted` precedent. Keys:

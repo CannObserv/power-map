@@ -57,6 +57,11 @@ status sentence, never the table.
 htmx's history cache and goes Back: the restore request carries HX-Request, and
 the list must still answer with the whole page, not its region partial.
 
+The failed-request tests (#1074) force a 500 or a dropped connection with
+Playwright's ``route``, so nothing is written: every failure is said once, in
+text, ``aria-busy`` clears, focus stays put, and a refusal that flashes its own
+warning gains no second message. The fast tier is ``tests/js/request-status.test.js``.
+
 Every navigation goes through ``goto_with_retry`` (#436) — a bounded retry on
 Chromium renderer crashes, which this VM produces on ~1% of navigations.
 
@@ -73,6 +78,7 @@ Run (isolated, marker-gated — same constraints as ``test_a11y_browser.py``)::
         pytest tests/api/admin/test_browser_smoke.py -m browser
 """
 
+import json
 import re
 from urllib.parse import parse_qs, urlsplit
 
@@ -1166,3 +1172,217 @@ async def test_list_swaps_announce_one_sentence(live_server, list_sort_rows, pag
         page, lambda: page.fill('input[name="q"]', "Listsort P1"), lambda u: "P1" in u
     )
     assert said == ["Showing 1–10 of 10."]
+
+
+# Failed requests (#1074). Each failure is forced in the browser, so the server
+# never sees the request and the shared seed stays as seeded.
+_SAVE_FAILED = "That didn't save. Try again."
+_LOAD_FAILED = "That didn't load. Try again."
+_FAILURES = ["500", "dropped"]
+
+
+async def _force_failure(page, pattern, how: str) -> None:
+    """Answer every request matching ``pattern`` with a 500 page, or with nothing."""
+
+    async def handle(route):
+        if how == "dropped":
+            await route.abort()
+        else:
+            await route.fulfill(status=500, content_type="text/html", body="<h1>Traceback</h1>")
+
+    await page.route(pattern, handle)
+
+
+async def _flashes(page) -> list[tuple[str, str]]:
+    """(class, text) of each flash on the page."""
+    return [
+        tuple(f)
+        for f in await page.eval_on_selector_all(
+            "#flash-region .flash",
+            "(els) => els.map((e) => [e.className, e.querySelector('.flash__body').textContent])",
+        )
+    ]
+
+
+async def _assert_one_error(page, message: str) -> None:
+    """Exactly one error flash, reading ``message``, and nothing left busy."""
+    await page.wait_for_selector("#flash-region .flash", timeout=5_000)
+    await page.wait_for_timeout(300)  # a second flash would have landed by now
+    assert await _flashes(page) == [("flash flash--error", message)]
+    assert await page.locator("[aria-busy]").count() == 0
+
+
+async def _open_contact_edit(page, live_server, seeded_ids):
+    """The seeded org contact's inline edit row, once the page's own loads settle."""
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/{seeded_ids['org_id']}/")
+    await page.wait_for_load_state("networkidle")
+    row = f"#contact-row-{seeded_ids['org_sub']['contact_id']}"
+    await page.click(f'{row} button[aria-label^="Edit contact"]')
+    save = page.locator(f'{row} form button[type="submit"]')
+    await save.wait_for(state="visible", timeout=5_000)
+    return page, save
+
+
+@pytest.mark.parametrize("how", _FAILURES)
+async def test_failed_save_says_so(live_server, seeded_ids, page, how):
+    """A failed ``hx-post`` flashes an error in text; the form and focus stay."""
+    page, save = await _open_contact_edit(page, live_server, seeded_ids)
+    await _force_failure(page, "**/edit-row/", how)
+    await save.focus()
+    await page.keyboard.press("Enter")
+    await _assert_one_error(page, _SAVE_FAILED)
+    assert await save.evaluate("(b) => b === document.activeElement")
+
+
+@pytest.mark.parametrize("how", _FAILURES)
+@pytest.mark.parametrize(
+    ("control", "pattern"),
+    [
+        ("search", re.compile(r"P1")),
+        ("pagination", re.compile(r"[?&]page=2")),
+        ("boosted link", "**/admin/people/"),
+    ],
+)
+async def test_failed_load_says_so(live_server, list_sort_rows, page, control, pattern, how):
+    """A failed GET reads as a load, never as a save, and the old page stays."""
+    page, _ = await goto_with_retry(page, f"{live_server}{_LIST_SORT_URL}")
+    await page.wait_for_load_state("networkidle")
+    await _force_failure(page, pattern, how)
+    if control == "search":
+        sender = page.locator('input[name="q"]')
+        await sender.fill("Listsort P1")
+    else:
+        sender = page.locator(
+            '.pagination a:has-text("Next")'
+            if control == "pagination"
+            else '.admin-sidebar a[href="/admin/people/"]'
+        ).first
+        await sender.focus()
+        await page.keyboard.press("Enter")
+    await _assert_one_error(page, _LOAD_FAILED)
+    assert await sender.evaluate("(e) => e === document.activeElement")
+    assert (await _list_people(page))[0] == "Listsort P01"
+
+
+async def test_failed_background_loads_say_so_once(live_server, seeded_ids, page):
+    """An org page loads several fragments on its own: an outage is one message."""
+    failed = []
+    page.on("requestfailed", lambda r: failed.append(r.url))
+    await _force_failure(page, "**/admin/_overlay/**", "dropped")
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/{seeded_ids['org_id']}/")
+    await _assert_one_error(page, _LOAD_FAILED)
+    assert len(failed) > 1, "only one fragment failed, so nothing was collapsed"
+
+
+@pytest.mark.parametrize("how", _FAILURES)
+async def test_failed_back_says_so(live_server, list_sort_rows, page, how):
+    """A Back that misses the history cache moves the URL, then loads: say it failed."""
+    page, _ = await goto_with_retry(page, f"{live_server}{_LIST_SORT_URL}")
+    await _swap(page, lambda: page.click("#ra-sort-start"), lambda u: _sort_of(u) == "start:asc")
+    await page.evaluate("sessionStorage.removeItem('htmx-history-cache')")
+    await _force_failure(page, "**/admin/role-assignments/**", how)
+    await page.go_back()
+    await _assert_one_error(page, _LOAD_FAILED)
+
+
+async def test_back_from_the_history_cache_is_not_busy(live_server, list_sort_rows, page):
+    """htmx snapshots the page while the list region is still marked busy."""
+    page, _ = await goto_with_retry(page, f"{live_server}{_LIST_SORT_URL}")
+    await _swap(page, lambda: page.click("#ra-sort-start"), lambda u: _sort_of(u) == "start:asc")
+    await page.evaluate(
+        """() => { window.__raRestored = false;
+                   document.addEventListener('htmx:historyRestore',
+                     () => { window.__raRestored = true; }, { once: true }); }"""
+    )
+    await page.go_back()
+    await page.wait_for_function("() => window.__raRestored", timeout=10_000)
+    assert await page.locator("[aria-busy]").count() == 0
+
+
+@pytest.mark.parametrize("status", [204, 200])
+async def test_refusal_flashes_only_its_warning(live_server, seeded_ids, page, status):
+    """The two refusal shapes (ADMIN_ARCHIVE.md's 204, ``htmx_refusal``'s 200) aren't failures."""
+    page, save = await _open_contact_edit(page, live_server, seeded_ids)
+    trigger = json.dumps({"showFlash": {"level": "warning", "body": "Refused."}})
+    headers = {"HX-Trigger": trigger, "HX-Reswap": "none"}
+    await page.route("**/edit-row/", lambda r: r.fulfill(status=status, headers=headers, body=""))
+    await save.click()
+    await page.wait_for_selector("#flash-region .flash", timeout=5_000)
+    await page.wait_for_timeout(300)
+    assert await _flashes(page) == [("flash flash--warning", "Refused.")]
+    assert await page.locator("[aria-busy]").count() == 0
+
+
+async def test_retargeted_validation_error_is_not_busy(live_server, seeded_ids, page):
+    """An error answer lands on its own row (HX-Retarget), so htmx settles that row
+    and not the table body the request marked busy."""
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/{seeded_ids['org_id']}/")
+    await page.click('button[data-new-row-id="email-row-new"]')
+    form = page.locator("#email-row-new form")
+    await form.wait_for(state="visible", timeout=5_000)
+    await form.evaluate("(f) => { f.noValidate = true; }")
+    await form.locator('[name="value"]').fill("not-an-email")
+    await form.locator('button[type="submit"]').click()
+    await page.wait_for_selector("#email-row-new .alert--error", timeout=5_000)
+    await page.wait_for_load_state("networkidle")
+    assert await page.locator("[aria-busy]").count() == 0
+    assert await _flashes(page) == []
+
+
+@pytest.mark.parametrize("how", _FAILURES)
+async def test_failed_delete_flashes_once(live_server, seeded_ids, page, how):
+    """``hx-confirm`` closes its dialog before the request, so the page must say it."""
+    pid = seeded_ids["archived_person_id"]
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/people/{pid}/")
+    await page.wait_for_load_state("networkidle")
+    await _force_failure(page, f"**/admin/people/{pid}/", how)
+    await page.click(".danger-zone button[hx-delete][hx-confirm]")
+    await page.click('[data-confirm-action="ok"]')
+    await _assert_one_error(page, _SAVE_FAILED)
+    assert await page.evaluate("document.activeElement.hasAttribute('hx-delete')")
+
+
+async def _select_people_to_merge(page, live_server, seeded_ids):
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/people/")
+    await page.wait_for_load_state("networkidle")
+    await page.click("#people-merge-btn")
+    for key in ("person_id", "person2_id"):
+        await page.check(f'input[name="merge-select"][value="{seeded_ids[key]}"]')
+    return page
+
+
+async def test_failed_merge_preview_keeps_the_selection(live_server, seeded_ids, page):
+    """Any flash used to end merge mode; an error must leave the pair to retry."""
+    page = await _select_people_to_merge(page, live_server, seeded_ids)
+    await _force_failure(page, "**/merge-preview/**", "500")
+    await page.click(".merge-bar__keep-a")
+    await _assert_one_error(page, _LOAD_FAILED)
+    assert await page.locator('input[name="merge-select"]:checked').count() == 2
+
+
+@pytest.mark.parametrize("how", _FAILURES)
+@pytest.mark.parametrize(
+    ("button", "pattern", "message"),
+    [
+        ("#merge-execute-btn", "**/merge-with/**", _SAVE_FAILED),
+        ("#merge-swap-btn", "**/merge-preview/**", _LOAD_FAILED),
+    ],
+)
+async def test_merge_modal_shows_its_own_error(
+    live_server, seeded_ids, page, button, pattern, message, how
+):
+    """In the merge modal the error is an alert inside the dialog, with no flash."""
+    page = await _select_people_to_merge(page, live_server, seeded_ids)
+    await page.click(".merge-bar__keep-a")
+    await page.wait_for_selector("#merge-form", timeout=5_000)
+    await _force_failure(page, pattern, how)
+    await page.focus(button)
+    await page.keyboard.press("Enter")
+    alert = page.locator("#merge-form .alert--error[role='alert']")
+    await alert.wait_for(state="visible", timeout=5_000)
+    await page.wait_for_timeout(300)
+    assert await alert.all_text_contents() == [message]
+    assert await _flashes(page) == []
+    assert await page.locator("[aria-busy]").count() == 0
+    assert await page.evaluate("(s) => document.activeElement.matches(s)", button)
+    await axe_check(page, "people list — merge preview modal, failed request")

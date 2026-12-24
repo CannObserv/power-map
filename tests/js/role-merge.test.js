@@ -318,6 +318,11 @@ describe('showFlash exits merge mode', () => {
     document.getElementById('roles-merge-btn').click(); // enter merge mode
   });
 
+  it('stays in merge mode on an error flash, so the curator can retry (#1074)', () => {
+    document.dispatchEvent(new CustomEvent('showFlash', { detail: { level: 'error' } }));
+    expect(document.getElementById('roles-table').dataset.mergeMode).toBe('true');
+  });
+
   it('exits merge mode when showFlash fires while in merge mode', () => {
     expect(document.getElementById('roles-table').dataset.mergeMode).toBe('true');
     document.dispatchEvent(new CustomEvent('showFlash'));
