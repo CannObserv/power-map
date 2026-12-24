@@ -3,6 +3,8 @@
  * HTMX dispatches a custom DOM event named "showFlash" when it processes an
  * HX-Trigger response header containing {"showFlash": {"level": "...", "body": "..."}}.
  * This listener catches that event and injects a flash notification into #flash-region.
+ * An `error` stays until it's dismissed (#1074), because it may be the only sign that a
+ * save failed. Every other level leaves after AUTO_DISMISS_MS.
  */
 
 /* Strip a consumed ?flash= param from the URL on load (#379).
@@ -46,6 +48,15 @@
       f.body +
       '</div>' +
       '<button class="flash__close" aria-label="Dismiss" onclick="this.parentElement.remove()">\u00d7</button>';
+
+    if (f.level === 'error') {
+      // A repeat replaces its twin: one message on screen, announced again.
+      region.querySelectorAll('.flash--error').forEach(function (old) {
+        if (old.textContent === div.textContent) old.remove();
+      });
+      region.appendChild(div);
+      return;
+    }
 
     region.appendChild(div);
 

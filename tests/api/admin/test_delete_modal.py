@@ -59,3 +59,9 @@ def test_409_shows_the_server_detail():
     assert "JSON.parse(xhr.responseText).detail" in script
     assert "conflictDetail(event.detail.xhr)" in script
     assert "innerHTML" not in script  # textContent only: the detail carries DB-derived names
+
+
+def test_delete_button_owns_its_errors():
+    """The modal shows its own error, so the global failure flash skips it (#1074)."""
+    match = re.search(r"<button[^>]*hx-delete[^>]*>", TEMPLATE, re.DOTALL)
+    assert "data-own-errors" in match.group(0)

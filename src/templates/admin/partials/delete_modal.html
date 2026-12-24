@@ -10,6 +10,7 @@
               hx-delete="{{ delete_url }}"
               hx-target="closest tr"
               hx-swap="outerHTML"
+              data-own-errors
               hx-on::after-request="window.__pmHandleDeleteResult(event)">
         Delete permanently
       </button>

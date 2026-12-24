@@ -137,7 +137,7 @@ List regions are not live regions: a list announces each swap through its status
 
 ### Behavior
 
-- Auto-dismiss after `auto_dismiss_ms` (default 4000ms)
+- Auto-dismiss after `auto_dismiss_ms` (default 4000ms); an `error` stays until dismissed (#1074)
 - Hover pauses the dismiss timer; mouseleave restarts it
 - Close button (`x`) removes immediately
 - Animation: `flash-in` — 0.2s ease fade + slide from top
@@ -319,7 +319,7 @@ POST /admin/{entities}/{id}/inline/{field}/       → save → read partial
 ## Last-Identity Guard: HTMX Response for Blocked Deletes
 
 
-When a delete is blocked because it would leave the entity with no identity (e.g. deleting the only name), the server cannot return a 4xx — **HTMX ignores non-2xx responses by default** and swaps nothing, showing no feedback.
+When a delete is blocked because it would leave the entity with no identity (e.g. deleting the only name), the server cannot return a 4xx: htmx swaps none, and the curator sees only a generic failure flash (#1074), not the reason.
 
 ### Correct pattern
 

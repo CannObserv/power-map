@@ -320,7 +320,9 @@
 
     document.addEventListener('change', onCheckboxChange);
 
-    document.addEventListener('showFlash', function () {
+    document.addEventListener('showFlash', function (e) {
+      // An error changed nothing (#1074): keep the selection, so it can be retried.
+      if (e.detail && e.detail.level === 'error') return;
       if (inMergeMode) exitMergeMode();
     });
 

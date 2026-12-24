@@ -236,7 +236,9 @@
   // Exit merge mode after a successful merge (HTMX swap replaces tbody and
   // dispatches showFlash). Registered exactly once for the page lifetime;
   // delegates to the currently-mounted roles table via activeExit.
-  document.addEventListener('showFlash', function () {
+  // An error changed nothing (#1074): keep the selection, so it can be retried.
+  document.addEventListener('showFlash', function (e) {
+    if (e.detail && e.detail.level === 'error') return;
     var table = document.getElementById('roles-table');
     if (table && table.dataset.mergeMode === 'true' && activeExit) {
       activeExit();

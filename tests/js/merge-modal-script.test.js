@@ -46,8 +46,10 @@ function mountModal() {
     <div id="merge-modal-portal">
       <div class="modal">
         <form id="merge-form">
-          <button type="button" id="cancel">Cancel</button>
-          <button type="submit" id="exec">Execute merge</button>
+          <div class="modal__actions">
+            <button type="button" id="cancel">Cancel</button>
+            <button type="submit" id="exec">Execute merge</button>
+          </div>
         </form>
       </div>
     </div>`;
@@ -88,5 +90,46 @@ describe('merge modal portal script', () => {
         new CustomEvent('htmx:afterRequest', { detail: { successful: false }, bubbles: true }),
       );
     expect(document.getElementById('merge-form')).not.toBeNull();
+  });
+});
+
+describe('merge modal errors (#1074)', () => {
+  const alerts = () => document.querySelectorAll('#merge-form [role="alert"].alert--error');
+  const fail = (message) =>
+    document
+      .getElementById('merge-form')
+      .dispatchEvent(new CustomEvent('pm:requestFailed', { detail: { message } }));
+
+  it('marks the form so the global handler hands it the failure', () => {
+    mountModal();
+    expect(document.getElementById('merge-form').hasAttribute('data-own-errors')).toBe(true);
+  });
+
+  it('shows the message as text above the actions, and keeps focus', () => {
+    mountModal();
+    document.getElementById('exec').focus();
+    fail("That didn't <b>save</b>.");
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0].textContent).toBe("That didn't <b>save</b>.");
+    expect(alerts()[0].nextElementSibling.className).toBe('modal__actions');
+    expect(document.activeElement.id).toBe('exec');
+  });
+
+  it('replaces the alert on a second failure, so it is announced again', () => {
+    mountModal();
+    fail('First.');
+    const first = alerts()[0];
+    fail('First.');
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).not.toBe(first);
+  });
+
+  it('clears the alert when the next request starts', () => {
+    mountModal();
+    fail('First.');
+    document
+      .getElementById('merge-form')
+      .dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true }));
+    expect(alerts()).toHaveLength(0);
   });
 });

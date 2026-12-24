@@ -3,7 +3,9 @@
    close, focus restore, and closing the modal once the merge POST succeeds (the
    list-context submit swaps a list region outside the portal; the detail flow
    HX-Redirects away, making the close a harmless no-op). Entity-specific behaviour
-   (e.g. the Orgs role-pair execute gating) stays inline in each modal. #}
+   (e.g. the Orgs role-pair execute gating) stays inline in each modal.
+   A failed request inside the form shows its error in the dialog, not as a flash
+   behind it (#1074): data-own-errors makes request-status.js hand it over. #}
 <script>
 (function () {
   var portal = document.getElementById('merge-modal-portal');
@@ -29,6 +31,24 @@
   if (mergeForm) {
     mergeForm.addEventListener('htmx:afterRequest', function (e) {
       if (e.detail && e.detail.successful) closePortal();
+    });
+
+    var clearError = function () {
+      var old = mergeForm.querySelector('[data-request-error]');
+      if (old) old.remove();
+    };
+    mergeForm.setAttribute('data-own-errors', '');
+    mergeForm.addEventListener('htmx:beforeSend', clearError);
+    mergeForm.addEventListener('pm:requestFailed', function (e) {
+      clearError();
+      // A new element each time, so a second failure is announced too.
+      var error = document.createElement('div');
+      error.className = 'alert alert--error';
+      error.setAttribute('role', 'alert');
+      error.setAttribute('data-request-error', '');
+      error.textContent = e.detail.message;
+      var actions = mergeForm.querySelector('.modal__actions');
+      actions.parentNode.insertBefore(error, actions);
     });
   }
 

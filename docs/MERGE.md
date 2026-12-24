@@ -260,7 +260,7 @@ Max selection is 2; additional checkboxes are `disabled` once two are checked.
 
 ### Exit conditions
 
-Merge mode exits automatically after a successful merge (JS listens for the `showFlash` event dispatched by the flash system after the server responds).
+Merge mode exits automatically after a successful merge (JS listens for the `showFlash` event dispatched by the flash system after the server responds). An `error` flash changed nothing, so it leaves merge mode and the selection as they are (#1074).
 
 ### Client-side roles filter
 
@@ -279,7 +279,7 @@ Both consume the shared `merge-mode.js` engine; the table below contrasts the li
 |---|---|---|
 | Table id / data-attrs | `#roles-table[data-org-id]`, rows carry `data-role-id` | `#people-table` (no `data-org-id`), rows carry `data-person-id` |
 | Swap target | `#roles-table tbody` (rows only) | `#people-list-region` (entire region: table, caption count, sticky pagination) — keeps post-merge totals consistent |
-| Sticky pagination | None on org detail roles table | `.pagination--sticky` present; JS hides it on `enterMergeMode`, restores on `exitMergeMode` / `showFlash` — single sticky slot, no overlap |
+| Sticky pagination | None on org detail roles table | `.pagination--sticky` present; JS hides it on `enterMergeMode`, restores on `exitMergeMode` / a `showFlash` that isn't an `error` — single sticky slot, no overlap |
 | Filter input | Inline client-side `#roles-filter` | None; the list uses server-side search via the filter card |
 | Region swap survival | Roles table never swapped wholesale | Filter card swaps `#people-list-region` on every search / status / page-size change. people-merge.js uses lazy element resolution, document-level event delegation, and re-applies merge-mode visual state on `htmx:afterSwap` so the UI keeps working through any swap |
 | Boost survival (#249) | `role-merge.js` re-runs an idempotent `init()` on `htmx:load`, guarded by `table.dataset.mergeBound` | Loaded **site-wide from `base.html`** (was wrongly in the People list's `extra_head`, which hx-boost strips — Merge was a silent no-op). The toggle click is document-delegated (button element is replaced on each boosted nav); a `#people-list-region` partial swap **preserves** merge mode while a boosted full-page arrival (detected via `htmx:load`, same signal as role-merge.js — its loaded subtree carries the page-header merge button, a region swap's does not) **resets** to a clean state (no stale mode/selection) |

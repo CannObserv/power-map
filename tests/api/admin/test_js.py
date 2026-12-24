@@ -260,3 +260,12 @@ def test_base_html_references_vendored_htmx():
     assert "/static/admin/vendor/htmx-2.0.8.min.js" in base
     assert "unpkg.com" not in base, "CDN regression — htmx must be self-hosted"
     assert "cdn.jsdelivr.net" not in base
+
+
+def test_base_html_loads_request_status_js_once():
+    """The aria-busy and failure listeners live in one head script (#1074): inline in
+    the body they re-ran on every boosted navigation."""
+    base = _BASE_HTML_PATH.read_text()
+    assert base.count("/static/admin/request-status.js") == 1
+    assert base.index("request-status.js") < base.index("</head>")
+    assert "aria-busy" not in base
