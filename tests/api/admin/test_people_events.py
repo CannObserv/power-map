@@ -1,5 +1,6 @@
 """Integration tests for person events CRUD."""
 
+import json
 import re
 
 import pytest
@@ -309,10 +310,19 @@ async def test_event_unarchive_not_archived_returns_409(client, person_with_even
 # ---------------------------------------------------------------------------
 
 
-async def test_event_delete_not_archived_returns_409(client, person_with_event):
+async def test_event_delete_not_archived_says_why(client, person_with_event):
+    """#1076: htmx swaps no 4xx, so the refusal is a 204 with a warning flash."""
     pid, etid, eid = person_with_event
-    r = await client.delete(f"/admin/people/{pid}/events/{eid}/", headers=HTMX_HEADERS)
-    assert r.status_code == 409
+    url = f"/admin/people/{pid}/events/{eid}/"
+    r = await client.delete(url, headers=HTMX_HEADERS)
+    assert r.status_code == 204
+    flash = json.loads(r.headers["HX-Trigger"])["showFlash"]
+    assert flash["level"] == "warning"
+    assert "archive it first" in flash["body"]
+
+    r = await client.delete(url, headers=AUTH_HEADERS, follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers["location"] == f"/admin/people/{pid}/?flash=not_archived"
 
 
 async def test_event_delete_archived_succeeds(client, db, person_and_event_type):

@@ -137,7 +137,7 @@ List regions are not live regions: a list announces each swap through its status
 
 ### Behavior
 
-- Auto-dismiss after `auto_dismiss_ms` (default 4000ms); an `error` stays until dismissed (#1074)
+- Auto-dismiss after `auto_dismiss_ms` (default 4000ms); an `error` (#1074) or `sticky` flash stays
 - Hover pauses the dismiss timer; mouseleave restarts it
 - Close button (`x`) removes immediately
 - Animation: `flash-in` — 0.2s ease fade + slide from top
@@ -213,7 +213,13 @@ Both top and sticky footer pagination appear on all list views.
 
 ### Archive gate
 
-`archived_at IS NOT NULL` required before hard delete. Attempting to delete an active record returns HTTP 409. Every hard-delete 409 — not archived, an FK reference, an inbound event link (#608) — carries its reason in `detail`; `delete_modal.html` shows that text (`textContent`), falling back to "archive the entity first" only for a body with no string `detail`.
+`archived_at IS NOT NULL` required before hard delete. A refused delete — not archived, an FK reference, an inbound event link (#608) — returns `refused_delete(request, url, flash_key, reason)` from `src.api.admin.deps` (#1076):
+
+- HTMX: `204` + a sticky `warning`: the reason and the next step. `hx-confirm` closes its dialog before the request and htmx swaps no 4xx, so a 409's `detail` would reach nobody.
+- Non-HTMX: `303` to the record with a `?flash=` key (`not_archived`, `in_use`, `already_archived`).
+- `escape()` every DB value in the reason.
+
+Guard: `test_refused_deletes.py`.
 
 ### Danger zone
 
@@ -342,9 +348,7 @@ Any route that enforces a minimum-count or canonical invariant:
 - Last acronym on an org when no canonical name exists (delete)
 - Edit route that would leave zero canonical names (see § Canonical Invariant Guard on Edit Routes below)
 
-### Contrast with archive gate
-
-The archive gate (§ Destructive Actions) blocks hard delete when `archived_at IS NULL` — that can safely return 409 unconditionally because the delete button is served via HTMX but the error surface is the `delete_modal.html` which reads the response status and `detail` explicitly.
+Hard-delete refusals follow the same rule through `refused_delete` (§ Archive gate).
 
 ---
 

@@ -6,7 +6,7 @@ from datetime import date
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from fastapi import Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from src.api.admin.overlay_slots import IDENTIFIER_LOCKED_MSG, LINK_LOCKED_MSG, PRODUCER_LABEL
 from src.api.deps import get_db as get_db  # noqa: F401 — re-export for admin importers
@@ -72,7 +72,9 @@ def parse_validity_fields(valid_from: str, valid_until: str, errors: dict) -> tu
     return vf, vu
 
 
-def flash_trigger(level: str, body: str, extra: dict | None = None) -> dict[str, str]:
+def flash_trigger(
+    level: str, body: str, extra: dict | None = None, *, sticky: bool = False
+) -> dict[str, str]:
     """Return an HX-Trigger header dict that dispatches a showFlash event on the client.
 
     Pass directly as the headers argument to TemplateResponse on HTMX mutation routes:
@@ -88,8 +90,13 @@ def flash_trigger(level: str, body: str, extra: dict | None = None) -> dict[str,
 
     Pass extra to merge additional event keys into the same HX-Trigger header, e.g.:
         flash_trigger("success", "Saved.", extra={"updateOrgHeader": {"display": name}})
+
+    ``sticky`` keeps the flash up until it's dismissed or the next one answers a later
+    action, for a message too long to read in flash.js's four seconds (#1076).
     """
     payload: dict = {"showFlash": {"level": level, "body": body}}
+    if sticky:
+        payload["showFlash"]["sticky"] = True
     if extra:
         payload.update(extra)
     return {"HX-Trigger": json.dumps(payload)}
@@ -105,6 +112,21 @@ def htmx_refusal(body: str) -> HTMLResponse:
     Guarded by ``tests/api/admin/test_refusal_reswap_sweep.py``.
     """
     return HTMLResponse("", headers={**flash_trigger("warning", body), "HX-Reswap": "none"})
+
+
+def refused_delete(request: Request, url: str, flash_key: str, reason: str) -> Response:
+    """Answer a delete the server refuses, saying why and what to do next (#1076).
+
+    ``hx-confirm`` closes its dialog before the request goes out and htmx swaps no
+    4xx, so a 409's reason would reach nobody. HTMX: a 204 (nothing is swapped)
+    with ``reason`` in a sticky warning flash. ``flash.js`` writes that as HTML, so escape
+    DB-derived values in it. Any other client: a 303 to ``url``, the record's own
+    page, carrying ``flash_key`` (``not_archived``, ``in_use``, ``already_archived``).
+    Guarded by ``tests/api/admin/test_refused_deletes.py``.
+    """
+    if is_htmx(request):
+        return Response(status_code=204, headers=flash_trigger("warning", reason, sticky=True))
+    return RedirectResponse(with_flash(url, flash_key), status_code=303)
 
 
 def retarget_form_row(row_id: str) -> dict[str, str]:
@@ -164,6 +186,7 @@ def form_row_status(request: Request, errors: dict, status_code: int, row_id: st
 #   locked  — the write touched a link a dataset owns (#592; nothing changed)
 #   identifier_locked — the edit or delete touched a key a dataset owns (#710; nothing changed)
 #   org_archived — a role create or move named an archived org (#835; nothing changed)
+#   not_archived / in_use / already_archived — a refused delete (#1076; nothing changed)
 # and the curation overlay's (#498), all mutations that changed state:
 #   saved_pinned / removed_pinned — the edit moved a producer-owned value and pinned it
 #   pinned / unpinned             — the Pin and Unpin actions
@@ -186,6 +209,9 @@ SHARED_FLASH_MESSAGES: dict[str, tuple[str, str]] = {
         "warning",
         "That organization is archived — restore it before adding roles to it.",
     ),
+    "not_archived": ("warning", "Cannot delete: it isn't archived. Archive it first."),
+    "in_use": ("warning", "Cannot delete: other records still refer to it. Remove those first."),
+    "already_archived": ("warning", "Already archived; nothing changed."),
     "saved_pinned": ("success", f"Saved. Pinned: PM keeps it over {PRODUCER_LABEL}'s value."),
     "removed_pinned": ("success", f"Removed. Pinned: PM keeps it over {PRODUCER_LABEL}'s value."),
     "pinned": ("success", f"Pinned: PM keeps this value over {PRODUCER_LABEL}'s."),

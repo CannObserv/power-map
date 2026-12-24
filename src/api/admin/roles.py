@@ -17,6 +17,7 @@ from src.api.admin.deps import (
     get_admin_user,
     get_db,
     is_htmx,
+    refused_delete,
     resolve_query_flash,
     with_flash,
 )
@@ -433,7 +434,12 @@ async def role_delete(
     if not role:
         raise HTTPException(status_code=404, detail="Role not found")
     if not role["archived_at"]:
-        raise HTTPException(status_code=409, detail="Role must be archived before deletion")
+        return refused_delete(
+            request,
+            f"/admin/roles/{role_id}/",
+            "not_archived",
+            "Cannot delete: this role isn't archived. Reload the page and archive it first.",
+        )
     try:
         async with db.transaction():
             # #326/#605: drop the role's polymorphic rows (no FK) so the
@@ -447,7 +453,13 @@ async def role_delete(
                 role_id,
             )
     except asyncpg.ForeignKeyViolationError:
-        raise HTTPException(status_code=409, detail="Cannot delete role with existing assignments")
+        return refused_delete(
+            request,
+            f"/admin/roles/{role_id}/",
+            "in_use",
+            "Cannot delete: this role still has assignments."
+            " Delete those first, archived ones included.",
+        )
     if is_htmx(request):
         return HTMLResponse(content="", status_code=200, headers={"HX-Redirect": "/admin/roles/"})
     return RedirectResponse(with_flash("/admin/roles/", "removed"), status_code=303)

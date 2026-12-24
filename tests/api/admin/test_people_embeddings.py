@@ -5,6 +5,7 @@ soft-archive (delete), restore, and hard-delete (requires archived first).
 """
 
 import hashlib
+import json
 import os
 
 import pytest
@@ -239,12 +240,58 @@ async def test_archive_response_refreshes_archived_count(client, db, person_id, 
     assert "Show archived (1)" in r.text
 
 
-async def test_delete_already_archived_409(client, db, person_id, api_key_id):
+async def _assert_refused(client, url: str, person_id: str, says: str, key: str) -> None:
+    """#1076: 204 + a warning flash for htmx, a 303 carrying ``key`` otherwise."""
+    r = await client.delete(url, headers=HTMX_HEADERS)
+    assert r.status_code == 204
+    flash = json.loads(r.headers["HX-Trigger"])["showFlash"]
+    assert flash["level"] == "warning"
+    assert says in flash["body"]
+    r = await client.delete(url, headers=AUTH_HEADERS, follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers["location"] == f"/admin/people/{person_id}/?flash={key}"
+
+
+async def test_delete_already_archived_says_so(client, db, person_id, api_key_id):
     eid = await _insert_embedding(db, person_id, api_key_id, archived=True)
-    r = await client.delete(
-        f"/admin/people/{person_id}/embeddings/{_MODEL_ID}/{eid}/", headers=HTMX_HEADERS
-    )
-    assert r.status_code == 409
+    url = f"/admin/people/{person_id}/embeddings/{_MODEL_ID}/{eid}/"
+    await _assert_refused(client, url, person_id, "already archived", "already_archived")
+
+
+@pytest.mark.parametrize(
+    ("archived", "suffix", "says", "key"),
+    [
+        (False, "", "already archived", "already_archived"),
+        (True, "permanent/", "archive it first", "not_archived"),
+    ],
+    ids=["archive", "hard-delete"],
+)
+async def test_lost_race_says_the_same(
+    client, db, person_id, api_key_id, monkeypatch, archived, suffix, says, key
+):
+    """The row changes between the check and the guarded write."""
+    eid = await _insert_embedding(db, person_id, api_key_id, archived=archived)
+
+    class _ChangesAfterTheCheck:
+        def __getattr__(self, name):
+            return getattr(db, name)
+
+        async def fetchrow(self, query, *args):
+            row = await db.fetchrow(query, *args)
+            if query.startswith("SELECT archived_at"):
+                await db.execute(
+                    f"UPDATE {_TABLE} SET archived_at ="
+                    " CASE WHEN archived_at IS NULL THEN now() END WHERE id = $1",
+                    eid,
+                )
+            return row
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, _ChangesAfterTheCheck)
+    url = f"/admin/people/{person_id}/embeddings/{_MODEL_ID}/{eid}/{suffix}"
+    r = await client.delete(url, headers=HTMX_HEADERS)
+    assert r.status_code == 204
+    assert says in json.loads(r.headers["HX-Trigger"])["showFlash"]["body"]
+    assert await _exists(db, eid)
 
 
 # ---------------------------------------------------------------------------
@@ -274,12 +321,10 @@ async def test_restore_active_409(client, db, person_id, api_key_id):
 # ---------------------------------------------------------------------------
 
 
-async def test_hard_delete_active_409(client, db, person_id, api_key_id):
+async def test_hard_delete_active_says_to_archive_it(client, db, person_id, api_key_id):
     eid = await _insert_embedding(db, person_id, api_key_id)
-    r = await client.delete(
-        f"/admin/people/{person_id}/embeddings/{_MODEL_ID}/{eid}/permanent/", headers=HTMX_HEADERS
-    )
-    assert r.status_code == 409
+    url = f"/admin/people/{person_id}/embeddings/{_MODEL_ID}/{eid}/permanent/"
+    await _assert_refused(client, url, person_id, "archive it first", "not_archived")
     assert await _exists(db, eid)
 
 

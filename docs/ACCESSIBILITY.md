@@ -209,8 +209,9 @@ request ends, however it ends. No per-form work needed: `request-status.js`, loa
 
 - The text is one of these constants, never the response body, because `flash.js` writes HTML.
 - Focus stays on the control that sent the request, so it can be retried.
-- An `error` flash stays until it's dismissed, or until the same control succeeds. Every
-  other level leaves after four seconds.
+- An `error` flash stays until it's dismissed, or until the same control succeeds. A
+  refused delete's warning stays until it's dismissed or another flash follows (#1076, 2.2.1).
+  Every other flash leaves after four seconds.
 - The same message shows once for failures within a second of each other, so an outage
   doesn't stack a flash per fragment.
 - A refusal the server expects is not a failure: answer 204, or `htmx_refusal`, with a
@@ -311,16 +312,14 @@ Hint `id` convention: `{field_name}-hint`.
 
 All modals must trap focus and restore it on close. Open modal states are axe-swept
 by the interaction tier (#367), including stacked modals and the archived-entity
-delete confirm. The delete modal in `partials/delete_modal.html` is the canonical
-example:
+delete confirm. The `hx-confirm` dialog (`admin-modal.js`) is the canonical example:
 
 - Capture `document.activeElement` (the trigger) before moving focus
 - On open: focus first interactive element inside the modal
 - Tab / Shift-Tab: cycle within the modal's focusable elements
 - Escape: close and restore focus
-- On close: null `window.__pmCloseModal` and `window.__pmHandleDeleteResult`, remove modal, restore focus to trigger
-- On DELETE success: call `close()` via `window.__pmHandleDeleteResult(event)`
-- On DELETE error: keep modal open, show inline `.alert--error` message; 409 → "archive first"; other → status code; status 0 → network error
+- On confirm: close and restore focus, then send the request. A refused delete answers with
+  a warning flash naming the reason and the next step (#1076, 3.3.1, 3.3.3)
 
 ## `title` attributes
 
@@ -408,7 +407,7 @@ changes that touch **forms, tables/rows, modals, badges, or live regions** befor
   (Esc + button); the modal exposes an accessible name.
 - **Live regions** — flash messages and list status lines are announced without stealing
   focus; a list swap says one sentence, not the table (#971); a failed request is
-  announced once, in the merge modal too (#1074).
+  announced once, in the merge modal too (#1074); a refused delete says its reason (#1076).
 - **Skip link** — the first Tab from page load reveals "Skip to main content" and jumps to
   `#main-content`.
 

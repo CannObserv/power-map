@@ -17,6 +17,7 @@ from src.api.admin.deps import (
     get_db,
     is_htmx,
     provision_app_user,
+    refused_delete,
     retarget_form_row,
     with_flash,
 )
@@ -874,10 +875,15 @@ def make_events_router(
         user: AdminUser = Depends(get_admin_user),
         db=Depends(get_db),
     ):
-        """Hard delete an event. Requires archived_at IS NOT NULL (409 otherwise)."""
+        """Hard delete an event. Refused while it isn't archived (#1076)."""
         ev = await _get_event_or_404(event_id, entity_id, db)
         if not ev["archived_at"]:
-            raise HTTPException(status_code=409, detail="Event must be archived before deletion")
+            return refused_delete(
+                request,
+                detail_url(entity_id),
+                "not_archived",
+                "Cannot delete: this event isn't archived. Reload the page and archive it first.",
+            )
         if ev["dataset_owned"]:
             if not is_htmx(request):
                 return _locked_fallback(entity_id)

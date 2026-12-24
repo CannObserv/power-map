@@ -233,6 +233,9 @@ def test_shared_flash_messages_levels_match_taxonomy():
         "locked": "warning",
         "identifier_locked": "warning",  # #710
         "org_archived": "warning",  # #835
+        "not_archived": "warning",  # #1076: a refused delete
+        "in_use": "warning",  # #1076
+        "already_archived": "warning",  # #1076
         "saved_pinned": "success",
         "removed_pinned": "success",
         "pinned": "success",

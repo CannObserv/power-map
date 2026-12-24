@@ -8,6 +8,7 @@ validation (#172), and the hard-delete inbound-link guard (#608).
 """
 
 import asyncpg
+from markupsafe import escape
 
 from src.api.admin.deps import escape_like
 
@@ -114,14 +115,16 @@ _INBOUND_LINKS_QUERY = """
     ORDER BY 1, 2
 """
 
-#: How many linking (entity, event type) pairs a 409 detail names before summarising.
+#: How many linking (entity, event type) pairs a refusal names before summarising.
 _INBOUND_LINKS_SHOWN = 5
 
 
 async def inbound_link_conflict(
     db: asyncpg.Connection, entity_type: str, entity_id: str
 ) -> str | None:
-    """409 detail naming other entities' events that link to this one, or None (#608).
+    """Why other entities' events block this delete, naming them, or None (#608).
+
+    HTML for a flash (``refused_delete``, #1076): the names are escaped here.
 
     ``linked_entity_id`` has no FK, so a hard delete must refuse here what a real
     FK reference would refuse. Call inside the delete's transaction, before any
@@ -136,7 +139,8 @@ async def inbound_link_conflict(
     if not rows:
         return None
     named = [
-        f"{r['event_type']} on {r['label']}" + (f" ({r['n']} events)" if r["n"] > 1 else "")
+        f"{escape(r['event_type'])} on {escape(r['label'])}"
+        + (f" ({r['n']} events)" if r["n"] > 1 else "")
         for r in rows[:_INBOUND_LINKS_SHOWN]
     ]
     if len(rows) > _INBOUND_LINKS_SHOWN:

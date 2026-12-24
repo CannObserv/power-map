@@ -18,6 +18,7 @@ from src.api.admin.deps import (
     get_db,
     is_htmx,
     provision_app_user,
+    refused_delete,
     resolve_query_flash,
     with_flash,
 )
@@ -668,8 +669,11 @@ async def ra_delete(
     if not ra:
         raise HTTPException(status_code=404, detail="Role assignment not found")
     if not ra["archived_at"]:
-        raise HTTPException(
-            status_code=409, detail="Role assignment must be archived before deletion"
+        return refused_delete(
+            request,
+            f"/admin/role-assignments/{ra_id}/",
+            "not_archived",
+            "Cannot delete: this assignment isn't archived. Reload the page and archive it first.",
         )
 
     async with db.transaction():

@@ -18,6 +18,7 @@ from src.api.admin.deps import (
     get_admin_user,
     get_db,
     is_htmx,
+    refused_delete,
     resolve_query_flash,
     with_flash,
 )
@@ -357,14 +358,19 @@ async def person_delete(
     if not person:
         raise HTTPException(status_code=404, detail="Person not found")
     if not person["archived_at"]:
-        raise HTTPException(status_code=409, detail="Person must be archived before deletion")
+        return refused_delete(
+            request,
+            f"/admin/people/{person_id}/",
+            "not_archived",
+            "Cannot delete: this person isn't archived. Reload the page and archive it first.",
+        )
     try:
         async with db.transaction():
             # #608: another entity's event linking here blocks the delete, as an
             # FK reference would — the event is not this entity's to drop.
             conflict = await inbound_link_conflict(db, "person", person_id)
             if conflict:
-                raise HTTPException(status_code=409, detail=conflict)
+                return refused_delete(request, f"/admin/people/{person_id}/", "in_use", conflict)
             # #605: identifiers/links/etc. have no FK — drop them (and the names'
             # citations) first.
             await delete_entity_ancillary(db, "person", person_id)
@@ -378,9 +384,12 @@ async def person_delete(
                 person_id,
             )
     except asyncpg.ForeignKeyViolationError:
-        raise HTTPException(
-            status_code=409,
-            detail="Cannot delete: person has related records (role assignments, etc.)",
+        return refused_delete(
+            request,
+            f"/admin/people/{person_id}/",
+            "in_use",
+            "Cannot delete: this person still has role assignments."
+            " Delete those first, archived ones included.",
         )
     if is_htmx(request):
         # HX-Redirect (full browser navigation), not HX-Location: delete lands on the
