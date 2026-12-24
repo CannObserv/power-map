@@ -104,6 +104,20 @@ async def test_org_overlay_slot_lines_axe_clean(live_server, seeded_ids, page):
     await axe_check(page, "org detail — curation overlay slot lines loaded")
 
 
+async def test_person_archived_embedding_and_historical_names_axe_clean(
+    live_server, seeded_ids, page
+):
+    """The person detail's two "show more" query states, which the full-page sweep
+    never requests: archived embeddings (Restore, Delete permanently) and
+    historical names (#1058 CR 4)."""
+    url = f"/admin/people/{seeded_ids['person_id']}/?show_archived_embeddings=1&show_historical=1"
+    page, _ = await goto_with_retry(page, live_server + url)
+    row = page.locator("#person-embeddings-table tr", has_text="Delete permanently")
+    assert await row.count() == 1, "the archived embedding isn't shown"
+    assert await page.locator("a", has_text="Hide legal/historical names").count() == 1
+    await axe_check(page, "person detail — archived embeddings and historical names shown")
+
+
 async def test_people_list_merge_mode_axe_clean(live_server, seeded_ids, page):
     """Enable merge mode on the People list — revealed .merge-col checkboxes
     (labelled 'Select … for merge') and the two-selection merge bar — and axe."""

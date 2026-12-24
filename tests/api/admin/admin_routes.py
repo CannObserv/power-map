@@ -492,21 +492,30 @@ async def seed_admin_fixtures(db) -> dict:
         s["key_id"],
     )
 
-    # Person embedding (registry row is a reference-table seed).
+    # Person embeddings, one active and one archived (registry row is a
+    # reference-table seed). The archived one shows under show_archived_embeddings.
     s["model_id"] = _EMBED_MODEL_ID
     s["embedding_id"] = generate_id()
     vec = "[" + ",".join("0.125" for _ in range(_EMBED_DIM)) + "]"
-    await db.execute(
-        f"INSERT INTO {_EMBED_TABLE}"
-        "  (id, person_id, embedding, embedding_dim, activity_ms, audio_sample_rate_hz,"
-        "   source_service, source_job_id, source_segment, recorded_at, created_by_key_id)"
-        " VALUES ($1, $2, $3::vector, $4, 1000, 16000, 'observo', 'job_a11y', 1, now(), $5)",
-        s["embedding_id"],
-        s["person_id"],
-        vec,
-        _EMBED_DIM,
-        s["key_id"],
-    )
+    for embedding_id, segment, archived in (
+        (s["embedding_id"], 1, False),
+        (generate_id(), 2, True),
+    ):
+        await db.execute(
+            f"INSERT INTO {_EMBED_TABLE}"
+            "  (id, person_id, embedding, embedding_dim, activity_ms, audio_sample_rate_hz,"
+            "   source_service, source_job_id, source_segment, recorded_at, created_by_key_id,"
+            "   archived_at)"
+            " VALUES ($1, $2, $3::vector, $4, 1000, 16000, 'observo', 'job_a11y', $6, now(), $5,"
+            "         CASE WHEN $7 THEN now() END)",
+            embedding_id,
+            s["person_id"],
+            vec,
+            _EMBED_DIM,
+            s["key_id"],
+            segment,
+            archived,
+        )
     return s
 
 
