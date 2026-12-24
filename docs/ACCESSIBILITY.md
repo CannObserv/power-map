@@ -311,16 +311,14 @@ Hint `id` convention: `{field_name}-hint`.
 
 All modals must trap focus and restore it on close. Open modal states are axe-swept
 by the interaction tier (#367), including stacked modals and the archived-entity
-delete confirm. The delete modal in `partials/delete_modal.html` is the canonical
-example:
+delete confirm. The `hx-confirm` dialog (`admin-modal.js`) is the canonical example:
 
 - Capture `document.activeElement` (the trigger) before moving focus
 - On open: focus first interactive element inside the modal
 - Tab / Shift-Tab: cycle within the modal's focusable elements
 - Escape: close and restore focus
-- On close: null `window.__pmCloseModal` and `window.__pmHandleDeleteResult`, remove modal, restore focus to trigger
-- On DELETE success: call `close()` via `window.__pmHandleDeleteResult(event)`
-- On DELETE error: keep modal open, show inline `.alert--error` message; 409 → "archive first"; other → status code; status 0 → network error
+- On confirm: close and restore focus, then send the request. A refused delete answers with
+  a warning flash naming the reason and the next step (#1076, 3.3.1, 3.3.3)
 
 ## `title` attributes
 
@@ -408,7 +406,7 @@ changes that touch **forms, tables/rows, modals, badges, or live regions** befor
   (Esc + button); the modal exposes an accessible name.
 - **Live regions** — flash messages and list status lines are announced without stealing
   focus; a list swap says one sentence, not the table (#971); a failed request is
-  announced once, in the merge modal too (#1074).
+  announced once, in the merge modal too (#1074); a refused delete says its reason (#1076).
 - **Skip link** — the first Tab from page load reveals "Skip to main content" and jumps to
   `#main-content`.
 

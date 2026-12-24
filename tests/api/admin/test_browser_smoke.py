@@ -1360,6 +1360,77 @@ async def test_failed_delete_flashes_once(live_server, seeded_ids, page, how):
     assert await page.evaluate("document.activeElement.hasAttribute('hx-delete')")
 
 
+@pytest_asyncio.fixture(loop_scope="session")
+async def refused_org(browser_db, seeded_ids):
+    """An archived org another org's event links to, so its delete is refused (#608).
+
+    Owned by the test that asks: it restores the org and adds the link itself.
+    """
+    conn = await asyncpg.connect(browser_db)
+    try:
+        oid, owner = generate_id(), generate_id()
+        for i, name, archived in (
+            (oid, "Smoke Refused Org", True),
+            (owner, "Smoke <i>Linking</i> Org", False),
+        ):
+            await conn.execute(
+                "INSERT INTO organizations (id, archived_at)"
+                " VALUES ($1, CASE WHEN $2 THEN now() END)",
+                i,
+                archived,
+            )
+            await conn.execute(
+                "INSERT INTO organization_names (id, organization_id, name, is_canonical)"
+                " VALUES ($1, $2, $3, TRUE)",
+                generate_id(),
+                i,
+                name,
+            )
+        yield conn, oid, owner
+    finally:
+        await conn.close()
+
+
+@pytest.mark.parametrize("why", ["active", "linked"])
+async def test_refused_delete_says_why(live_server, refused_org, page, why):
+    """#1076: the server's reason in one warning, and no "That didn't save" beside it.
+
+    ``active`` is the stale page: Delete shows on an archived record only, so the
+    org is restored under an open page.
+    """
+    conn, oid, owner = refused_org
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/{oid}/")
+    await page.wait_for_load_state("networkidle")
+    if why == "active":
+        await conn.execute("UPDATE organizations SET archived_at = NULL WHERE id = $1", oid)
+    else:
+        await conn.execute(
+            "INSERT INTO entity_events"
+            " (id, entity_type, entity_id, event_type_id, linked_entity_type, linked_entity_id)"
+            " SELECT $1, 'organization', $2, id, 'organization', $3"
+            " FROM entity_event_types WHERE slug = 'succeeded_by'",
+            generate_id(),
+            owner,
+            oid,
+        )
+    url = page.url
+    async with page.expect_response(lambda r: r.request.method == "DELETE") as answer:
+        await page.click(".danger-zone button[hx-delete][hx-confirm]")
+        await page.click('[data-confirm-action="ok"]')
+    assert (await answer.value).status == 204
+    await page.wait_for_selector("#flash-region .flash", timeout=5_000)
+    await page.wait_for_timeout(300)  # a second flash would have landed by now
+    [(level, body)] = await _flashes(page)
+    assert level == "flash flash--warning"
+    # Shown as text, so the name's markup was escaped on the way.
+    expected = "archive it first" if why == "active" else "Succeeded By on Smoke <i>Linking</i> Org"
+    assert expected in body
+    assert await page.locator("#flash-region .flash[role='alert']").count() == 1
+    assert await page.locator("[aria-busy]").count() == 0
+    assert page.url == url
+    assert await page.evaluate("document.activeElement.hasAttribute('hx-delete')")
+
+
 async def _select_people_to_merge(page, live_server, seeded_ids):
     page, _ = await goto_with_retry(page, f"{live_server}/admin/people/")
     await page.wait_for_load_state("networkidle")

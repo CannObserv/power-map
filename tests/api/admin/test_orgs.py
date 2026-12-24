@@ -308,11 +308,6 @@ async def test_unarchive_org_redirects_unauthenticated(client, org_id):
     assert "/__exe.dev/login" in response.headers["location"]
 
 
-async def test_hard_delete_requires_archive_first(client, org_id):
-    response = await client.delete(f"/admin/orgs/{org_id}/", headers=AUTH_HEADERS)
-    assert response.status_code == 409
-
-
 async def test_hard_delete_archived_org(client, org_id, db):
     await db.execute("UPDATE organizations SET archived_at = NOW() WHERE id = $1", org_id)
 

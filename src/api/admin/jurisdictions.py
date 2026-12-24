@@ -25,6 +25,7 @@ from src.api.admin.deps import (
     get_db,
     is_htmx,
     parse_validity_fields,
+    refused_delete,
     resolve_query_flash,
     with_flash,
 )
@@ -495,7 +496,13 @@ async def jurisdiction_delete(
     if not jur:
         raise HTTPException(status_code=404, detail="Jurisdiction not found")
     if not jur["archived_at"]:
-        raise HTTPException(status_code=409, detail="Jurisdiction must be archived before deletion")
+        return refused_delete(
+            request,
+            f"/admin/jurisdictions/{jurisdiction_id}/",
+            "not_archived",
+            "Cannot delete: this jurisdiction isn't archived."
+            " Reload the page and archive it first.",
+        )
     try:
         async with db.transaction():
             # #605: identifiers/links/etc. have no FK — drop them with the row.
@@ -506,11 +513,14 @@ async def jurisdiction_delete(
                 " ON CONFLICT DO NOTHING",
                 jurisdiction_id,
             )
-    except asyncpg.ForeignKeyViolationError as exc:
-        raise HTTPException(
-            status_code=409,
-            detail="Cannot delete: still referenced by a role, relationship, or affiliation.",
-        ) from exc
+    except asyncpg.ForeignKeyViolationError:
+        return refused_delete(
+            request,
+            f"/admin/jurisdictions/{jurisdiction_id}/",
+            "in_use",
+            "Cannot delete: a role, relationship or affiliation still refers to this"
+            " jurisdiction. Remove those first, archived ones included.",
+        )
     if is_htmx(request):
         # HX-Redirect (full browser navigation), not HX-Location: delete lands on the
         # *list*, whose is_htmx branch returns the _region.html partial — HX-Location's

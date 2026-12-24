@@ -20,6 +20,7 @@ from src.api.admin.deps import (
     get_db,
     is_htmx,
     provision_app_user,
+    refused_delete,
     resolve_query_flash,
     with_flash,
 )
@@ -727,14 +728,20 @@ async def org_delete(
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
     if not org["archived_at"]:
-        raise HTTPException(status_code=409, detail="Organization must be archived before deletion")
+        return refused_delete(
+            request,
+            f"/admin/orgs/{org_id}/",
+            "not_archived",
+            "Cannot delete: this organization isn't archived."
+            " Reload the page and archive it first.",
+        )
     try:
         async with db.transaction():
             # #608: another entity's event linking here blocks the delete, as an
             # FK reference would — the event is not this entity's to drop.
             conflict = await inbound_link_conflict(db, "organization", org_id)
             if conflict:
-                raise HTTPException(status_code=409, detail=conflict)
+                return refused_delete(request, f"/admin/orgs/{org_id}/", "in_use", conflict)
             # #605: identifiers/links/etc. have no FK — drop them with the org.
             await delete_entity_ancillary(db, "organization", org_id)
             await db.execute("DELETE FROM organization_acronyms WHERE organization_id = $1", org_id)
@@ -746,9 +753,12 @@ async def org_delete(
                 org_id,
             )
     except asyncpg.ForeignKeyViolationError:
-        raise HTTPException(
-            status_code=409,
-            detail="Cannot delete: organization has related records (roles, etc.)",
+        return refused_delete(
+            request,
+            f"/admin/orgs/{org_id}/",
+            "in_use",
+            "Cannot delete: this organization still has roles, child organizations or"
+            " jurisdiction affiliations. Remove those first, archived ones included.",
         )
     if is_htmx(request):
         # HX-Redirect (full browser navigation), not HX-Location: delete lands on the

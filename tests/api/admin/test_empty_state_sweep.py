@@ -42,7 +42,6 @@ _EMPTY_ROW = re.compile(r"\{%-?\s*else\s*-?%\}\s*(<tr\b[^>]*>)")
 # Row-swapping write controls still allowed: path relative to src/templates/admin
 # -> why.
 ROW_TARGET_ALLOWED: dict[str, str] = {
-    "partials/delete_modal.html": "list-page hard delete; the list re-paginates",
     "pins/_row.html": "unpin keeps the row (re-rendered as Unpinned), never empties the table",
 }
 

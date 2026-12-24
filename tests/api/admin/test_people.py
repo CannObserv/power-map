@@ -178,11 +178,6 @@ async def test_archived_flash_renders_on_person_detail(client, person_id):
     assert "flash" not in response.headers["HX-Replace-Url"]
 
 
-async def test_hard_delete_requires_archive(client, person_id):
-    response = await client.delete(f"/admin/people/{person_id}/", headers=AUTH_HEADERS)
-    assert response.status_code == 409
-
-
 async def test_hard_delete_archived_person(client, person_id):
     """HTMX delete → list uses HX-Redirect (full browser nav), not HX-Location (#376).
 

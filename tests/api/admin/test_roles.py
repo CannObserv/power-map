@@ -682,11 +682,6 @@ async def test_exists_flash_renders_on_role_detail(client, role_id):
     assert "flash--warning" in response.text
 
 
-async def test_hard_delete_requires_archive(client, role_id):
-    response = await client.delete(f"/admin/roles/{role_id}/", headers=AUTH_HEADERS)
-    assert response.status_code == 409
-
-
 async def test_hard_delete_archived_role(client, db, role_id):
     await db.execute("UPDATE roles SET archived_at = NOW() WHERE id = $1", role_id)
     response = await client.delete(

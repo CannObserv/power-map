@@ -213,7 +213,13 @@ Both top and sticky footer pagination appear on all list views.
 
 ### Archive gate
 
-`archived_at IS NOT NULL` required before hard delete. Attempting to delete an active record returns HTTP 409. Every hard-delete 409 — not archived, an FK reference, an inbound event link (#608) — carries its reason in `detail`; `delete_modal.html` shows that text (`textContent`), falling back to "archive the entity first" only for a body with no string `detail`.
+`archived_at IS NOT NULL` required before hard delete. A refused delete — not archived, an FK reference, an inbound event link (#608) — returns `refused_delete(request, url, flash_key, reason)` from `src.api.admin.deps` (#1076):
+
+- HTMX: `204` + a `warning` flash with the reason and the next step ("… isn't archived. Reload the page and archive it first."). `hx-confirm` closes its dialog before the request, and htmx swaps no 4xx, so a 409's `detail` would reach nobody.
+- Non-HTMX: `303` to the record with a shared `?flash=` key (`not_archived`, `in_use`, `already_archived`).
+- `flash.js` writes the reason as HTML: `escape()` every DB value in it.
+
+Guard: `test_refused_deletes.py` fails on a delete route that can send an HTMX client a 409.
 
 ### Danger zone
 
@@ -342,9 +348,9 @@ Any route that enforces a minimum-count or canonical invariant:
 - Last acronym on an org when no canonical name exists (delete)
 - Edit route that would leave zero canonical names (see § Canonical Invariant Guard on Edit Routes below)
 
-### Contrast with archive gate
+### Hard-delete refusals
 
-The archive gate (§ Destructive Actions) blocks hard delete when `archived_at IS NULL` — that can safely return 409 unconditionally because the delete button is served via HTMX but the error surface is the `delete_modal.html` which reads the response status and `detail` explicitly.
+The archive gate and the other hard-delete refusals follow the same rule through `refused_delete` (§ Destructive Actions).
 
 ---
 

@@ -11,10 +11,18 @@ injection-safe pattern the public embeddings API uses.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from src.api.admin.deps import AdminUser, flash_trigger, get_admin_user, get_db, is_htmx, with_flash
+from src.api.admin.deps import (
+    AdminUser,
+    flash_trigger,
+    get_admin_user,
+    get_db,
+    is_htmx,
+    refused_delete,
+    with_flash,
+)
 from src.core.embedding_registry import EmbeddingRegistry, ModelMeta
 
 router = APIRouter(prefix="/people/{person_id}/embeddings", tags=["admin-person-embeddings"])
@@ -34,11 +42,30 @@ def _require_model(model_id: str, registry: EmbeddingRegistry) -> ModelMeta:
     return meta
 
 
-async def _raise_lost_race(db, table: str, embedding_id: str, person_id: str, conflict: str):
-    """Raise after a guarded write matched nothing: 404 if the row is gone, else 409.
+def _refuse_archive(request: Request, person_id: str) -> Response:
+    return refused_delete(
+        request,
+        f"/admin/people/{person_id}/",
+        "already_archived",
+        "This embedding is already archived. Reload the page to see the current list.",
+    )
 
-    Re-checks existence so a row hard-deleted between the pre-check SELECT and
-    the guarded write reports 404 rather than a misleading state conflict.
+
+def _refuse_hard_delete(request: Request, person_id: str) -> Response:
+    return refused_delete(
+        request,
+        f"/admin/people/{person_id}/",
+        "not_archived",
+        "Cannot delete: this embedding isn't archived. Reload the page and archive it first.",
+    )
+
+
+async def _raise_if_gone(db, table: str, embedding_id: str, person_id: str) -> None:
+    """After a guarded write matched nothing: 404 if the row is gone.
+
+    Otherwise its state changed under the write (a lost race), and the caller
+    refuses. Without this, a row hard-deleted between the pre-check SELECT and the
+    write would report a misleading state conflict.
     """
     still = await db.fetchval(
         f"SELECT 1 FROM {table} WHERE id = $1 AND person_id = $2",
@@ -47,7 +74,6 @@ async def _raise_lost_race(db, table: str, embedding_id: str, person_id: str, co
     )
     if still is None:
         raise HTTPException(status_code=404, detail="Embedding not found")
-    raise HTTPException(status_code=409, detail=conflict)
 
 
 async def fetch_person_embeddings(
@@ -140,7 +166,7 @@ async def archive_embedding(
     user: AdminUser = Depends(get_admin_user),
     db=Depends(get_db),
 ):
-    """Soft-delete an embedding by setting ``archived_at``. 409 if already archived."""
+    """Soft-delete an embedding by setting ``archived_at``. Refused if already archived."""
     registry = _get_registry(request)
     meta = _require_model(model_id, registry)
     table = meta.table_name  # registry-controlled — not user input
@@ -152,9 +178,9 @@ async def archive_embedding(
     if existing is None:
         raise HTTPException(status_code=404, detail="Embedding not found")
     if existing["archived_at"] is not None:
-        raise HTTPException(status_code=409, detail="Embedding is already archived")
+        return _refuse_archive(request, person_id)
     # Guard the write on archived_at IS NULL so a concurrent archive can't slip
-    # through the check-then-act window; a lost race resolves to the same 409.
+    # through the check-then-act window; a lost race is refused the same way.
     updated = await db.fetchrow(
         f"UPDATE {table} SET archived_at = now()"
         " WHERE id = $1 AND person_id = $2 AND archived_at IS NULL"
@@ -163,7 +189,8 @@ async def archive_embedding(
         person_id,
     )
     if updated is None:
-        await _raise_lost_race(db, table, embedding_id, person_id, "Embedding is already archived")
+        await _raise_if_gone(db, table, embedding_id, person_id)
+        return _refuse_archive(request, person_id)
     if not is_htmx(request):
         return RedirectResponse(
             with_flash(f"/admin/people/{person_id}/", "removed"), status_code=303
@@ -210,7 +237,8 @@ async def restore_embedding(
         person_id,
     )
     if updated is None:
-        await _raise_lost_race(db, table, embedding_id, person_id, "Embedding is already active")
+        await _raise_if_gone(db, table, embedding_id, person_id)
+        raise HTTPException(status_code=409, detail="Embedding is already active")
     if not is_htmx(request):
         return RedirectResponse(with_flash(f"/admin/people/{person_id}/", "saved"), status_code=303)
     return await _render_section(
@@ -233,7 +261,7 @@ async def hard_delete_embedding(
     user: AdminUser = Depends(get_admin_user),
     db=Depends(get_db),
 ):
-    """Permanently delete an embedding. Requires it be archived first — 409 otherwise."""
+    """Permanently delete an embedding. Refused until it is archived."""
     registry = _get_registry(request)
     meta = _require_model(model_id, registry)
     table = meta.table_name  # registry-controlled — not user input
@@ -245,11 +273,9 @@ async def hard_delete_embedding(
     if existing is None:
         raise HTTPException(status_code=404, detail="Embedding not found")
     if existing["archived_at"] is None:
-        raise HTTPException(
-            status_code=409, detail="Archive the embedding before deleting it permanently"
-        )
+        return _refuse_hard_delete(request, person_id)
     # Guard on archived_at IS NOT NULL so a concurrent restore can't let the
-    # DELETE bypass the archive-first invariant; a lost race resolves to 409.
+    # DELETE bypass the archive-first invariant; a lost race is refused.
     deleted = await db.fetchrow(
         f"DELETE FROM {table}"
         " WHERE id = $1 AND person_id = $2 AND archived_at IS NOT NULL"
@@ -258,13 +284,8 @@ async def hard_delete_embedding(
         person_id,
     )
     if deleted is None:
-        await _raise_lost_race(
-            db,
-            table,
-            embedding_id,
-            person_id,
-            "Archive the embedding before deleting it permanently",
-        )
+        await _raise_if_gone(db, table, embedding_id, person_id)
+        return _refuse_hard_delete(request, person_id)
     if not is_htmx(request):
         return RedirectResponse(
             with_flash(f"/admin/people/{person_id}/", "removed"), status_code=303

@@ -161,11 +161,11 @@ Default is `danger`. Confirmations in this admin are almost exclusively for dest
 
 ### No backdrop-click-to-close
 
-Intentional — prevents accidental dismissal from stray clicks. Consistent with `delete_modal.html`.
+Intentional — prevents accidental dismissal from stray clicks.
 
 ### When NOT to use
 
-Do not use `hx-confirm` for the hard-delete modal (`delete_modal.html`). That modal requires inline error display (409 handling, network errors) and a server-rendered entity label — use the server-rendered partial pattern for that case.
+Do not use `hx-confirm` when the answer has to show inside the dialog: it closes before the request goes out. Use a server-rendered modal with `data-own-errors`, as the merge modal does (`docs/ACCESSIBILITY.md` § HTMX live regions). A hard delete does use `hx-confirm`; its refusal is a warning flash (#1076, `docs/HTMX.md` § Archive gate).
 
 ---
 

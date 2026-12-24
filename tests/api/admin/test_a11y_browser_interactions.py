@@ -30,7 +30,7 @@ States covered:
 
 Nothing here mutates the shared session seed: every driven request is a GET
 (edit-row, merge previews) and destructive confirms are never submitted — the
-delete modal is cancelled, merge forms are left unsubmitted.
+delete confirm is cancelled, merge forms are left unsubmitted.
 
 Shares the #426 session fixtures (``live_server``, ``seeded_ids``, ``page``)
 from ``conftest.py`` and the axe-core plumbing — SHA-pinned asset, run snippet,

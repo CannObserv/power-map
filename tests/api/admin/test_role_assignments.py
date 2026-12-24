@@ -364,11 +364,6 @@ async def test_detail_shows_unarchive_button_when_archived(client, db, ra_id):
     assert "Unarchive" in response.text
 
 
-async def test_hard_delete_requires_archive(client, ra_id):
-    response = await client.delete(f"/admin/role-assignments/{ra_id}/", headers=AUTH_HEADERS)
-    assert response.status_code == 409
-
-
 async def test_hard_delete_archived_ra(client, db, ra_id):
     """Delete → list must use HX-Redirect (full browser navigation), not HX-Location.
 

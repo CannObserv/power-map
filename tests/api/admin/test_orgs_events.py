@@ -1,5 +1,7 @@
 """Integration tests for org events CRUD."""
 
+import json
+
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -217,10 +219,19 @@ async def test_event_unarchive_not_archived_returns_409(client, org_with_event):
 # ---------------------------------------------------------------------------
 
 
-async def test_event_delete_not_archived_returns_409(client, org_with_event):
+async def test_event_delete_not_archived_says_why(client, org_with_event):
+    """#1076: htmx swaps no 4xx, so the refusal is a 204 with a warning flash."""
     oid, etid, eid = org_with_event
-    r = await client.delete(f"/admin/orgs/{oid}/events/{eid}/", headers=HTMX_HEADERS)
-    assert r.status_code == 409
+    url = f"/admin/orgs/{oid}/events/{eid}/"
+    r = await client.delete(url, headers=HTMX_HEADERS)
+    assert r.status_code == 204
+    flash = json.loads(r.headers["HX-Trigger"])["showFlash"]
+    assert flash["level"] == "warning"
+    assert "archive it first" in flash["body"]
+
+    r = await client.delete(url, headers=AUTH_HEADERS, follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers["location"] == f"/admin/orgs/{oid}/?flash=not_archived"
 
 
 async def test_event_delete_archived_succeeds(client, db, org_and_event_type):

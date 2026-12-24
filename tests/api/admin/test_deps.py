@@ -19,6 +19,7 @@ from src.api.admin.deps import (
     get_db,
     is_htmx,
     parse_validity_fields,
+    refused_delete,
     resolve_query_flash,
     retarget_form_row,
     with_flash,
@@ -181,6 +182,23 @@ def test_form_row_status_non_htmx_error_keeps_the_4xx():
         assert form_row_status(_headers_req(headers), {"f": "bad"}, 409, "x-row-new") == {
             "status_code": 409
         }
+
+
+def test_refused_delete_htmx_is_204_with_the_reason():
+    """htmx swaps nothing on a 204, so the row or page stays as it was (#1076)."""
+    r = refused_delete(_headers_req({"HX-Request": "true"}), "/admin/x/1/", "in_use", "Why.")
+    assert r.status_code == 204
+    assert json.loads(r.headers["HX-Trigger"]) == {
+        "showFlash": {"level": "warning", "body": "Why."}
+    }
+
+
+def test_refused_delete_non_htmx_redirects_with_the_key():
+    for headers in ({}, {"HX-Request": "true", "HX-Boosted": "true"}):
+        r = refused_delete(_headers_req(headers), "/admin/x/1/", "in_use", "Why.")
+        assert r.status_code == 303
+        assert r.headers["location"] == "/admin/x/1/?flash=in_use"
+        assert "HX-Trigger" not in r.headers
 
 
 def test_flash_trigger_returns_hx_trigger_header():

@@ -309,11 +309,6 @@ async def test_archive_and_unarchive_htmx(client, jur, db):
     ).status_code == 409
 
 
-async def test_delete_requires_archived(client, jur):
-    r = await client.request("DELETE", f"/admin/jurisdictions/{jur['id']}/", headers=AUTH_HEADERS)
-    assert r.status_code == 409
-
-
 async def test_delete_archived_ok(client, county_type_id, db):
     jid = generate_id()
     await db.execute(
@@ -366,31 +361,6 @@ async def test_delete_archived_htmx_uses_hx_redirect(client, county_type_id, db)
     assert "HX-Location" not in r.headers
     assert "/admin/jurisdictions/" in r.headers["HX-Redirect"]
     assert "flash=deleted" in r.headers["HX-Redirect"]
-
-
-async def test_delete_referenced_returns_409(client, county_type_id, db):
-    jid, oid, rid = generate_id(), generate_id(), generate_id()
-    await db.execute(
-        "INSERT INTO jurisdictions (id, slug, name, type_id, archived_at)"
-        " VALUES ($1,$2,$3,$4,NOW())",
-        jid,
-        f"ref-{jid[-8:].lower()}",
-        "Referenced",
-        county_type_id,
-    )
-    await db.execute("INSERT INTO organizations (id) VALUES ($1)", oid)
-    member = await db.fetchval("SELECT id FROM role_types WHERE slug='committee_member'")
-    await db.execute(
-        "INSERT INTO roles (id, organization_id, title, role_type_id, jurisdiction_id)"
-        " VALUES ($1,$2,$3,$4,$5)",
-        rid,
-        oid,
-        "Ref Role",
-        member,
-        jid,
-    )
-    r = await client.request("DELETE", f"/admin/jurisdictions/{jid}/", headers=AUTH_HEADERS)
-    assert r.status_code == 409
 
 
 # ---------------------------------------------------------------------------

@@ -19,7 +19,7 @@ subsection of this same section.
 
 - **JavaScript is required to edit (#287)** — the admin is an HTMX application, not a progressively-enhanced one. Browsing degrades (hx-boost over real links); editing does not. The 303 fallbacks serve non-HTMX **clients**, not JS-disabled browsers. Full rules → `§ JavaScript is required`
 - Auth: `user: AdminUser = Depends(get_admin_user)` on every route — raises `HTTPException(307)` redirect when exe.dev headers absent
-- Archive model: `archived_at TIMESTAMPTZ` — NULL = active, non-NULL = archived; hard delete requires archived (409 otherwise); archive/unarchive both return 409 if already in that state. Full rules → `docs/ADMIN_ARCHIVE.md`
+- Archive model: `archived_at TIMESTAMPTZ` — NULL = active, non-NULL = archived; hard delete requires archived (refused otherwise); archive/unarchive both return 409 if already in that state. Full rules → `docs/ADMIN_ARCHIVE.md`
 - HTMX partials: `is_htmx(request)` from `src.api.admin.deps` (header rules: `docs/HTMX.md`); always include `RedirectResponse` fallback, wrapped with `with_flash(url, key)` (`saved`/`removed`/`invalid`/`exists`) so non-HTMX mutations confirm on the target page (#351); CI-enforced by `test_mutation_fallback_sweep.py`
 - Flash: `flash_trigger(level, body, extra=None)` on mutation routes; always `markupsafe.escape()` DB-derived values; a refusal → `htmx_refusal(body)` (#684)
 - Dup counts: `await invalidate_dup_count_cache(db)` (from `org_dups` or `people_dups`) after any merge or dismiss; `db` must be the route's connection
@@ -109,7 +109,7 @@ Detail pages once injected their scripts via `{% block extra_head %}`. **Do not*
 - Always `markupsafe.escape()` DB-derived values before interpolating into `body`
 - `extra` co-emits additional HX-Trigger events (merged into one JSON object): `flash_trigger("success", "Saved.", extra={"myEvent": {...}})`
 - Unstorable text (#663): input carrying NUL never reaches a handler. The app-wide rule (`src/api/validation.py`) answers an HTMX request with `htmx_refusal`, and a non-HTMX one with JSON `422`
-- **A refusal never swaps (#684).** htmx 2 swaps an empty 2xx body too, blanking the target (a `<tbody>`, a row). Return `htmx_refusal(body)` (`warning` flash + `HX-Reswap: none`), or re-render the form row there via `HX-Retarget` + `HX-Reswap: outerHTML` (`orgs_roles.py`). Guard: `test_refusal_reswap_sweep.py`
+- **A refusal never swaps (#684).** htmx 2 swaps an empty 2xx body too, blanking the target (a `<tbody>`, a row). Return `htmx_refusal(body)` (`warning` flash + `HX-Reswap: none`), or re-render the form row there via `HX-Retarget` + `HX-Reswap: outerHTML` (`orgs_roles.py`). A refused hard delete → `refused_delete` (#1076, `docs/HTMX.md` § Archive gate). Guard: `test_refusal_reswap_sweep.py`
 
 **Level taxonomy (#353) — one convention per action class, HTMX HX-Trigger and non-HTMX fallback alike.** The level answers *"did the action succeed"*; the **body text** carries *what happened*. Same verb ⇒ same level across every admin surface (a Danger Zone delete and an ancillary delete both flash `success`; an HTMX rejection and its non-HTMX fallback both flash `warning`).
 
