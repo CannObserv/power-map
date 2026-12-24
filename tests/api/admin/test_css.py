@@ -261,3 +261,15 @@ def test_accent_fills_take_the_on_accent_token():
 def test_no_text_uses_the_inactive_token():
     """--color-inactive is 2.6:1 on a white card; muted text stops at --color-text-muted."""
     assert not re.findall(r"(?<!-)color:\s*var\(--color-inactive\)", CSS)
+
+
+def test_links_in_alerts_take_the_alert_text_color():
+    """The brand color on the dark notice was 3.91:1 (#1074). Each alert's own text
+    color is held on its background in both themes, so a link inherits it."""
+    assert re.search(r"^\.alert a:not\(\.btn\) \{ color: inherit; \}", CSS, re.MULTILINE)
+    rules = re.findall(r"\.alert--(\w+)\s*\{ background: (#\w{6}); color: (#\w{6});", CSS)
+    assert len(rules) >= 16, f"found {len(rules)}: four levels in four theme blocks"
+    low = [
+        f"{level}: {_contrast(fg, bg):.2f}" for level, bg, fg in rules if _contrast(fg, bg) < 4.5
+    ]
+    assert not low
