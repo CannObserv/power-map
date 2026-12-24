@@ -1215,6 +1215,15 @@ async def _assert_one_error(page, message: str) -> None:
     assert await page.locator("[aria-busy]").count() == 0
 
 
+async def _wait_until_bound(page) -> None:
+    """Wait for htmx to bind what it just swapped in, ~20 ms after it's visible.
+
+    Until then a form submits natively and leaves the page. ``htmx-added`` comes
+    off as the binding runs.
+    """
+    await page.wait_for_function("() => !document.querySelector('.htmx-added')")
+
+
 async def _open_contact_edit(page, live_server, seeded_ids):
     """The seeded org contact's inline edit row, once the page's own loads settle."""
     page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/{seeded_ids['org_id']}/")
@@ -1223,6 +1232,7 @@ async def _open_contact_edit(page, live_server, seeded_ids):
     await page.click(f'{row} button[aria-label^="Edit contact"]')
     save = page.locator(f'{row} form button[type="submit"]')
     await save.wait_for(state="visible", timeout=5_000)
+    await _wait_until_bound(page)
     return page, save
 
 
@@ -1338,6 +1348,7 @@ async def test_retargeted_validation_error_is_not_busy(live_server, seeded_ids, 
     await page.click('button[data-new-row-id="email-row-new"]')
     form = page.locator("#email-row-new form")
     await form.wait_for(state="visible", timeout=5_000)
+    await _wait_until_bound(page)
     await form.evaluate("(f) => { f.noValidate = true; }")
     await form.locator('[name="value"]').fill("not-an-email")
     await form.locator('button[type="submit"]').click()
