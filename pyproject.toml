@@ -126,7 +126,11 @@ line-length = 100
 target-version = "py312"
 # Installed by deploying-releases' install.sh and held to a sha256 of its own
 # formatting: never reformatted, never edited here (#1028).
-extend-exclude = ["scripts/deploy_drift.py", "tests/deploy/deploy_harness.py"]
+extend-exclude = [
+    "scripts/deploy_drift.py",
+    "tests/deploy/deploy_harness.py",
+    "tests/a11y/test_a11y_cli.py", # the ensuring-accessibility skill's copy (#1058)
+]
 # clients/python's generated/ is openapi-python-client output, regenerated and
 # never hand-edited (#618): linting it reports on the generator, not on us.
 exclude = ["skills-vendor/", "clients/python/src/power_map_client/generated/"]

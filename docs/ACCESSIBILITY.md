@@ -1,14 +1,63 @@
-# power-map — Accessibility (WCAG 2.1 AA)
+# power-map — Accessibility (WCAG 2.2 AA)
 
-Accessibility conventions for the admin dashboard: markup rules the templates must
-follow, and the four test tiers that enforce them: static template lint
-(`test_aria_labels.py`), the rendered-DOM lxml sweep (`test_a11y_render.py`), the
-full-page axe sweep (`test_a11y_browser.py`, #300) and axe-after-interaction
-(`test_a11y_browser_interactions.py`, #367 — modals, inline edit rows, merge mode
-and other states no server-rendered page reaches). Pre-commit runs the lint; the
-ship gate runs the lxml and browser tiers on any admin diff (`scripts/pre-ship.sh`,
-#740). Commands for the browser tiers
-live in `docs/TESTING.md` § Browser Testing.
+What this repo puts in front of people, the standard it holds, the rules its
+templates and scripts follow, and the test tier that enforces each. The
+`ensuring-accessibility` skill reads the contract below: `a11y audit` runs its
+`guard:` rows, and `writing-plans` and `coordinating-epics` run `design-review` on
+work that touches the UI (#1058).
+
+## Contract
+
+Read by a script, so keep it to `- key: value` lines (grammar:
+`bash .claude/skills/ensuring-accessibility/scripts/read-contract.sh --help`).
+`tests/test_a11y_contract.py` holds it to the tests, the ship gate and axe's tags.
+
+<!-- a11y:contract -->
+- target: WCAG 2.2 AA
+- surface: jinja
+- surface: htmx
+- surface: cli
+- guard: lint | commit | uv run pytest tests/api/admin/test_aria_labels.py
+- guard: contrast | commit | uv run pytest tests/api/admin/test_css.py
+- guard: other | commit | uv run pytest tests/a11y/test_a11y_cli.py
+- guard: render | ship | uv run --env-file /etc/power-map/.env --env-file .env pytest tests/api/admin/test_a11y_render.py -m integration
+- guard: browser | ship | uv run --group browser --env-file /etc/power-map/.env --env-file .env pytest tests/api/admin/test_a11y_browser.py -m browser
+- guard: interaction | ship | uv run --group browser --env-file /etc/power-map/.env --env-file .env pytest tests/api/admin/test_a11y_browser_interactions.py tests/api/admin/test_browser_smoke.py -m browser
+- manual: docs/ACCESSIBILITY.md#screen-reader-testing
+<!-- /a11y:contract -->
+
+- **lint**: template source: names, row-action labels, `title`, optional cues.
+- **contrast**: every colour-token pair the design uses, in all four theme blocks.
+- **other**: `--help` of each shell script, piped and under a pty (§ Command-line output).
+- **render** (#246): lxml over every admin GET route: names and id references resolve.
+- **browser** (#300): axe on every full page, in light and in dark.
+- **interaction** (#367): axe on states no route renders (modals, inline edit rows,
+  merge mode), focus under sticky chrome, and what a list swap announces.
+
+The `ship` rows need `TEST_DATABASE_URL`, and the browser ones Chromium. They
+truncate or share one test DB, so run them one at a time.
+`scripts/pre-ship.sh` does, under a lock, when a diff touches
+`scripts/pre-ship-a11y-paths` (#740). There are no `trigger:` rows, because that
+file is the list. Running them by hand: `docs/TESTING.md` § Browser Testing.
+
+**Floors.** The render tier fails below 451 controls and the browser tier below 37
+pages, the counts measured on 2026-12-24. Removing a page or a control on purpose
+lowers its floor in the same commit.
+
+### The WCAG 2.2 criteria
+
+| Criterion | Here |
+|---|---|
+| 2.4.11 Focus Not Obscured | `.admin-main`'s `scroll-padding-block` clears the sticky table head, pagination and merge bars. Interaction tier |
+| 2.5.7 Dragging Movements | Nothing drags. Name parts reorder with buttons. Manual |
+| 2.5.8 Target Size | axe `target-size`, 24 px. `.btn` and text fields are 44 px high |
+| 3.2.6 Consistent Help | No help link or contact on any page, so nothing to keep consistent. Manual |
+| 3.3.7 Redundant Entry | Manual, on any flow of more than one step |
+| 3.3.8 Accessible Authentication | Sign-in is exe.dev's, outside this repo |
+
+**Known gaps:** #1071 (320 px reflow, closed mobile sidebar), #1072 (field borders
+and focus), #1073 (focus after a boosted page change), #1074 (failed requests are
+silent). Until they close, the admin doesn't fully meet the target.
 
 ---
 
@@ -40,11 +89,14 @@ Always include `aria-label`:
 ## Row-action buttons
 
 Every `btn--sm` in a read-row partial must have `aria-label`. Multiple identical labels
-("Edit", "Delete") across rows on the same page fail WCAG 2.1 AA SC 2.4.6 / 4.1.2.
+("Edit", "Delete") across rows on the same page fail SC 2.4.6 / 4.1.2.
 
 Pattern: `aria-label="[Action] [entity-specific descriptor]"`
 
-- **[Action]**: imperative matching visible text (`Edit`, `Delete`, `Archive`, `Unarchive`, `View`, `Open`, `Unlink`, `Copy`, `Revoke`, `Grant`, `Close`)
+- **[Action]**: the visible text, word for word, because a voice user says what they see
+  (2.5.3 Label in Name; axe checks it, #1058): `aria-label="Cite name X"` on a button that
+  reads "Cite", never "Citations for X". One of (`Edit`, `Delete`, `Archive`, `Unarchive`, `View`, `Open`, `Cite`, `Remove`, `Unlink`, `Copy`, `Revoke`, `Grant`, `Close`).
+  A count that changes after render goes in an `aria-hidden` span, so the label can't go stale.
   Exception: where the visible text *is* the descriptor (the API-key scope panel's Grant buttons show the scope id, not the verb), prefix the action in the `aria-label` (`aria-label="Grant {{ st.id }}"`). WCAG 2.5.3 (Label in Name) still holds — the visible scope id is contained in the accessible name.
 - **[entity-specific descriptor]**: the row's most natural identifier — name, value, address type, etc.
   Address rows use `a.address_type` (e.g. `"Edit mailing address"`) since the full formatted address is unwieldy. If an entity has two addresses of the same type, labels will collide — acceptable given the rarity of this case.
@@ -152,7 +204,7 @@ Each sortable heading's label sits in a `<button>` inside its `<th>`. `aria-sort
 
 Every `<input>` (except `type="hidden"`), `<select>`, and `<textarea>` must have a
 programmatic **accessible name**. A `placeholder` is **not** a label — it disappears on
-input and many screen readers skip it (WCAG 2.1 AA SC 1.3.1 / 4.1.2). `<select>` can't
+input and many screen readers skip it (SC 1.3.1 / 4.1.2). `<select>` can't
 carry a placeholder at all, so it always needs an explicit name.
 
 Three acceptable mechanisms:
@@ -259,7 +311,14 @@ Static linting enforced by `tests/api/admin/test_aria_labels.py::test_no_title_a
 
 ## Muted text
 
-Minimum color: `var(--color-text-muted)`. Never use anything lighter.
+Minimum color: `var(--color-text-muted)`. Never use anything lighter: `--color-inactive` is
+2.6:1 on a card, so it is never a text color.
+
+## Text on a fill
+
+Text on a brand or danger fill takes `var(--color-on-accent)`: white in light, near-black in
+dark. White on the dark theme's lighter fills was 2.8–2.9:1 (#1058). A new pair goes in
+`_CONTRAST_PAIRS` (`tests/api/admin/test_css.py`).
 
 ## Skip link
 
@@ -274,6 +333,23 @@ Hidden off-screen by default, visible on `:focus`.
 ## Reduced motion
 
 All animations and transitions collapse to `0.01ms` under `prefers-reduced-motion: reduce`.
+
+## Command-line output
+
+For the scripts an operator runs (1.4.1, 1.3.1, 3.3.1):
+
+- **Plain text.** No script prints color today. One that starts to turns it off for
+  `NO_COLOR`, for `TERM=dumb` and off a terminal, and never lets color carry the meaning.
+- **A status carries its word** (`ERROR:`, `WARN:`), and an error names the next step.
+- **No spinner or `\r` redraw** off a terminal.
+- **`--help` is plain**, usage first.
+
+`tests/a11y/test_a11y_cli.py` checks the `--help` of each script in
+`tests/a11y/conftest.py`. It is the skill's file, copied unedited: re-copy it, never patch
+it. Left out, because they take no `--help`: `scripts/check_version_sync.sh`,
+`scripts/deploy_hooks.sh` and `scripts/load-env.sh` (both sourced),
+`scripts/sync-schema-to-do.sh`, `scripts/write-db-secrets.sh`. The Python scripts under
+`scripts/` have no guard: review them by hand.
 
 ## Screen-reader testing
 

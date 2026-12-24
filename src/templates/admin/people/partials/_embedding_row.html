@@ -1,8 +1,9 @@
 {# One voice-embedding row. Expects: e (dict), person_id, show_archived_embeddings.
-   Archived rows render dimmed with Restore + Delete-permanently; active rows
-   get Copy + Delete (soft-archive). #}
+   Archived rows take the house is-archived style, never opacity: that also
+   fades the badge and buttons below AA contrast (#1058). They get Restore +
+   Delete permanently; active rows get Copy + Archive. #}
 {% set qs = '?show_archived_embeddings=1' if show_archived_embeddings else '' %}
-<tr{% if e.archived_at %} style="opacity:.55"{% endif %}>
+<tr{% if e.archived_at %} class="is-archived"{% endif %}>
   <td>{{ e.model_id }}{% if e.archived_at %} <span class="badge badge--archived">Archived</span>{% endif %}</td>
   <td><code>{{ e.vector_preview }}…</code></td>
   <td>{{ e.source_service }} · {{ e.source_job_id }} · {{ e.source_segment }}{% if e.source_ref %} · {{ e.source_ref }}{% endif %}</td>
@@ -15,7 +16,7 @@
             hx-target="#person-embeddings-section"
             hx-swap="outerHTML">Restore</button>
     <button type="button" class="btn btn--sm btn--danger"
-            aria-label="Permanently delete embedding"
+            aria-label="Delete permanently: embedding"
             hx-delete="/admin/people/{{ person_id }}/embeddings/{{ e.model_id }}/{{ e.id }}/permanent/{{ qs }}"
             hx-target="#person-embeddings-section"
             hx-swap="outerHTML"
@@ -29,7 +30,7 @@
             hx-delete="/admin/people/{{ person_id }}/embeddings/{{ e.model_id }}/{{ e.id }}/{{ qs }}"
             hx-target="#person-embeddings-section"
             hx-swap="outerHTML"
-            hx-confirm="Archive this embedding?">Delete</button>
+            hx-confirm="Archive this embedding?">Archive</button>
     {% endif %}
   </td>
 </tr>

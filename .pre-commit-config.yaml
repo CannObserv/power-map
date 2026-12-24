@@ -44,6 +44,7 @@ repos:
           uv run --group seed pytest --no-cov -x -q
           tests/scripts/test_pre_ship_gate.py
           tests/scripts/test_write_db_secrets.py
+          tests/test_a11y_contract.py
           tests/test_cadence_render.py
           tests/test_deploy_command_knob.py
           tests/test_doc_sensitive_paths.py

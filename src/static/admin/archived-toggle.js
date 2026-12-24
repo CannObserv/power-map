@@ -36,7 +36,8 @@
     var hidden = table.classList.contains(HIDE_CLASS);
     var noun = btn.dataset.archivedNoun || 'row';
     var text = hidden ? 'Show archived (' + n + ')' : 'Hide archived';
-    var label = hidden ? 'Show ' + n + ' archived ' + noun + '(s)' : 'Hide archived ' + noun + 's';
+    // Starts with the visible text (2.5.3, Label in Name).
+    var label = text + ' ' + noun + 's';
     if (btn.textContent !== text) btn.textContent = text;
     if (btn.getAttribute('aria-label') !== label) btn.setAttribute('aria-label', label);
     btn.hidden = n === 0;

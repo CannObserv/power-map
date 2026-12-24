@@ -67,8 +67,9 @@ _HTMX_ONLY_PATHS = frozenset(EXTRA_HEADERS)
 # Vacuous-pass guard (CR #1): if a global break (auth, base template) made every
 # route redirect/error/skip, the sweep would pass with zero axe runs. Count the
 # pages axe actually ran on and, when the *whole* parametrized set executed,
-# assert the count clears a floor well below the ~28 currently swept — mirrors
-# the lxml tier's `_MIN_TOTAL_CONTROLS` guard. A filtered `-k` subset can't reach
+# assert the count clears the floor: the count measured on 2026-12-24 (#1058), so
+# losing one page fails. Removing a page on purpose lowers it in the same commit.
+# Mirrors the lxml tier's `_MIN_TOTAL_CONTROLS` guard. A filtered `-k` subset can't reach
 # the full-set count, so the check no-ops there instead of false-failing.
 #
 # xdist caveat (same as test_a11y_render.py): these are process-global counters.
@@ -76,7 +77,7 @@ _HTMX_ONLY_PATHS = frozenset(EXTRA_HEADERS)
 # never reaches len(ADMIN_GET_PATHS) on any worker and the floor silently no-ops.
 # Before enabling xdist, move the aggregate to a cross-worker mechanism (e.g. a
 # `pytest_sessionfinish` hook) or the backstop disappears without warning.
-_MIN_FULL_PAGES_SWEPT = 20
+_MIN_FULL_PAGES_SWEPT = 37
 _axe_pages_swept = 0
 _cases_run = 0
 

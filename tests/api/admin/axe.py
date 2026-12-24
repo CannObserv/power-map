@@ -26,8 +26,8 @@ logger = get_logger(__name__)
 # SHA-pinned vendored axe-core (see tests/vendor/README.md). Verified at import
 # so a corrupted or silently-swapped copy fails loudly, not with garbage results.
 # This is the single pin for the whole browser tier (#438).
-AXE_PATH = Path(__file__).parents[2] / "vendor" / "axe-core-4.10.2.min.js"
-AXE_SHA256 = "b511cd9dec01c76f4b2ad1723b66b6db37d4c2eb4ed199076e1829d9ee7b75e3"
+AXE_PATH = Path(__file__).parents[2] / "vendor" / "axe-core-4.14.1.min.js"
+AXE_SHA256 = "29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c"
 AXE_SOURCE = AXE_PATH.read_text(encoding="utf-8")
 if hashlib.sha256(AXE_SOURCE.encode("utf-8")).hexdigest() != AXE_SHA256:
     raise RuntimeError(
@@ -35,11 +35,40 @@ if hashlib.sha256(AXE_SOURCE.encode("utf-8")).hexdigest() != AXE_SHA256:
         " re-download the pinned version (see tests/vendor/README.md)"
     )
 
+# What axe runs: the tags for the contract's target, WCAG 2.2 AA
+# (docs/ACCESSIBILITY.md), plus the best-practice rules (#1058). An untagged run
+# leaves target-size (2.5.8) off: only its wcag22aa tag turns it on.
+# tests/test_a11y_contract.py holds the list to the contract.
+AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]
+
+# Both themes, as dark-mode.js sets them. Before #1058 only light was swept, and
+# white text on the dark theme's buttons stood at 2.9:1.
+THEMES = ("light", "dark")
+
+# Held while axe reads the page, so it scores the settled look. A theme switch
+# starts color transitions, and .htmx-request dims a region while its request is
+# in flight: axe would report either blend as a contrast failure.
+STEADY_CSS = """
+*, *::before, *::after { transition: none !important; animation: none !important; }
+.htmx-request, .htmx-request * { opacity: 1 !important; }
+"""
+
+SET_THEME_JS = """
+(theme) => {
+  const root = document.documentElement, before = root.className;
+  root.classList.remove('light', 'dark');
+  root.classList.add(theme);
+  return before;
+}
+"""
+
 # In-page axe run. Restrict to violations; return only the fields the failure
 # message needs (rule id, impact, help URL, and a css selector per node).
 AXE_RUN_JS = """
-async () => {
-  const r = await axe.run(document, { resultTypes: ['violations'] });
+async (tags) => {
+  const r = await axe.run(document, {
+    runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'],
+  });
   return r.violations.map(v => ({
     id: v.id,
     impact: v.impact,
@@ -68,7 +97,7 @@ def format_violations(context: str, violations: list[dict]) -> str:
 
 
 async def axe_check(page, context: str) -> None:
-    """Run axe against the page's current DOM and assert zero violations.
+    """Run axe on the page's current DOM in each theme and assert zero violations.
 
     Injects the vendored axe-core once per document — portal swaps and HTMX row
     swaps keep the same document, so repeated checks after further interaction
@@ -76,5 +105,13 @@ async def axe_check(page, context: str) -> None:
     """
     if not await page.evaluate("() => !!window.axe"):
         await page.add_script_tag(content=AXE_SOURCE)
-    violations = await page.evaluate(AXE_RUN_JS)
-    assert not violations, format_violations(context, violations)
+    steady = await page.add_style_tag(content=STEADY_CSS)
+    failures = []
+    for theme in THEMES:
+        before = await page.evaluate(SET_THEME_JS, theme)
+        violations = await page.evaluate(AXE_RUN_JS, AXE_TAGS)
+        await page.evaluate("(c) => { document.documentElement.className = c; }", before)
+        if violations:
+            failures.append(format_violations(f"{context} [{theme}]", violations))
+    await steady.evaluate("(el) => el.remove()")
+    assert not failures, "\n".join(failures)

@@ -19,7 +19,7 @@
               data-archived-toggle="person-assignments-table"
               data-archived-noun="assignment"
               aria-controls="person-assignments-table"
-              aria-label="Show {{ archived_n }} archived assignment(s)"
+              aria-label="Show archived ({{ archived_n }}) assignments"
               {% if not archived_n %}hidden{% endif %}>Show archived ({{ archived_n }})</button>
       {% if not person.archived_at %}
       <button class="btn btn--sm btn--secondary"

@@ -5,6 +5,8 @@
 import re
 from pathlib import Path
 
+import pytest
+
 CSS = Path("src/static/admin/admin.css").read_text()
 
 _TEMPLATE_DIR = Path("src/templates")
@@ -175,3 +177,87 @@ def test_no_bare_emojis_in_templates():
                 violations.append(f"{tmpl}:{lineno}: {line.strip()[:80]}")
     msg = 'Bare emojis found (wrap in <span aria-hidden="true">):\n' + "\n".join(violations)
     assert not violations, msg
+
+
+# --- Token contrast, every theme (#1058) --------------------------------------
+
+_TOKEN_RE = re.compile(r"(--color-[\w-]+):\s*(#[0-9a-fA-F]{6})\b")
+
+# (foreground, background, minimum): 4.5 for text (1.4.3), 3 for a focus ring
+# (1.4.11). axe sees these only on states it reaches; this holds the pairs.
+_CONTRAST_PAIRS = [
+    ("--color-text", "--color-surface-0", 4.5),
+    ("--color-text", "--color-surface-1", 4.5),
+    ("--color-text", "--color-surface-alt", 4.5),
+    ("--color-text-muted", "--color-surface-0", 4.5),
+    ("--color-text-muted", "--color-surface-1", 4.5),
+    ("--color-brand", "--color-surface-0", 4.5),
+    ("--color-brand", "--color-surface-1", 4.5),
+    ("--color-brand", "--color-brand-subtle", 4.5),
+    ("--color-brand-hover", "--color-brand-subtle-border", 4.5),
+    ("--color-on-accent", "--color-brand", 4.5),
+    ("--color-on-accent", "--color-brand-hover", 4.5),
+    ("--color-on-accent", "--color-danger", 4.5),
+    ("--color-danger", "--color-surface-1", 4.5),
+    ("--color-sidebar-text", "--color-sidebar-bg", 4.5),
+    ("--color-sidebar-text-active", "--color-sidebar-bg", 4.5),
+    ("--color-border-focus", "--color-surface-0", 3.0),
+    ("--color-border-focus", "--color-surface-1", 3.0),
+]
+
+
+def _tokens_after(marker: str) -> dict[str, str]:
+    """The color tokens declared in the first block after ``marker``."""
+    start = CSS.index("{", CSS.index(marker) + len(marker) - 1)
+    return dict(_TOKEN_RE.findall(CSS[start : CSS.index("}", start)]))
+
+
+_LIGHT = _tokens_after(":root {")
+_THEMES = {
+    "root": _LIGHT,
+    "media-dark": _LIGHT | _tokens_after("@media (prefers-color-scheme: dark) {\n  :root {"),
+    "html.dark": _LIGHT | _tokens_after("\nhtml.dark {"),
+    "html.light": _LIGHT | _tokens_after("\nhtml.light {"),
+}
+
+
+def _luminance(hex_color: str) -> float:
+    channels = [int(hex_color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(a: str, b: str) -> float:
+    lighter, darker = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+@pytest.mark.parametrize("theme", _THEMES)
+def test_token_pairs_meet_contrast(theme):
+    """WCAG 1.4.3 / 1.4.11: every pair the design uses, in every theme block."""
+    tokens = _THEMES[theme]
+    failures = [
+        f"{fg} on {bg}: {_contrast(tokens[fg], tokens[bg]):.2f}, needs {minimum}"
+        for fg, bg, minimum in _CONTRAST_PAIRS
+        if _contrast(tokens[fg], tokens[bg]) < minimum
+    ]
+    assert not failures, f"{theme}:\n  " + "\n  ".join(failures)
+
+
+def test_theme_blocks_agree():
+    """The @media fallback and the explicit classes declare the same colors."""
+    assert _THEMES["media-dark"] == _THEMES["html.dark"]
+    assert _THEMES["root"] == _THEMES["html.light"]
+
+
+def test_accent_fills_take_the_on_accent_token():
+    """White on the dark theme's lighter brand and danger fills was 2.9:1 (#1058)."""
+    for selector in (".skip-link", ".btn--primary", ".btn--primary:hover", ".btn--danger"):
+        rule = re.search(rf"^{re.escape(selector)} \{{([^}}]*)\}}", CSS, re.MULTILINE)
+        assert rule, f"no {selector} rule"
+        assert re.search(r"(?<!-)color: var\(--color-on-accent\)", rule.group(1)), selector
+
+
+def test_no_text_uses_the_inactive_token():
+    """--color-inactive is 2.6:1 on a white card; muted text stops at --color-text-muted."""
+    assert not re.findall(r"(?<!-)color:\s*var\(--color-inactive\)", CSS)

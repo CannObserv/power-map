@@ -230,7 +230,7 @@ def test_toggle_shows_archived_count():
     assert 'data-archived-noun="assignment"' in btn
     assert 'class="btn btn--sm btn--secondary"' in btn
     assert 'aria-controls="person-assignments-table"' in btn
-    assert 'aria-label="Show 2 archived assignment(s)"' in btn
+    assert 'aria-label="Show archived (2) assignments"' in btn
     assert btn.endswith(">Show archived (2)</button>")
     assert " hidden" not in btn
 

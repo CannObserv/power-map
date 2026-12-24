@@ -52,11 +52,11 @@
     {# Count lives in the cite-count span so drawer mutations can OOB-refresh it
        (#341 CR1); aria-label stays count-free — a stale label is worse than none. #}
     <button type="button" class="btn btn--sm btn--secondary"
-            aria-label="Citations for name {{ n.name }}"
+            aria-label="Cite name {{ n.name }}"
             hx-get="/admin/person-names/{{ n.id }}/citations/"
             hx-target="#name-row-{{ n.id }}"
             hx-swap="afterend"
-            data-citations-toggle="citations-subrow-{{ n.id }}">Cite<span id="cite-count-{{ n.id }}">{% if n.citation_count %} ({{ n.citation_count }}){% endif %}</span></button>
+            data-citations-toggle="citations-subrow-{{ n.id }}">Cite<span aria-hidden="true"><span id="cite-count-{{ n.id }}">{% if n.citation_count %} ({{ n.citation_count }}){% endif %}</span></span></button>
     <button type="button" class="btn btn--sm btn--secondary"
             aria-label="Edit name {{ n.name }}"
             hx-get="/admin/people/{{ person_id }}/names/{{ n.id }}/edit-row/"

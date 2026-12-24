@@ -13,7 +13,7 @@ row-key contract every multi-instance partial follows — are in [UI_TABLES.md](
 
 | Class | Style | When to use |
 |---|---|---|
-| `.btn--primary` | Brand fill, white text | Primary actions (Save, Submit) |
+| `.btn--primary` | Brand fill, `--color-on-accent` text | Primary actions (Save, Submit) |
 | `.btn--secondary` | Brand-subtle fill (`--color-brand-subtle`), brand text | Secondary actions (Edit, Add, Cancel on forms) |
 | `.btn--ghost` | Transparent, border | Tertiary / toolbar actions |
 | `.btn--danger` | Red fill | Destructive actions (Delete, Archive) |

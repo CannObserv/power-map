@@ -170,7 +170,7 @@ Each line says what a task would need the doc for — load the one that matches,
 - [FORMS](docs/FORMS.md) — the hand-built composite controls: typeahead, address confirm, paired dates
 - [MERGE](docs/MERGE.md) — the server-side merge data contract, duplicate detection, and the merge-bar pattern across people, orgs and roles
 - [STYLE](docs/STYLE.md) — visual system: brand, colour, dark mode, CSS tokens, layout, breakpoints, i18n, performance
-- [ACCESSIBILITY](docs/ACCESSIBILITY.md) — WCAG 2.1 AA markup rules and the a11y test tiers
+- [ACCESSIBILITY](docs/ACCESSIBILITY.md) — WCAG 2.2 AA markup rules and the a11y test tiers
 
 **Operating it**
 

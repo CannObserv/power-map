@@ -33,13 +33,10 @@
         {% if historical_count %}
           {% if show_historical %}
           <a class="btn btn--sm btn--secondary"
-             href="/admin/people/{{ person.id }}/"
-             aria-label="Hide legal or historical names">Hide legal/historical names</a>
+             href="/admin/people/{{ person.id }}/">Hide legal/historical names</a>
           {% else %}
           <a class="btn btn--sm btn--secondary"
-             href="/admin/people/{{ person.id }}/?show_historical=1"
-             aria-label="Show {{ historical_count }} legal or historical name(s)"
-          >Show legal/historical names ({{ historical_count }})</a>
+             href="/admin/people/{{ person.id }}/?show_historical=1">Show legal/historical names ({{ historical_count }})</a>
           {% endif %}
         {% endif %}
         {% if not person.archived_at %}
