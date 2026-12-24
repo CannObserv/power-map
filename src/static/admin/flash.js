@@ -4,7 +4,8 @@
  * HX-Trigger response header containing {"showFlash": {"level": "...", "body": "..."}}.
  * This listener catches that event and injects a flash notification into #flash-region.
  * An `error` stays until it's dismissed (#1074), because it may be the only sign that a
- * save failed. Every other level leaves after AUTO_DISMISS_MS.
+ * save failed. A `sticky` flash (a refused delete, #1076) stays until it's dismissed or
+ * the next flash answers a later action. Every other flash leaves after AUTO_DISMISS_MS.
  */
 
 /* Strip a consumed ?flash= param from the URL on load (#379).
@@ -58,7 +59,14 @@
       return;
     }
 
+    region.querySelectorAll('[data-sticky]').forEach(function (old) {
+      old.remove();
+    });
     region.appendChild(div);
+    if (f.sticky) {
+      div.setAttribute('data-sticky', '');
+      return;
+    }
 
     var t = setTimeout(function () {
       if (div.parentElement) div.remove();

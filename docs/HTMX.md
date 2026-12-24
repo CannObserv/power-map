@@ -137,7 +137,7 @@ List regions are not live regions: a list announces each swap through its status
 
 ### Behavior
 
-- Auto-dismiss after `auto_dismiss_ms` (default 4000ms); an `error` stays until dismissed (#1074)
+- Auto-dismiss after `auto_dismiss_ms` (default 4000ms); an `error` (#1074) or `sticky` flash stays
 - Hover pauses the dismiss timer; mouseleave restarts it
 - Close button (`x`) removes immediately
 - Animation: `flash-in` — 0.2s ease fade + slide from top
@@ -215,7 +215,7 @@ Both top and sticky footer pagination appear on all list views.
 
 `archived_at IS NOT NULL` required before hard delete. A refused delete — not archived, an FK reference, an inbound event link (#608) — returns `refused_delete(request, url, flash_key, reason)` from `src.api.admin.deps` (#1076):
 
-- HTMX: `204` + a `warning` flash: the reason and the next step. `hx-confirm` closes its dialog before the request and htmx swaps no 4xx, so a 409's `detail` would reach nobody.
+- HTMX: `204` + a sticky `warning`: the reason and the next step. `hx-confirm` closes its dialog before the request and htmx swaps no 4xx, so a 409's `detail` would reach nobody.
 - Non-HTMX: `303` to the record with a `?flash=` key (`not_archived`, `in_use`, `already_archived`).
 - `escape()` every DB value in the reason.
 

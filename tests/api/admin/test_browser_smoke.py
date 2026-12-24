@@ -1429,6 +1429,11 @@ async def test_refused_delete_says_why(live_server, refused_org, page, why):
     assert await page.locator("[aria-busy]").count() == 0
     assert page.url == url
     assert await page.evaluate("document.activeElement.hasAttribute('hx-delete')")
+    if why == "linked":  # the longest reason: it must outlast the 4 s other warnings get
+        await page.wait_for_timeout(4_500)
+        assert await _flashes(page) == [(level, body)]
+        await page.click("#flash-region .flash__close")
+        assert await _flashes(page) == []
 
 
 async def _select_people_to_merge(page, live_server, seeded_ids):

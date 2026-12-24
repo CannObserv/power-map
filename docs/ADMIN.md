@@ -102,7 +102,7 @@ Detail pages once injected their scripts via `{% block extra_head %}`. **Do not*
 
 ### Flash notifications
 
-`flash_trigger(level, body, extra=None)` from `src.api.admin.deps` — sets `HX-Trigger: {"showFlash": {...}}`; `flash.js` injects the flash into `#flash-region`.
+`flash_trigger(level, body, extra=None, sticky=False)` from `src.api.admin.deps` — sets `HX-Trigger: {"showFlash": {...}}`; `flash.js` injects the flash into `#flash-region`.
 
 - Pass as `headers=flash_trigger(level, body)` to `TemplateResponse`
 - For non-HTMX inline flash: `message(level, body)` from `admin/macros/flash.html`

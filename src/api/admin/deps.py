@@ -72,7 +72,9 @@ def parse_validity_fields(valid_from: str, valid_until: str, errors: dict) -> tu
     return vf, vu
 
 
-def flash_trigger(level: str, body: str, extra: dict | None = None) -> dict[str, str]:
+def flash_trigger(
+    level: str, body: str, extra: dict | None = None, *, sticky: bool = False
+) -> dict[str, str]:
     """Return an HX-Trigger header dict that dispatches a showFlash event on the client.
 
     Pass directly as the headers argument to TemplateResponse on HTMX mutation routes:
@@ -88,8 +90,13 @@ def flash_trigger(level: str, body: str, extra: dict | None = None) -> dict[str,
 
     Pass extra to merge additional event keys into the same HX-Trigger header, e.g.:
         flash_trigger("success", "Saved.", extra={"updateOrgHeader": {"display": name}})
+
+    ``sticky`` keeps the flash up until it's dismissed or the next one answers a later
+    action, for a message too long to read in flash.js's four seconds (#1076).
     """
     payload: dict = {"showFlash": {"level": level, "body": body}}
+    if sticky:
+        payload["showFlash"]["sticky"] = True
     if extra:
         payload.update(extra)
     return {"HX-Trigger": json.dumps(payload)}
@@ -112,13 +119,13 @@ def refused_delete(request: Request, url: str, flash_key: str, reason: str) -> R
 
     ``hx-confirm`` closes its dialog before the request goes out and htmx swaps no
     4xx, so a 409's reason would reach nobody. HTMX: a 204 (nothing is swapped)
-    with ``reason`` in a warning flash. ``flash.js`` writes that as HTML, so escape
+    with ``reason`` in a sticky warning flash. ``flash.js`` writes that as HTML, so escape
     DB-derived values in it. Any other client: a 303 to ``url``, the record's own
     page, carrying ``flash_key`` (``not_archived``, ``in_use``, ``already_archived``).
     Guarded by ``tests/api/admin/test_refused_deletes.py``.
     """
     if is_htmx(request):
-        return Response(status_code=204, headers=flash_trigger("warning", reason))
+        return Response(status_code=204, headers=flash_trigger("warning", reason, sticky=True))
     return RedirectResponse(with_flash(url, flash_key), status_code=303)
 
 

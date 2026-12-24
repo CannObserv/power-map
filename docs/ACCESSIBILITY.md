@@ -209,8 +209,9 @@ request ends, however it ends. No per-form work needed: `request-status.js`, loa
 
 - The text is one of these constants, never the response body, because `flash.js` writes HTML.
 - Focus stays on the control that sent the request, so it can be retried.
-- An `error` flash stays until it's dismissed, or until the same control succeeds. Every
-  other level leaves after four seconds.
+- An `error` flash stays until it's dismissed, or until the same control succeeds. A
+  refused delete's warning stays until it's dismissed or another flash follows (#1076, 2.2.1).
+  Every other flash leaves after four seconds.
 - The same message shows once for failures within a second of each other, so an outage
   doesn't stack a flash per fragment.
 - A refusal the server expects is not a failure: answer 204, or `htmx_refusal`, with a

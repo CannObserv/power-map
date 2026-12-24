@@ -27,6 +27,8 @@ from src.api.admin.deps import (
 from src.api.main import app
 from tests.api.admin.conftest import AUTH_HEADERS
 
+STICKY = {"sticky": True}
+
 # Module-level client WITHOUT `with` → no lifespan → no app pool. The sync
 # unit tests below never touch the DB (auth/redirect/helper logic only).
 _client = TestClient(app, raise_server_exceptions=False)
@@ -185,11 +187,12 @@ def test_form_row_status_non_htmx_error_keeps_the_4xx():
 
 
 def test_refused_delete_htmx_is_204_with_the_reason():
-    """htmx swaps nothing on a 204, so the row or page stays as it was (#1076)."""
+    """htmx swaps nothing on a 204, so the row or page stays as it was (#1076). The
+    reason stays too: one naming five events takes longer to read than a flash lasts."""
     r = refused_delete(_headers_req({"HX-Request": "true"}), "/admin/x/1/", "in_use", "Why.")
     assert r.status_code == 204
     assert json.loads(r.headers["HX-Trigger"]) == {
-        "showFlash": {"level": "warning", "body": "Why."}
+        "showFlash": {"level": "warning", "body": "Why.", "sticky": True}
     }
 
 
@@ -204,6 +207,12 @@ def test_refused_delete_non_htmx_redirects_with_the_key():
 def test_flash_trigger_returns_hx_trigger_header():
     headers = flash_trigger("success", "Saved.")
     assert "HX-Trigger" in headers
+
+
+def test_flash_trigger_is_sticky_only_on_request():
+    """#1076: ``sticky`` keeps a flash up past flash.js's four seconds."""
+    sent = [json.loads(flash_trigger("warning", "x", **kw)["HX-Trigger"]) for kw in ({}, STICKY)]
+    assert [s["showFlash"].get("sticky") for s in sent] == [None, True]
 
 
 def test_flash_trigger_value_is_valid_json():
