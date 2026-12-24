@@ -49,29 +49,43 @@ def _raises_409(node: ast.AST) -> bool:
     )
 
 
+def _calls_htmx_reaches(fn: ast.AST) -> list[ast.Call]:
+    """The calls in ``fn``, less those inside ``if not is_htmx(request):``."""
+    exempt = {
+        id(sub)
+        for guard in ast.walk(fn)
+        if isinstance(guard, ast.If) and ast.unparse(guard.test) == "not is_htmx(request)"
+        for stmt in guard.body
+        for sub in ast.walk(stmt)
+    }
+    return [n for n in ast.walk(fn) if isinstance(n, ast.Call) and id(n) not in exempt]
+
+
 def _bare_409s(source: str, label: str) -> list[str]:
     """``<label>::<handler>::L<line>`` for each 409 a delete handler can send htmx.
 
-    One inside ``if not is_htmx(request):`` never reaches a button.
+    One inside ``if not is_htmx(request):`` never reaches a button. The handler's
+    calls to functions in the same file are followed, however deep.
     """
+    tree = ast.parse(source)
+    defs: dict[str, list[ast.AST]] = {}
+    for fn in ast.walk(tree):
+        if isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef):
+            defs.setdefault(fn.name, []).append(fn)
+
     offenders = []
-    for fn in ast.walk(ast.parse(source)):
-        if not isinstance(fn, ast.AsyncFunctionDef):
+    for handler in (fn for fns in defs.values() for fn in fns):
+        if not any(ast.unparse(d).startswith("router.delete(") for d in handler.decorator_list):
             continue
-        if not any(ast.unparse(d).startswith("router.delete(") for d in fn.decorator_list):
-            continue
-        exempt = {
-            id(sub)
-            for guard in ast.walk(fn)
-            if isinstance(guard, ast.If) and ast.unparse(guard.test) == "not is_htmx(request)"
-            for stmt in guard.body
-            for sub in ast.walk(stmt)
-        }
-        offenders += [
-            f"{label}::{fn.name}::L{n.lineno}"
-            for n in ast.walk(fn)
-            if _raises_409(n) and id(n) not in exempt
-        ]
+        queue, seen = [handler], {id(handler)}
+        while queue:
+            for call in _calls_htmx_reaches(queue.pop()):
+                if _raises_409(call):
+                    offenders.append(f"{label}::{handler.name}::L{call.lineno}")
+                elif isinstance(call.func, ast.Name):
+                    called = [d for d in defs.get(call.func.id, []) if id(d) not in seen]
+                    seen |= {id(d) for d in called}
+                    queue += called
     return offenders
 
 
@@ -96,6 +110,25 @@ def test_no_delete_route_sends_htmx_a_409():
 )
 def test_sweep_sees_a_409_htmx_can_get(body, count):
     source = f"@router.delete('/x/')\nasync def h(request):\n    {body}\n"
+    assert len(_bare_409s(source, "s")) == count
+
+
+@pytest.mark.parametrize(
+    ("call", "count"),
+    [
+        ("await outer(request)", 1),  # two helpers deep
+        ("if not is_htmx(request):\n        await outer(request)", 0),
+        ("await other(request)", 0),
+    ],
+)
+def test_sweep_follows_same_file_helpers(call, count):
+    """CR 2: the embedding routes' lost-race 409 was raised by a helper."""
+    source = (
+        "def inner():\n    raise HTTPException(status_code=409)\n"
+        "async def outer(request):\n    inner()\n    await outer(request)\n"
+        "async def other(request):\n    pass\n"
+        f"@router.delete('/x/')\nasync def h(request):\n    {call}\n"
+    )
     assert len(_bare_409s(source, "s")) == count
 
 
