@@ -1508,9 +1508,24 @@ _IN_MAIN = "() => document.getElementById('main-content').contains(document.acti
 _PEOPLE_LINK = '.admin-sidebar a[href="/admin/people/"]'
 
 
+async def _change_page(page, action, url_test) -> None:
+    """Run ``action``, then wait for the boosted swap itself to settle.
+
+    ``_swap`` takes the first settle, which can be the old page's own dup badge.
+    """
+    await page.evaluate(
+        """() => { window.__pageSettled = false;
+                   document.addEventListener('htmx:afterSettle',
+                     (e) => { if (e.detail.boosted) window.__pageSettled = true; }); }"""
+    )
+    await action()
+    await page.wait_for_url(url_test, timeout=10_000)
+    await page.wait_for_function("() => window.__pageSettled", timeout=10_000)
+
+
 async def _go_to_people(page) -> None:
     """Follow the sidebar's People link, a boosted page change."""
-    await _swap(page, lambda: page.click(_PEOPLE_LINK), re.compile(r"/admin/people/$"))
+    await _change_page(page, lambda: page.click(_PEOPLE_LINK), re.compile(r"/admin/people/$"))
 
 
 @pytest.mark.parametrize(("how", "ring"), [("keyboard", "solid 2px"), ("mouse", None)])
@@ -1520,7 +1535,9 @@ async def test_page_change_focuses_the_heading(live_server, seeded_ids, page, ho
     page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/")
     if how == "keyboard":
         await page.focus(_PEOPLE_LINK)
-        await _swap(page, lambda: page.keyboard.press("Enter"), re.compile(r"/admin/people/$"))
+        await _change_page(
+            page, lambda: page.keyboard.press("Enter"), re.compile(r"/admin/people/$")
+        )
     else:
         await _go_to_people(page)
     assert await page.evaluate(_FOCUSED) == "h1: People"
@@ -1554,7 +1571,7 @@ async def test_whole_page_filter_focuses_the_heading(live_server, seeded_ids, pa
     field that sent it has no id to restore focus by."""
     page, _ = await goto_with_retry(page, f"{live_server}/admin/activity/requests/")
     await page.fill('input[name="q"]', "people")
-    await _swap(page, lambda: page.keyboard.press("Enter"), re.compile(r"[?&]q=people"))
+    await _change_page(page, lambda: page.keyboard.press("Enter"), re.compile(r"[?&]q=people"))
     assert await page.evaluate(_FOCUSED) == "h1: API Requests"
 
 
@@ -1577,7 +1594,7 @@ async def test_refused_form_keeps_the_field(live_server, seeded_ids, page, sende
                     f.elements.end_date.value = '2021-01-01'; }"""
     )
     await form.locator(sender).focus()
-    await _swap(page, lambda: page.keyboard.press("Enter"), re.compile(r"/new/$"))
+    await _change_page(page, lambda: page.keyboard.press("Enter"), re.compile(r"/new/$"))
     assert await page.locator('#main-content [role="alert"]').count() == 1
     assert await page.evaluate(_FOCUSED) == lands_on
 
