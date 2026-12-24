@@ -176,12 +176,9 @@ _FOCUS_REACH_JS = """
 """
 
 
-async def test_focus_is_never_hidden_under_sticky_chrome(live_server, seeded_ids, page):
-    """WCAG 2.4.11 (#1058): Tab, then Shift+Tab, through a list too tall for the
-    window. The sticky pagination bar and table head must never cover the focused
-    control whole; `.admin-main`'s scroll padding keeps it clear."""
-    await page.set_viewport_size({"width": 1280, "height": 420})
-    page, _ = await goto_with_retry(page, live_server + "/admin/role-assignments/")
+async def _assert_focus_never_hidden(page, *, min_stops: int) -> None:
+    """Tab, then Shift+Tab, through the page: no focused control may be wholly
+    covered (WCAG 2.4.11, #1058). The page must overflow, or nothing could be."""
     main = page.locator(".admin-main")
     overflow = await main.evaluate("(m) => m.scrollHeight - m.clientHeight")
     assert overflow > 0, "the list fits the window, so nothing can hide focus"
@@ -195,5 +192,21 @@ async def test_focus_is_never_hidden_under_sticky_chrome(live_server, seeded_ids
             stops += 1
             if state["reached"] == 0:
                 hidden.append(f"{key}: {state['el']} is under {state['over']}")
-    assert stops > 40, f"only {stops} focus stops: the page did not render its controls"
+    assert stops >= min_stops, f"only {stops} focus stops: the page did not render its controls"
     assert not hidden, "focus hidden under sticky chrome (2.4.11):\n  " + "\n  ".join(hidden)
+
+
+async def test_focus_is_never_hidden_under_sticky_chrome(live_server, seeded_ids, page):
+    """The sticky table head and pagination bar: `.admin-main`'s scroll padding
+    keeps the focused control clear of both."""
+    await page.set_viewport_size({"width": 1280, "height": 420})
+    page, _ = await goto_with_retry(page, live_server + "/admin/role-assignments/")
+    await _assert_focus_never_hidden(page, min_stops=80)
+
+
+async def test_focus_is_never_hidden_under_the_merge_bar(live_server, seeded_ids, page):
+    """The merge bar is fixed over the end of the page, so the footer needs room
+    below it to scroll clear."""
+    await page.set_viewport_size({"width": 1280, "height": 420})
+    page = await _enter_people_merge_mode(page, live_server, seeded_ids)
+    await _assert_focus_never_hidden(page, min_stops=40)
