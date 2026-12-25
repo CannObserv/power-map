@@ -62,6 +62,11 @@ Playwright's ``route``, so nothing is written: every failure is said once, in
 text, ``aria-busy`` clears, focus stays put, and a refusal that flashes its own
 warning gains no second message. The fast tier is ``tests/js/request-status.test.js``.
 
+The page-focus tests (#1073) follow boosted links and forms: focus lands on the new
+page's ``h1``, ringed for a keyboard user only, unless htmx already restored it to a
+field on the page. Region swaps, Back and the skip link behave as before; a failed
+link is ``test_failed_load_says_so``. The fast tier is ``tests/js/page-focus.test.js``.
+
 Every navigation goes through ``goto_with_retry`` (#436) — a bounded retry on
 Chromium renderer crashes, which this VM produces on ~1% of navigations.
 
@@ -1491,3 +1496,148 @@ async def test_merge_modal_shows_its_own_error(
     assert await page.locator("[aria-busy]").count() == 0
     assert await page.evaluate("(s) => document.activeElement.matches(s)", button)
     await axe_check(page, "people list — merge preview modal, failed request")
+
+
+# --- Focus after a boosted page change (#1073) -------------------------------
+
+_FOCUSED = """() => { const e = document.activeElement;
+    return e.tagName === 'H1' ? 'h1: ' + e.textContent.trim() : e.id || e.tagName; }"""
+_RING = """() => { const s = getComputedStyle(document.activeElement);
+    return s.outlineStyle === 'none' ? null : s.outlineStyle + ' ' + s.outlineWidth; }"""
+_IN_MAIN = "() => document.getElementById('main-content').contains(document.activeElement)"
+_PEOPLE_LINK = '.admin-sidebar a[href="/admin/people/"]'
+
+
+async def _change_page(page, action, url_test) -> None:
+    """Run ``action``, then wait for the boosted swap itself to settle.
+
+    ``_swap`` takes the first settle, which can be the old page's own dup badge.
+    """
+    await page.evaluate(
+        """() => { window.__pageSettled = false;
+                   document.addEventListener('htmx:afterSettle',
+                     (e) => { if (e.detail.boosted) window.__pageSettled = true; }); }"""
+    )
+    await action()
+    await page.wait_for_url(url_test, timeout=10_000)
+    await page.wait_for_function("() => window.__pageSettled", timeout=10_000)
+
+
+async def _go_to_people(page) -> None:
+    """Follow the sidebar's People link, a boosted page change."""
+    await _change_page(page, lambda: page.click(_PEOPLE_LINK), re.compile(r"/admin/people/$"))
+
+
+@pytest.mark.parametrize(("how", "ring"), [("keyboard", "solid 2px"), ("mouse", None)])
+async def test_page_change_focuses_the_heading(live_server, seeded_ids, page, how, ring):
+    """The heading takes focus, so a screen reader reads it and Tab goes on into the
+    page. Only a keyboard user sees the ring."""
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/")
+    if how == "keyboard":
+        await page.focus(_PEOPLE_LINK)
+        await _change_page(
+            page, lambda: page.keyboard.press("Enter"), re.compile(r"/admin/people/$")
+        )
+    else:
+        await _go_to_people(page)
+    assert await page.evaluate(_FOCUSED) == "h1: People"
+    assert await page.evaluate(_RING) == ring
+    await axe_check(page, f"people list — heading focused by {how}")
+    await page.keyboard.press("Tab")
+    assert await page.evaluate(_IN_MAIN)
+
+
+async def test_page_change_from_the_mobile_menu_focuses_the_heading(live_server, seeded_ids, page):
+    """Closing the menu focuses its button, and htmx restores that on the new page."""
+    await page.set_viewport_size({"width": 390, "height": 800})
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/")
+    await page.click("#nav-toggle")
+    await _go_to_people(page)
+    assert await page.evaluate(_FOCUSED) == "h1: People"
+
+
+async def test_skip_link_works_after_a_page_change(live_server, seeded_ids, page):
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/")
+    await _go_to_people(page)
+    await page.focus(".skip-link")
+    await page.keyboard.press("Enter")
+    await page.wait_for_url(re.compile(r"#main-content$"), timeout=5_000)
+    await page.keyboard.press("Tab")
+    assert await page.evaluate(_IN_MAIN)
+
+
+async def test_whole_page_filter_focuses_the_heading(live_server, seeded_ids, page):
+    """API Requests filters with a boosted form: the whole page is replaced, and the
+    field that sent it has no id to restore focus by."""
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/activity/requests/")
+    await page.fill('input[name="q"]', "people")
+    await _change_page(page, lambda: page.keyboard.press("Enter"), re.compile(r"[?&]q=people"))
+    assert await page.evaluate(_FOCUSED) == "h1: API Requests"
+
+
+@pytest.mark.parametrize(
+    ("sender", "lands_on"),
+    [("#start_date", "start_date"), ("button[type=submit]", "h1: New Role Assignment")],
+)
+async def test_refused_form_keeps_the_field(live_server, seeded_ids, page, sender, lands_on):
+    """A refused save renders the form again with a 200. Sent from a field, focus stays
+    on that field; sent from the button, which has no id, it goes to the heading."""
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/role-assignments/new/")
+    form = page.locator("#main-content form")
+    await form.locator('[name="person_id"]').select_option(seeded_ids["person_id"])
+    await form.locator('[name="role_id"]').select_option(seeded_ids["role_id"])
+    # The page's own script keeps "current" and an end date apart; the server refuses both.
+    await form.evaluate(
+        """(f) => { f.elements.is_current.checked = true;
+                    f.elements.start_date.value = '2020-01-01';
+                    f.elements.end_date.disabled = false;
+                    f.elements.end_date.value = '2021-01-01'; }"""
+    )
+    await form.locator(sender).focus()
+    await _change_page(page, lambda: page.keyboard.press("Enter"), re.compile(r"/new/$"))
+    assert await page.locator('#main-content [role="alert"]').count() == 1
+    assert await page.evaluate(_FOCUSED) == lands_on
+
+
+async def test_region_swaps_leave_focus_alone(live_server, list_sort_rows, page):
+    """Sort, search and filter keep focus on their control. A pager link is replaced
+    with its region, so focus isn't kept, but the heading doesn't take it."""
+    page, _ = await goto_with_retry(page, f"{live_server}{_LIST_SORT_URL}")
+    await page.focus("#ra-sort-start")
+    await _swap(page, lambda: page.keyboard.press("Enter"), lambda u: _sort_of(u) == "start:asc")
+    assert await page.evaluate(_FOCUSED) == "ra-sort-start"
+
+    await page.focus("#ra-status-filter")
+    await _swap(
+        page, lambda: page.select_option("#ra-status-filter", "all"), re.compile(r"status=all")
+    )
+    assert await page.evaluate(_FOCUSED) == "ra-status-filter"
+
+    await _swap(page, lambda: page.fill('input[name="q"]', "Listsort P"), lambda u: "P" in u)
+    assert await page.evaluate("() => document.activeElement.name") == "q"
+
+    await page.focus('.pagination a:has-text("Next")')
+    await _swap(page, lambda: page.keyboard.press("Enter"), re.compile(r"[?&]page=2"))
+    assert not (await page.evaluate(_FOCUSED)).startswith("h1")
+
+
+@pytest.mark.parametrize("cached", [True, False])
+async def test_back_leaves_focus_alone(live_server, seeded_ids, page, cached):
+    """Back restores a page, from htmx's cache or from the server, and moves no focus."""
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/")
+    await _go_to_people(page)
+    assert await page.evaluate(_FOCUSED) == "h1: People"
+    if not cached:
+        await page.evaluate("sessionStorage.removeItem('htmx-history-cache')")
+    await page.evaluate(
+        """() => { window.__restored = null;
+                   document.addEventListener('htmx:historyRestore',
+                     (e) => { window.__restored = { miss: e.detail.cacheMiss === true }; },
+                     { once: true }); }"""
+    )
+    await page.go_back()
+    await page.wait_for_function("() => window.__restored", timeout=10_000)
+    await page.wait_for_timeout(100)  # a late focus move would have landed by now
+    assert await page.evaluate("() => window.__restored.miss") is not cached
+    assert await page.inner_text("h1") == "Organizations"
+    assert await page.evaluate(_FOCUSED) == "BODY"

@@ -269,3 +269,11 @@ def test_base_html_loads_request_status_js_once():
     assert base.count("/static/admin/request-status.js") == 1
     assert base.index("request-status.js") < base.index("</head>")
     assert "aria-busy" not in base
+
+
+def test_base_html_loads_page_focus_js_once():
+    """The focus move listens on document from <head> (#1073): in the body it would
+    bind again on every boosted navigation."""
+    base = _BASE_HTML_PATH.read_text()
+    assert base.count("/static/admin/page-focus.js") == 1
+    assert base.index("page-focus.js") < base.index("</head>")

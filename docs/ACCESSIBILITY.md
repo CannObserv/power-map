@@ -57,8 +57,7 @@ lowers its floor in the same commit.
 | 3.3.8 Accessible Authentication | Sign-in is exe.dev's, outside this repo |
 
 **Known gaps:** #1071 (320 px reflow, closed mobile sidebar), #1072 (field borders
-and focus), #1073 (focus after a boosted page change). Until they close, the admin
-doesn't fully meet the target.
+and focus), #1081 (archive and list paging drop focus). Until they close, the admin doesn't fully meet the target.
 
 ---
 
@@ -78,6 +77,29 @@ Use `:focus-visible` (not `:focus`):
 outline: 2px solid var(--color-border-focus);
 outline-offset: 2px;
 ```
+
+## Focus after a page change
+
+Admin links and full-page forms are boosted: htmx replaces the whole `<body>`, and the
+control that had focus goes with it (2.4.3). `page-focus.js`, loaded by `base.html`, then
+moves focus to the new page's `h1`, so a screen reader reads the page's name and Tab goes
+on into its content. No per-page work: give the page an `h1` (#1073).
+
+| After | Focus |
+|---|---|
+| A boosted link or form, a whole-page filter or pager included | The `h1`, or the target of the link's `#fragment` |
+| A refused form that renders again, sent from a field with an `id` | That field: htmx restores it, and the script leaves it |
+| An `hx-get` region swap: sort, search, filter, paging | Not moved by the script. A control keeps it if it's outside the region or has an `id` |
+| Back, or a request that failed | Not moved by the script |
+
+The script sets `tabindex="-1"`, so the `h1` never joins the Tab order. Its ring shows to a
+keyboard user and not after a mouse click (`:focus-visible`). `document.title` is htmx's to
+set, and nothing else announces the change: a live region would say the name twice.
+
+**Not covered (#1081):** an `HX-Location` answer (archive, unarchive) swaps the page without
+boost, and a region's pager link goes with its region. Both leave focus on `<body>`.
+
+Guards: `tests/js/page-focus.test.js` and the #1073 cases in `test_browser_smoke.py`.
 
 ## Icon-only buttons
 
