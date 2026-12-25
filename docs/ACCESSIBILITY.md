@@ -57,7 +57,7 @@ lowers its floor in the same commit.
 | 3.3.8 Accessible Authentication | Sign-in is exe.dev's, outside this repo |
 
 **Known gaps:** #1071 (320 px reflow, closed mobile sidebar), #1072 (field borders
-and focus). Until they close, the admin doesn't fully meet the target.
+and focus), #1081 (archive and list paging drop focus). Until they close, the admin doesn't fully meet the target.
 
 ---
 
@@ -96,7 +96,8 @@ The script sets `tabindex="-1"`, so the `h1` never joins the Tab order. Its ring
 keyboard user and not after a mouse click (`:focus-visible`). `document.title` is htmx's to
 set, and nothing else announces the change: a live region would say the name twice.
 
-**Not covered:** an `HX-Location` answer (archive, unarchive) swaps the page without boost.
+**Not covered (#1081):** an `HX-Location` answer (archive, unarchive) swaps the page without
+boost, and a region's pager link goes with its region. Both leave focus on `<body>`.
 
 Guards: `tests/js/page-focus.test.js` and the #1073 cases in `test_browser_smoke.py`.
 
