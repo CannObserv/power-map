@@ -185,7 +185,7 @@ async def test_admin_full_page_reflows(path, live_server, seeded_ids, page):
     await _assert_reflows(page, url)
     # Skipped: a table with no control in it scrolls from the keyboard in Chromium and
     # Firefox, which focus a scroll container themselves, but not in Safari. That needs
-    # a script, and is a known gap in docs/ACCESSIBILITY.md.
+    # a script: #1088.
     await axe_check(page, f"{url} at 320 px", skip=("scrollable-region-focusable",))
 
 
