@@ -9,7 +9,7 @@
 <div class="page-header"><h1>Request #{{ row.id }}</h1></div>
 
 <div class="entity-card" style="margin-bottom:var(--space-5)">
-  <table class="data-table">
+  <table class="data-table data-table--facts">
     <tbody>
       <tr><th scope="row">Time (UTC)</th><td>{{ row.occurred_at.strftime('%Y-%m-%d %H:%M:%S.%f') }}</td></tr>
       <tr><th scope="row">Request</th><td><code>{{ row.method }} {{ row.path }}</code></td></tr>

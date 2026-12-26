@@ -49,6 +49,7 @@ lowers its floor in the same commit.
 
 | Criterion | Here |
 |---|---|
+| 1.4.10 Reflow | Nothing scrolls sideways at 320 px but a table in its wrapper. Browser tier (§ Reflow) |
 | 2.4.11 Focus Not Obscured | `.admin-main`'s `scroll-padding-block` clears the sticky table head, pagination and merge bars. Interaction tier |
 | 2.5.7 Dragging Movements | Nothing drags. Name parts reorder with buttons. Manual |
 | 2.5.8 Target Size | axe `target-size`, 24 px. `.btn` and text fields are 44 px high |
@@ -56,8 +57,9 @@ lowers its floor in the same commit.
 | 3.3.7 Redundant Entry | Manual, on any flow of more than one step |
 | 3.3.8 Accessible Authentication | Sign-in is exe.dev's, outside this repo |
 
-**Known gaps:** #1071 (320 px reflow, closed mobile sidebar), #1072 (field borders
-and focus), #1081 (archive and list paging drop focus). Until they close, the admin doesn't fully meet the target.
+**Known gaps:** #1072 (field borders and focus), #1081 (archive and list paging drop
+focus), and a table with no control in it, which can't be scrolled from the keyboard in
+Safari (2.1.1). Until they close, the admin doesn't fully meet the target.
 
 ---
 
@@ -100,6 +102,29 @@ set, and nothing else announces the change: a live region would say the name twi
 boost, and a region's pager link goes with its region. Both leave focus on `<body>`.
 
 Guards: `tests/js/page-focus.test.js` and the #1073 cases in `test_browser_smoke.py`.
+
+## Reflow
+
+At 320 CSS px, a 1280 px window at 400% zoom, a page scrolls down only (1.4.10, #1071).
+`.admin-main` scrolls by itself, so the document can read 320 px while `main` is wider:
+check both.
+
+- **A data table** goes in a `.table-wrapper` and scrolls inside it. A `table-layout: fixed`
+  table also takes a `min-width`, or its last flexible column collapses and prints over the
+  next. Label and value pairs take `.data-table--facts`, and wrap instead.
+- **A row of controls** wraps. The narrow CSS does this for `.pagination`, `.merge-bar` and any
+  inline `display:flex` outside a table, so write that style without a space.
+- **A value with no break point** (URL, id, email) wraps in an `h1`, a `.detail-grid dd` and
+  the breadcrumb. Anywhere else, give it `overflow-wrap: anywhere`.
+- **The top bar's height varies** once it wraps, so nothing may be placed by `--topbar-h`.
+  A window that is short as well (480 px or less) scrolls the bar, pager and merge bar away with the page.
+
+**The off-canvas menu** (768 px and below) is `visibility: hidden` while closed, so it takes no
+Tab and isn't read (2.4.3, 4.1.2). `visibility` stays out of the open state's `transition`:
+with reduced motion the menu would still be hidden when `open()` moves focus into it.
+
+Guards: `test_a11y_browser.py::test_admin_full_page_reflows` over every full page, the two tests
+after it, and the #1071 cases in `test_browser_smoke.py`. They don't open edit rows or modals.
 
 ## Icon-only buttons
 

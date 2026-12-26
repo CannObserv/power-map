@@ -46,7 +46,7 @@
     </div>
     <div class="overlay-slot-host" hx-get="/admin/_overlay/organization/{{ org.id }}/legal_name/" hx-trigger="load, refreshOverlay from:body" hx-target="this" hx-swap="innerHTML" hx-disinherit="hx-target hx-swap"></div>
     <div class="table-wrapper">
-      <table id="names-table" class="data-table" style="table-layout:fixed">
+      <table id="names-table" class="data-table" style="table-layout:fixed;min-width:42rem">
         <thead><tr><th scope="col">Name</th><th scope="col" style="text-align:right;width:5rem">Type</th><th scope="col" style="text-align:right;width:11rem">Effective</th><th scope="col" style="text-align:right;width:6rem">Canonical</th><th scope="col" style="width:9rem"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {% include "admin/orgs/partials/_name_rows.html" %}
@@ -66,7 +66,7 @@
     </div>
     <div class="overlay-slot-host" hx-get="/admin/_overlay/organization/{{ org.id }}/acronym/" hx-trigger="load, refreshOverlay from:body" hx-target="this" hx-swap="innerHTML" hx-disinherit="hx-target hx-swap"></div>
     <div class="table-wrapper">
-      <table id="acronyms-table" class="data-table" style="table-layout:fixed">
+      <table id="acronyms-table" class="data-table" style="table-layout:fixed;min-width:26rem">
         <thead><tr><th scope="col">Acronym</th><th scope="col" style="text-align:right;width:6rem">Canonical</th><th scope="col" style="width:9rem"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {% include "admin/orgs/partials/_acronym_rows.html" %}

@@ -7,6 +7,7 @@
 </div>
 {% endif %}
 <form id="split-form" hx-post="/admin/roles/{{ role.id }}/split/" hx-target="#split-region" hx-disabled-elt="find button[type=submit]">
+  <div class="table-wrapper">
   <table class="data-table">
     <thead><tr><th scope="col">Title</th><th scope="col">Type</th></tr></thead>
     <tbody>
@@ -25,6 +26,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   <div class="btn-group" style="margin-top:var(--space-4)">
     <button type="button" class="btn btn--secondary"
             hx-get="/admin/roles/{{ role.id }}/split/preview/" hx-include="#split-form"

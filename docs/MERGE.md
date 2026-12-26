@@ -192,7 +192,7 @@ A fixed-position page overlay for bulk-select-and-merge on tables with potential
 
 > **Same-org predicate (#251):** role merge is org-scoped (route `/admin/orgs/{org}/roles/{winner}/merge/{loser}/`, unique per `(organization_id, lower(title))`), but the Roles **list** is cross-org. So `roles-merge.js` supplies `groupAttr: 'orgId'` (the factory captures each row's `data-org-id` into the selection entry's `.group`) and `canMerge: (a, b) => a.group === b.group`. When two selected roles span different orgs the factory shows `cannotMergeLabel` ("Roles must be in the same organization to merge") and leaves both Keep buttons disabled — no preview `hx-get` is wired, so a doomed cross-org pair can't even open the modal. `buildPreviewUrl` reads the shared org from the winner entry's `.group`. People / Orgs omit these keys and are unaffected (always-mergeable).
 
-> **Positioning:** `.merge-bar` is `position: fixed; bottom: 3rem; left: var(--sidebar-w); right: 0` — a full-width overlay above the sticky pagination, not a block contained by its parent element. It is placed inside `table-wrapper` in the DOM for logical proximity only; the containing block has no effect on layout.
+> **Positioning:** `.merge-bar` is `position: fixed; bottom: 3rem; left: var(--sidebar-w); right: 0` — a full-width overlay above the sticky pagination. Its place inside `table-wrapper` in the DOM matters only in a narrow, short window (400% zoom, #1071), where it is `static`, below the list.
 
 ### Required DOM structure
 

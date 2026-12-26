@@ -37,7 +37,7 @@
               hx-vals='{{ {"field": "role_type", "action": "accept", "role_type": i.jev, "source": "jev", "page": page, "page_size": page_size} | tojson }}'
               hx-target="#review-region" hx-disabled-elt="this">Accept AI</button>
       {% endif %}
-      <select id="review-type-{{ i.role_id }}" name="role_type" aria-label="Type for {{ name }}" style="max-width:12rem">
+      <select id="review-type-{{ i.role_id }}" name="role_type" aria-label="Type for {{ name }}" style="max-width:12rem;min-height:44px">
         <option value="" selected>Choose a type…</option>
         {% for k in kinds %}
         <option value="{{ k.slug }}">{{ k.display_name }}</option>

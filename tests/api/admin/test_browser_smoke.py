@@ -67,6 +67,11 @@ page's ``h1``, ringed for a keyboard user only, unless htmx already restored it 
 field on the page. Region swaps, Back and the skip link behave as before; a failed
 link is ``test_failed_load_says_so``. The fast tier is ``tests/js/page-focus.test.js``.
 
+The narrow-window tests (#1071) hold the off-canvas menu to its states: closed, it
+takes no Tab and is out of the accessibility tree; open, focus is on its first link,
+clear of the top bar, with reduced motion too. A full pager and the merge bar fit
+320 px. The page-by-page reflow sweep is ``test_a11y_browser.py``.
+
 Every navigation goes through ``goto_with_retry`` (#436) — a bounded retry on
 Chromium renderer crashes, which this VM produces on ~1% of navigations.
 
@@ -1641,3 +1646,98 @@ async def test_back_leaves_focus_alone(live_server, seeded_ids, page, cached):
     assert await page.evaluate("() => window.__restored.miss") is not cached
     assert await page.inner_text("h1") == "Organizations"
     assert await page.evaluate(_FOCUSED) == "BODY"
+
+
+# --- The shell in a narrow window (#1071) ------------------------------------
+
+_PHONE = {"width": 390, "height": 800}
+_NARROW = {"width": 320, "height": 800}
+_IN_SIDEBAR = "() => document.getElementById('admin-sidebar').contains(document.activeElement)"
+# Can a hit test at the focused element's middle reach it, or is something on top?
+_FOCUS_ON_TOP = """() => { const e = document.activeElement, r = e.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && e.contains(hit); }"""
+
+
+async def _tab_stops_in_sidebar(page, presses: int) -> int:
+    """Tab from the skip link; how many of the next ``presses`` stops the sidebar takes."""
+    await page.focus(".skip-link")
+    taken = 0
+    for _ in range(presses):
+        await page.keyboard.press("Tab")
+        taken += await page.evaluate(_IN_SIDEBAR)
+    assert await page.evaluate(_IN_MAIN), "Tab never got past the shell"
+    return taken
+
+
+def _menu(page):
+    """The main navigation as the accessibility tree has it: absent while hidden."""
+    return page.get_by_role("navigation", name="Main navigation")
+
+
+async def test_closed_mobile_menu_takes_no_tab(live_server, seeded_ids, page):
+    """The closed menu is only off screen to the eye unless it's hidden for everyone:
+    before #1071 focus vanished into it for 18 stops."""
+    await page.set_viewport_size(_PHONE)
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/")
+    assert await _tab_stops_in_sidebar(page, 10) == 0
+    assert await _menu(page).count() == 0
+
+
+async def test_desktop_sidebar_takes_tab(live_server, seeded_ids, page):
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/")
+    links = await page.locator("#admin-sidebar a").count()
+    assert links >= 18
+    assert await _tab_stops_in_sidebar(page, links + 8) == links
+    assert await _menu(page).count() == 1
+
+
+@pytest.mark.parametrize("motion", ["no-preference", "reduce"])
+async def test_mobile_menu_opens_on_its_first_link(live_server, seeded_ids, page, motion):
+    """Opened on the page with the tallest top bar, the menu starts below the bar.
+    With reduced motion a transition on ``visibility`` would refuse the focus."""
+    await page.emulate_media(reduced_motion=motion)
+    await page.set_viewport_size(_NARROW)
+    url = f"{live_server}/admin/role-assignments/{seeded_ids['assignment_id']}/"
+    page, _ = await goto_with_retry(page, url)
+    await page.focus("#nav-toggle")
+    await page.keyboard.press("Enter")
+    toggle = page.locator("#nav-toggle")
+    assert await toggle.get_attribute("aria-expanded") == "true"
+    first = page.locator("#admin-sidebar a").first
+    assert await first.evaluate("(a) => a === document.activeElement")
+    await page.wait_for_timeout(400)  # the slide is 220 ms
+    assert await page.evaluate(_FOCUS_ON_TOP), "the menu's first link is under the top bar"
+    assert await _menu(page).count() == 1
+
+    await page.keyboard.press("Escape")
+    assert await toggle.get_attribute("aria-expanded") == "false"
+    assert await page.evaluate(_FOCUSED) == "nav-toggle"
+    await page.wait_for_timeout(400)
+    await page.keyboard.press("Tab")
+    assert not await page.evaluate(_IN_SIDEBAR)
+    assert await _menu(page).count() == 0
+
+
+# Each control's box against the window: a fixed bar that overflows can't be scrolled to.
+_OFF_SCREEN = """(sel) => [...document.querySelectorAll(sel)].filter((e) => {
+    const r = e.getBoundingClientRect();
+    return r.width && (r.left < -0.5 || r.right > document.documentElement.clientWidth + 0.5);
+  }).map((e) => e.textContent.trim())"""
+
+
+async def test_pager_fits_a_narrow_window(live_server, list_sort_rows, page):
+    """The seeded lists have one page, so the sweep never sees a pager's links."""
+    await page.set_viewport_size(_NARROW)
+    page, _ = await goto_with_retry(page, f"{live_server}{_LIST_SORT_URL}")
+    assert await page.locator(".pagination .btn").count() >= 4
+    assert await page.evaluate(_OFF_SCREEN, ".pagination > *") == []
+    main = "() => { const m = document.getElementById('main-content');"
+    assert await page.evaluate(main + " return m.scrollWidth - m.clientWidth; }") <= 0
+
+
+async def test_merge_bar_fits_a_narrow_window(live_server, seeded_ids, page):
+    await page.set_viewport_size(_NARROW)
+    page = await _select_people_to_merge(page, live_server, seeded_ids)
+    assert await page.locator("#people-merge-bar .btn:visible").count() == 2
+    assert await page.evaluate(_OFF_SCREEN, "#people-merge-bar > *") == []
