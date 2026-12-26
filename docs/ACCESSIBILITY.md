@@ -114,7 +114,7 @@ check both.
   table also takes a `min-width`, or its last flexible column collapses and prints over the
   next. Label and value pairs take `.data-table--facts`, and wrap instead.
 - **A row of controls** wraps. The narrow CSS does this for `.pagination`, `.merge-bar` and any
-  inline `display:flex` outside a table, so write that style without a space.
+  inline `display:flex` outside a table, with or without a space.
 - **A value with no break point** (URL, id, email) wraps in an `h1`, a `.detail-grid dd` and
   the breadcrumb. Anywhere else, give it `overflow-wrap: anywhere`.
 - **The top bar's height varies** once it wraps, so nothing may be placed by `--topbar-h`.

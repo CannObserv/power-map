@@ -250,6 +250,27 @@ async def test_an_open_row_form_reflows(path, live_server, seeded_ids, page):
         await _assert_reflows(page, form)
 
 
+async def test_a_row_a_script_restyled_still_wraps(live_server, seeded_ids, page):
+    """Setting any inline style makes the browser rewrite the attribute as
+    `display: flex`, with a space, and the narrow CSS has to match that as well."""
+    await page.set_viewport_size(_NARROW)
+    path = "/admin/orgs/{org_id}/"
+    page, _ = await goto_with_retry(
+        page, live_server + path.format_map(param_values(path, seeded_ids))
+    )
+    got = await page.evaluate(
+        """() => {
+          const row = [...document.querySelectorAll('#main-content [style*="display:flex"]')]
+            .find((e) => !e.closest('.table-wrapper') && !e.style.flexWrap);
+          row.style.display = 'none';
+          row.style.display = 'flex';
+          return [row.getAttribute('style'), getComputedStyle(row).flexWrap];
+        }"""
+    )
+    assert "display: flex" in got[0], got
+    assert got[1] == "wrap", got
+
+
 async def test_a_zoomed_window_is_not_all_top_bar(live_server, seeded_ids, page):
     """At 400% zoom the window is short too: a pinned bar would leave no room for the
     page, so it scrolls away with it."""

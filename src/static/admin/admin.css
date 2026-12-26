@@ -201,7 +201,8 @@ a:hover { color: var(--color-brand-hover); }
   .admin-sidebar { grid-area: 2 / 1; position: relative; justify-self: start; width: 260px; z-index: 300; transform: translateX(-100%); visibility: hidden; transition: transform 0.22s ease, visibility 0s 0.22s; }
   .admin-sidebar.is-open { transform: translateX(0); visibility: visible; transition: transform 0.22s ease; }
   .admin-main { grid-area: 2 / 1; padding: var(--space-4); }
-  .admin-main [style*="display:flex"]:not(.table-wrapper *) { flex-wrap: wrap; }
+  /* With a space too: how the browser writes a style a script has set. */
+  .admin-main :is([style*="display:flex"], [style*="display: flex"]):not(.table-wrapper *) { flex-wrap: wrap; }
 }
 /* The icon alone; the name stays in the link for a screen reader. */
 @media (max-width: 480px) {
