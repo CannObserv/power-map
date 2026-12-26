@@ -146,9 +146,10 @@ a:hover { color: var(--color-brand-hover); }
   .noscript-banner { background: #422006; color: #fde68a; border-bottom-color: #713f12; }
 }
 
-.admin-layout { display: grid; grid-template-columns: var(--sidebar-w) 1fr; grid-template-rows: auto 1fr; height: 100dvh; }
+.admin-layout { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); grid-template-rows: auto 1fr; height: 100dvh; }
 .admin-topbar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-5); background: var(--color-surface-1); border-bottom: 1px solid var(--color-border); gap: var(--space-4); min-height: var(--topbar-h); }
 .admin-topbar__brand { font-weight: 700; font-size: var(--font-size-lg); color: var(--color-text); text-decoration: none; display: flex; align-items: center; gap: var(--space-2); }
+.admin-topbar .breadcrumb { min-width: 0; overflow-wrap: anywhere; }
 .admin-topbar__brand-icon { height: 28px; width: 28px; flex-shrink: 0; }
 .admin-topbar__user { display: flex; align-items: center; gap: var(--space-3); font-size: var(--font-size-sm); color: var(--color-text-muted); }
 .admin-sidebar { background: var(--color-sidebar-bg); padding: var(--space-5) 0; overflow-y: auto; border-inline-end: 1px solid var(--color-border); }
@@ -161,7 +162,7 @@ a:hover { color: var(--color-brand-hover); }
 .admin-sidebar__section-link:hover, .admin-sidebar__section-link[aria-current="page"] { background: var(--color-sidebar-hover-bg); color: var(--color-sidebar-text-active); border-left-color: var(--color-brand); }
 /* scroll-padding keeps a focused control clear of the sticky table head above and
    of the pagination and merge bars below (2.4.11, #1058). */
-.admin-main { padding: var(--space-6); overflow-y: auto; scroll-padding-block: 3.5rem 7.5rem; }
+.admin-main { padding: var(--space-6); overflow-y: auto; overflow-wrap: break-word; scroll-padding-block: 3.5rem 7.5rem; }
 .admin-footer { font-size: var(--font-size-sm); color: var(--color-text-muted); padding: var(--space-4); border-top: 1px solid var(--color-border); display: flex; align-items: center; justify-content: center; gap: var(--space-1); flex-wrap: wrap; }
 .admin-footer a { color: var(--color-text-muted); }
 .admin-footer a:hover { color: var(--color-brand); }
@@ -183,24 +184,47 @@ a:hover { color: var(--color-brand-hover); }
 .admin-nav-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 200; }
 .admin-nav-backdrop.is-visible { display: block; }
 
+/* Narrow windows, down to 320 px: 400% zoom of a 1280 px window (1.4.10, #1071;
+   docs/ACCESSIBILITY.md § Reflow). The top bar wraps, so its height varies: the
+   off-canvas menu shares main's grid cell and starts wherever the bar ends. */
 @media (max-width: 768px) {
-  .admin-layout { grid-template-columns: 1fr; }
-  .admin-topbar { position: relative; z-index: 400; }
+  .admin-layout { grid-template-columns: minmax(0, 1fr); }
+  .admin-topbar { position: relative; z-index: 400; flex-wrap: wrap; padding: var(--space-2) var(--space-4); gap: var(--space-2) var(--space-3); }
+  .admin-topbar .breadcrumb { flex: 1 1 10rem; }
+  .admin-topbar__user { margin-inline-start: auto; min-width: 0; }
+  .admin-topbar__user > span { min-width: 0; overflow-wrap: anywhere; }
   .admin-topbar__menu-toggle { display: inline-flex; align-items: center; justify-content: center; }
-  .admin-sidebar { position: fixed; top: var(--topbar-h); left: 0; bottom: 0; width: 260px; z-index: 300; transform: translateX(-100%); transition: transform 0.22s ease; }
-  .admin-sidebar.is-open { transform: translateX(0); }
-  .admin-main { padding: var(--space-4); }
-  .pagination--sticky { margin-left: calc(-1 * var(--space-4)); margin-right: calc(-1 * var(--space-4)); padding-left: var(--space-4); padding-right: var(--space-4); }
+  /* Closed, the menu is hidden once it has slid out: no Tab, not in the
+     accessibility tree. Open, `visibility` must stay out of `transition`: reduced
+     motion gives every listed property a duration, and focus() on a link that is
+     still hidden does nothing. */
+  .admin-sidebar { grid-area: 2 / 1; position: relative; justify-self: start; width: 260px; z-index: 300; transform: translateX(-100%); visibility: hidden; transition: transform 0.22s ease, visibility 0s 0.22s; }
+  .admin-sidebar.is-open { transform: translateX(0); visibility: visible; transition: transform 0.22s ease; }
+  .admin-main { grid-area: 2 / 1; padding: var(--space-4); }
+  /* With a space too: how the browser writes a style a script has set. */
+  .admin-main :is([style*="display:flex"], [style*="display: flex"]):not(.table-wrapper *) { flex-wrap: wrap; }
+}
+/* The icon alone; the name stays in the link for a screen reader. */
+@media (max-width: 480px) {
+  .admin-topbar__brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+/* Short as well as narrow (400% zoom again: 320 x 256): a pinned top bar, pager
+   or merge bar would leave no room for the page, so the document scrolls instead of main. */
+@media (max-width: 768px) and (max-height: 480px) {
+  .admin-layout { height: auto; min-height: 100dvh; }
+  .admin-main { overflow: visible; }
+  .admin-sidebar { position: sticky; top: 0; align-self: start; max-height: 100dvh; }
 }
 
-[dir="rtl"] .admin-layout { grid-template-columns: 1fr var(--sidebar-w); }
+[dir="rtl"] .admin-layout { grid-template-columns: minmax(0, 1fr) var(--sidebar-w); }
 [dir="rtl"] .merge-bar { left: 0; right: var(--sidebar-w); }
 [dir="rtl"] .admin-sidebar__link { border-left: none; border-right: 3px solid transparent; }
 [dir="rtl"] .admin-sidebar__link:hover, [dir="rtl"] .admin-sidebar__link[aria-current="page"] { border-right-color: var(--color-brand); }
 [dir="rtl"] .admin-sidebar__section-link { border-left: none; border-right: 3px solid transparent; }
 [dir="rtl"] .admin-sidebar__section-link:hover, [dir="rtl"] .admin-sidebar__section-link[aria-current="page"] { border-right-color: var(--color-brand); }
 @media (max-width: 768px) {
-  [dir="rtl"] .admin-sidebar { left: auto; right: 0; transform: translateX(100%); }
+  [dir="rtl"] .admin-layout { grid-template-columns: minmax(0, 1fr); }
+  [dir="rtl"] .admin-sidebar { transform: translateX(100%); }
   [dir="rtl"] .admin-sidebar.is-open { transform: translateX(0); }
 }
 
@@ -210,7 +234,7 @@ a:hover { color: var(--color-brand-hover); }
 .admin-topbar .breadcrumb { margin-bottom: 0; }
 
 .page-header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); flex-wrap: wrap; }
-.page-header h1 { margin: 0; font-size: var(--font-size-xl); font-weight: 700; }
+.page-header h1 { overflow-wrap: anywhere; margin: 0; font-size: var(--font-size-xl); font-weight: 700; }
 /* What page-focus.js focuses after a boosted page change (#1073). */
 [tabindex="-1"]:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }
 .page-header__type { display: block; font-size: var(--font-size-xs); font-weight: 400; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-text-muted); margin-bottom: 2px; }
@@ -255,12 +279,15 @@ a.citation-indicator:hover { text-decoration: underline; }
   .badge--warning  { background: #422006; color: #fde68a; }
 }
 
-.table-wrapper { overflow-x: auto; border-radius: var(--radius-lg); border: 1px solid var(--color-border); }
+/* Positioned, so it clips the visually hidden (absolute) text in a wide row. */
+.table-wrapper { position: relative; overflow-x: auto; border-radius: var(--radius-lg); border: 1px solid var(--color-border); }
 .data-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); background: var(--color-surface-1); }
 .data-table caption { text-align: start; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--font-size-md); border-bottom: 1px solid var(--color-border); }
 .data-table th { padding: var(--space-3) var(--space-4); text-align: start; font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text-muted); border-bottom: 1px solid var(--color-border); white-space: nowrap; }
 .data-table thead th { position: sticky; top: 0; z-index: 1; background: var(--color-surface-1); box-shadow: 0 1px 0 var(--color-border); }
 .data-table td { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); vertical-align: middle; }
+/* Label and value pairs: a long value wraps, so the table never scrolls. */
+.data-table--facts td { overflow-wrap: anywhere; }
 .data-table tbody tr:last-child td { border-bottom: none; }
 .data-table tbody tr:hover { background: var(--color-surface-0); }
 .data-table tr.is-archived td { color: var(--color-text-muted); text-decoration: line-through; }
@@ -300,7 +327,7 @@ tr[data-archived-placeholder] { display: none; }
 /* Detail grid — 2-col label/value on ≥640px, single-col on mobile */
 .detail-grid { display: grid; grid-template-columns: minmax(140px, max-content) 1fr; gap: var(--space-1) var(--space-4); margin: 0; align-items: baseline; }
 .detail-grid dt { font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text-muted); padding-block: var(--space-2); }
-.detail-grid dd { margin: 0; padding-block: var(--space-2); border-bottom: 1px solid var(--color-border); }
+.detail-grid dd { overflow-wrap: anywhere; margin: 0; padding-block: var(--space-2); border-bottom: 1px solid var(--color-border); }
 .detail-grid dd:last-child { border-bottom: none; }
 
 /* Entity section — related-data panels on detail views */
@@ -429,7 +456,16 @@ tr[data-archived-placeholder] { display: none; }
 .danger-zone__desc { font-size: var(--font-size-sm); color: var(--color-text-muted); margin-top: var(--space-1); }
 /* Merge bar — floating action strip above bottom of main content area */
 .merge-bar { position: fixed; bottom: 3rem; left: var(--sidebar-w); right: 0; background: var(--color-surface-1); background: color-mix(in srgb, var(--color-surface-1) 88%, transparent); backdrop-filter: blur(4px); border: 1px solid var(--color-border); padding: var(--space-2) var(--space-6); align-items: center; justify-content: center; gap: var(--space-2); z-index: 100; box-shadow: 0 -2px 12px rgba(0,0,0,.10); }
-@media (max-width: 768px) { .merge-bar { left: 0; bottom: 2rem; } }
+/* After the base rules above, which have the same specificity. */
+@media (max-width: 768px) {
+  .merge-bar { left: 0; bottom: 2rem; flex-wrap: wrap; padding-inline: var(--space-4); }
+  .pagination { flex-wrap: wrap; }
+  .pagination--sticky { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+  .btn:not(.table-wrapper .btn) { white-space: normal; }
+}
+@media (max-width: 768px) and (max-height: 480px) {
+  .pagination--sticky, .merge-bar { position: static; }
+}
 /* Room to scroll the footer clear of the shown bar; merge-mode.js sets its inline
    display (2.4.11, #1058). */
 .admin-main:has(.merge-bar:not([style*="none"])) .admin-footer { margin-bottom: 7.5rem; }

@@ -194,7 +194,12 @@ async def _assert_focus_never_hidden(page, *, min_stops: int) -> None:
     """Tab, then Shift+Tab, through the page: no focused control may be wholly
     covered (WCAG 2.4.11, #1058). The page must overflow, or nothing could be."""
     main = page.locator(".admin-main")
-    overflow = await main.evaluate("(m) => m.scrollHeight - m.clientHeight")
+    # Narrow and short, the document scrolls instead of main (#1071).
+    overflow = await main.evaluate(
+        """(m) => { const d = document.documentElement;
+                   return Math.max(m.scrollHeight - m.clientHeight,
+                                   d.scrollHeight - d.clientHeight); }"""
+    )
     assert overflow > 0, "the list fits the window, so nothing can hide focus"
     hidden, stops = [], 0
     for key in ("Tab", "Shift+Tab"):
@@ -210,17 +215,36 @@ async def _assert_focus_never_hidden(page, *, min_stops: int) -> None:
     assert not hidden, "focus hidden under sticky chrome (2.4.11):\n  " + "\n  ".join(hidden)
 
 
-async def test_focus_is_never_hidden_under_sticky_chrome(live_server, seeded_ids, page):
+# A low desktop window, a phone, and 400% zoom of a 1280 x 1024 window (#1071). Under
+# 768 px the closed menu's 18 links take no Tab, so there are fewer stops each way.
+_LOW, _PHONE, _ZOOMED = (1280, 420), (320, 800), (320, 256)
+
+
+@pytest.mark.parametrize(
+    ("window", "min_stops"),
+    [(_LOW, 80), (_PHONE, 44), (_ZOOMED, 44)],
+    ids=["low", "phone", "zoomed"],
+)
+async def test_focus_is_never_hidden_under_sticky_chrome(
+    live_server, seeded_ids, page, window, min_stops
+):
     """The sticky table head and pagination bar: `.admin-main`'s scroll padding
     keeps the focused control clear of both."""
-    await page.set_viewport_size({"width": 1280, "height": 420})
+    await page.set_viewport_size({"width": window[0], "height": window[1]})
     page, _ = await goto_with_retry(page, live_server + "/admin/role-assignments/")
-    await _assert_focus_never_hidden(page, min_stops=80)
+    await _assert_focus_never_hidden(page, min_stops=min_stops)
 
 
-async def test_focus_is_never_hidden_under_the_merge_bar(live_server, seeded_ids, page):
+@pytest.mark.parametrize(
+    ("window", "min_stops"),
+    [(_LOW, 40), (_PHONE, 20), (_ZOOMED, 20)],
+    ids=["low", "phone", "zoomed"],
+)
+async def test_focus_is_never_hidden_under_the_merge_bar(
+    live_server, seeded_ids, page, window, min_stops
+):
     """The merge bar is fixed over the end of the page, so the footer needs room
     below it to scroll clear."""
-    await page.set_viewport_size({"width": 1280, "height": 420})
+    await page.set_viewport_size({"width": window[0], "height": window[1]})
     page = await _enter_people_merge_mode(page, live_server, seeded_ids)
-    await _assert_focus_never_hidden(page, min_stops=40)
+    await _assert_focus_never_hidden(page, min_stops=min_stops)

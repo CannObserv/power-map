@@ -31,7 +31,7 @@
               hx-vals='{{ {"action": "accept", "kind": i.jev, "source": "jev", "page": page, "page_size": page_size} | tojson }}'
               hx-target="#review-region" hx-disabled-elt="this">Accept AI</button>
       {% endif %}
-      <select id="review-kind-{{ i.org_id }}" name="kind" aria-label="Kind for {{ name }}" style="max-width:12rem">
+      <select id="review-kind-{{ i.org_id }}" name="kind" aria-label="Kind for {{ name }}" style="max-width:12rem;min-height:44px">
         <option value="" selected>Choose a kind…</option>
         {% for k in kinds %}
         <option value="{{ k.slug }}">{{ k.display_name }}</option>

@@ -183,7 +183,8 @@ Notes:
 - **Three files, one marker** — the tier is marker-gated over the whole admin test
   dir, so a new browser file is swept automatically (the ship gate runs the same
   invocation):
-  - `test_a11y_browser.py` (#300) — axe over every full-page admin GET route.
+  - `test_a11y_browser.py` (#300) — axe over every full-page admin GET route, and the
+    same pages at 320 px: reflow, then axe again (#1071).
   - `test_a11y_browser_interactions.py` (#367) — axe over post-interaction DOM the
     server never renders: inline edit rows, merge mode, portal and stacked modals,
     the archived-entity delete confirm.

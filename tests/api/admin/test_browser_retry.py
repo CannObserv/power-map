@@ -2,8 +2,9 @@
 
 The retry predicate and the bounded retry loop are pure Python — no Playwright,
 no browser — so they belong in the fast tier, not behind ``-m browser``. The
-fake page/context below mimic only the three members ``goto_with_retry`` uses
-(``page.goto``, ``page.close``, ``page.context.new_page``).
+fake page/context below mimic only the members ``goto_with_retry`` uses
+(``page.goto``, ``page.close``, ``page.viewport_size``, ``page.set_viewport_size``,
+``page.context.new_page``).
 
 What must hold: crash signatures retry once on a fresh page; everything else —
 assertion failures, timeouts, HTTP/connection errors, axe violations — fails
@@ -30,6 +31,10 @@ class _FakePage:
         self._script = script
         self.closed = False
         self.gotos = []
+        self.viewport_size = {"width": 1280, "height": 720}
+
+    async def set_viewport_size(self, size):
+        self.viewport_size = size
 
     async def goto(self, url, wait_until=None):
         self.gotos.append(url)
@@ -131,6 +136,16 @@ async def test_crash_retries_once_on_a_fresh_page(monkeypatch):
     assert got_page is context.new_pages[0]
     assert page.closed, "the crashed page should be closed before retrying"
     assert browser_mod.RENDERER_CRASH_RETRIES == 1, "retries must be counted, not silently absorbed"
+
+
+async def test_the_fresh_page_keeps_the_window_size():
+    """A 320 px reflow check retried at the default 1280 px would pass vacuously (#1071)."""
+    _, page = _fake(_PlaywrightishError("Page crashed"), "ok")
+    await page.set_viewport_size({"width": 320, "height": 800})
+    with pytest.warns(RendererCrashRetry):
+        got_page, _ = await goto_with_retry(page, "http://x/admin/")
+    assert got_page is not page
+    assert got_page.viewport_size == {"width": 320, "height": 800}
 
 
 async def test_close_failure_on_a_crashed_page_does_not_break_the_retry():

@@ -65,9 +65,10 @@ SET_THEME_JS = """
 # In-page axe run. Restrict to violations; return only the fields the failure
 # message needs (rule id, impact, help URL, and a css selector per node).
 AXE_RUN_JS = """
-async (tags) => {
+async ({ tags, skip }) => {
   const r = await axe.run(document, {
     runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'],
+    rules: Object.fromEntries(skip.map((id) => [id, { enabled: false }])),
   });
   return r.violations.map(v => ({
     id: v.id,
@@ -96,12 +97,13 @@ def format_violations(context: str, violations: list[dict]) -> str:
     return "\n".join(lines)
 
 
-async def axe_check(page, context: str) -> None:
+async def axe_check(page, context: str, *, skip: tuple[str, ...] = ()) -> None:
     """Run axe on the page's current DOM in each theme and assert zero violations.
 
     Injects the vendored axe-core once per document — portal swaps and HTMX row
     swaps keep the same document, so repeated checks after further interaction
-    reuse the already-injected copy.
+    reuse the already-injected copy. ``skip`` names rules to leave out: a known
+    gap with its own issue, never a way past a new failure.
     """
     if not await page.evaluate("() => !!window.axe"):
         await page.add_script_tag(content=AXE_SOURCE)
@@ -109,7 +111,7 @@ async def axe_check(page, context: str) -> None:
     failures = []
     for theme in THEMES:
         before = await page.evaluate(SET_THEME_JS, theme)
-        violations = await page.evaluate(AXE_RUN_JS, AXE_TAGS)
+        violations = await page.evaluate(AXE_RUN_JS, {"tags": AXE_TAGS, "skip": list(skip)})
         await page.evaluate("(c) => { document.documentElement.className = c; }", before)
         if violations:
             failures.append(format_violations(f"{context} [{theme}]", violations))

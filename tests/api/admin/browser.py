@@ -82,13 +82,16 @@ async def _replacement_page(page):
 
     A crashed page stays unusable — its renderer is gone — so the retry needs a
     new target. The context (and its auth headers) survives the crash, so the
-    replacement is authenticated exactly like the original."""
-    context = page.context
+    replacement is authenticated exactly like the original. The window size is the
+    page's own, so it's carried over: a 320 px check must not retry at 1280 (#1071)."""
+    context, size = page.context, page.viewport_size
     try:
         await page.close()
     except Exception as exc:  # a crashed page can refuse to close; context teardown reaps it
         logger.warning("could not close crashed page: %s", exc)
-    return await context.new_page()
+    fresh = await context.new_page()
+    await fresh.set_viewport_size(size)
+    return fresh
 
 
 async def goto_with_retry(

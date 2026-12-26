@@ -67,15 +67,11 @@ def test_sidebar_section_links_have_min_height_44():
 
 
 def test_pagination_sticky_margins_adapt_to_mobile_padding():
-    """pagination--sticky negative margins must match admin-main mobile padding (var(--space-4))."""
-    mobile_block_match = re.search(
-        r"@media\s*\(max-width:\s*768px\)(.*?)(?=@media|\Z)", CSS, re.DOTALL
-    )
-    assert mobile_block_match, "Expected @media (max-width: 768px) block"
-    mobile_block = mobile_block_match.group(1)
-    assert "pagination--sticky" in mobile_block, (
-        "Expected pagination--sticky override inside @media (max-width: 768px)"
-    )
+    """The narrow override must follow the base rule: both have the same specificity,
+    so placed before it, it never applied (#1071)."""
+    base = CSS.index(".pagination--sticky { position: sticky")
+    narrow = CSS.index(".pagination--sticky { margin-inline: calc(-1 * var(--space-4))")
+    assert narrow > base
 
 
 def test_checkbox_label_touch_target_css_exists():

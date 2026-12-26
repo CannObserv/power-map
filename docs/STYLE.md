@@ -227,15 +227,15 @@ admin-layout (grid)
     └── admin-footer
 ```
 
-- `admin-layout`: `grid-template-columns: 240px 1fr`, `grid-template-rows: auto 1fr`, `height: 100dvh`
-- `admin-main`: `overflow-y: auto` — this is the page scroll container, not `<body>`
+- `admin-layout`: `grid-template-columns: 240px minmax(0, 1fr)`, `grid-template-rows: auto 1fr`, `height: 100dvh`
+- `admin-main`: `overflow-y: auto` — this is the page scroll container, not `<body>` (except in a narrow, short window, below)
 - `admin-sidebar`: 240px fixed width, `overflow-y: auto` for long nav lists
 - `admin-footer`: inside `admin-main`, after `{% block content %}`
 
 ### Mobile (<=768px)
 
-- Sidebar becomes fixed-position off-screen drawer (`transform: translateX(-100%)`)
-- Grid collapses to `grid-template-columns: 1fr`
+- Grid collapses to one column, and the topbar wraps: its height varies (#1071)
+- Sidebar becomes an off-screen drawer (`transform: translateX(-100%)`), `visibility: hidden` while closed. It shares `admin-main`'s grid cell, so it starts where the topbar ends
 - Sidebar opens via `.is-open` class, closed with backdrop click or Escape key
 - Drawer width: 260px (slightly wider than desktop sidebar for touch targets)
 
@@ -246,8 +246,12 @@ admin-layout (grid)
 
 | Breakpoint | What changes |
 |---|---|
-| `max-width: 768px` | Mobile nav — sidebar becomes fixed drawer, hamburger button shown, grid collapses to 1 column; `admin-main` padding reduces to `var(--space-4)` |
+| `max-width: 768px` | Mobile nav — sidebar becomes off-canvas drawer, hamburger button shown, topbar wraps, grid collapses to 1 column; `admin-main` padding reduces to `var(--space-4)`; rows of controls wrap |
+| `max-width: 768px` and `max-height: 480px` | 400% zoom: the document scrolls instead of `admin-main`, so the topbar, pager and merge bar scroll with it |
 | `max-width: 640px` | `.dup-actions` stacks; `filter-card` controls stack to single column, select min-width reset; `detail-grid` collapses to 1 column |
+| `max-width: 480px` | Topbar brand shows its icon alone; the name stays for a screen reader |
+
+What must hold at 320 px, and its guards: [ACCESSIBILITY.md § Reflow](ACCESSIBILITY.md#reflow).
 
 ### Touch targets
 
@@ -288,7 +292,7 @@ At `≤640px`, `.filter-card__controls` stacks to `flex-direction: column` and `
 ### RTL support
 
 `[dir="rtl"]` rules already exist:
-- Sidebar grid flips to `1fr 240px`
+- Sidebar grid flips to `minmax(0, 1fr) 240px`, one column on mobile
 - Sidebar link border moves from `border-left` to `border-right`
 - Mobile drawer slides from right (`translateX(100%)`) instead of left
 - `.flash-region` swaps from `right` to `left`
