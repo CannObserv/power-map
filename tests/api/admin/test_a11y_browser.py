@@ -158,7 +158,8 @@ _REFLOW_JS = """
     !e.parentElement.closest('.table-wrapper, .visually-hidden, .sr-only')
     && e.getBoundingClientRect().right > edge + 0.5);
   const cut = [...main.querySelectorAll('td, th')].filter((c) => c.scrollWidth > c.clientWidth + 1);
-  return { doc: doc.scrollWidth, main: main.scrollWidth, room: main.clientWidth,
+  return { doc: doc.scrollWidth, tall: doc.scrollHeight,
+           main: main.scrollWidth, room: main.clientWidth,
            wide: wide.slice(0, 6).map(label), cut: cut.slice(0, 6).map(label) };
 }
 """
@@ -169,6 +170,8 @@ async def _assert_reflows(page, context: str) -> None:
     got = await page.evaluate(_REFLOW_JS)
     width = page.viewport_size["width"]
     assert got["doc"] <= width, f"{context}: the document is {got['doc']} px wide\n{got}"
+    if page.viewport_size["height"] > 480:  # `main` scrolls down, not the document
+        assert got["tall"] <= page.viewport_size["height"], f"{context}: scrolls twice\n{got}"
     assert got["main"] <= got["room"], f"{context}: #main-content scrolls sideways\n{got}"
     assert not got["cut"], f"{context}: a table cell is narrower than its text\n{got}"
 
@@ -211,6 +214,40 @@ async def test_long_values_reflow(path, live_server, seeded_ids, page):
     await page.wait_for_load_state("networkidle")
     assert await page.evaluate(_LONG_VALUES_JS) >= 3
     await _assert_reflows(page, url)
+
+
+_ROW_FORM_PATHS = (
+    "/admin/people/{person_id}/",
+    "/admin/orgs/{org_id}/",
+    "/admin/jurisdictions/{jurisdiction_id}/",
+)
+_ROW_FORM_BUTTONS = (
+    "#main-content button[hx-get*='/events/'], #main-content button[hx-get*='/addresses/']"
+)
+
+
+@pytest.mark.parametrize("path", _ROW_FORM_PATHS)
+async def test_an_open_row_form_reflows(path, live_server, seeded_ids, page):
+    """An event or address form open in its table scrolls inside the table's wrapper.
+
+    Its visually hidden text is absolutely positioned, so a wrapper that isn't
+    positioned doesn't clip it: it widened the page, and lengthened the document
+    under `main`'s own scrolling at every width."""
+    await page.set_viewport_size(_NARROW)
+    url = live_server + path.format_map(param_values(path, seeded_ids))
+    page, _ = await goto_with_retry(page, url)
+    await page.wait_for_load_state("networkidle")
+    forms = await page.locator(_ROW_FORM_BUTTONS).evaluate_all(
+        "(all) => all.map((b) => b.getAttribute('hx-get'))"
+    )
+    assert any(f.endswith("/new-row/") for f in forms), forms
+    for form in forms:
+        page, _ = await goto_with_retry(page, url)
+        await page.wait_for_load_state("networkidle")
+        async with page.expect_response(lambda r, form=form: r.url.endswith(form)):
+            await page.locator(f"button[hx-get='{form}']").click()
+        await page.locator("#main-content .table-wrapper td[colspan] form").first.wait_for()
+        await _assert_reflows(page, form)
 
 
 async def test_a_zoomed_window_is_not_all_top_bar(live_server, seeded_ids, page):

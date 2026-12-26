@@ -109,7 +109,8 @@ At 320 CSS px, a 1280 px window at 400% zoom, a page scrolls down only (1.4.10, 
 `.admin-main` scrolls by itself, so the document can read 320 px while `main` is wider:
 check both.
 
-- **A data table** goes in a `.table-wrapper` and scrolls inside it. A `table-layout: fixed`
+- **A data table** goes in a `.table-wrapper` and scrolls inside it. The wrapper is positioned,
+  so it also clips the visually hidden text of a form open in a row. A `table-layout: fixed`
   table also takes a `min-width`, or its last flexible column collapses and prints over the
   next. Label and value pairs take `.data-table--facts`, and wrap instead.
 - **A row of controls** wraps. The narrow CSS does this for `.pagination`, `.merge-bar` and any
@@ -123,8 +124,8 @@ check both.
 Tab and isn't read (2.4.3, 4.1.2). `visibility` stays out of the open state's `transition`:
 with reduced motion the menu would still be hidden when `open()` moves focus into it.
 
-Guards: `test_a11y_browser.py::test_admin_full_page_reflows` over every full page, the two tests
-after it, and the #1071 cases in `test_browser_smoke.py`. They don't open edit rows or modals.
+Guards: `test_a11y_browser.py::test_admin_full_page_reflows` over every full page, the tests
+after it (one opens the event and address forms), and the #1071 cases in `test_browser_smoke.py`. They don't open the other edit rows or modals.
 
 ## Icon-only buttons
 
