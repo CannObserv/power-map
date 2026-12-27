@@ -35,7 +35,7 @@ Footer emoji sequence — always wrap decorative emoji in `aria-hidden`:
 | `--color-brand-subtle` | `#f5f0f8` | `#2d1f38` | Tinted background |
 | `--color-brand-subtle-border` | `#ebe1f1` | `#4a3060` | Border for tinted background |
 | `--color-green` | `#8cbe69` | `#8cbe69` | co-green — reserved, not used as UI accent |
-| `--color-brand-glow` | `rgba(109,68,136,0.18)` | `rgba(167,139,196,0.20)` | Focus ring glow (`box-shadow`) |
+| `--color-brand-glow` | `rgba(109,68,136,0.18)` | `rgba(167,139,196,0.20)` | Glow (`box-shadow`) around a focus ring; never the only ring, because forced colors drops it |
 | `--color-on-accent` | `#ffffff` | `#0f172a` | Text on a brand or danger fill |
 | `--color-surface-0` | `#f8fafc` | `#0f172a` | Page background |
 | `--color-surface-1` | `#ffffff` | `#1e293b` | Card / panel background |
