@@ -45,9 +45,10 @@ Footer emoji sequence — always wrap decorative emoji in `aria-hidden`:
 | `--color-sidebar-text-active` | `#6d4488` | `#ffffff` | Active / hovered sidebar link text |
 | `--color-sidebar-hover-bg` | `#f5f0f8` | `rgba(255,255,255,0.08)` | Sidebar link hover / active background |
 | `--color-text` | `#0f172a` | `#f1f5f9` | Primary text |
-| `--color-text-muted` | `#64748b` | `#94a3b8` | Secondary / label text |
+| `--color-text-muted` | `#5f6e82` | `#94a3b8` | Secondary / label text |
 | `--color-text-inverse` | `#f1f5f9` | `#0f172a` | Text on dark surfaces |
-| `--color-border` | `#e2e8f0` | `#334155` | Default border |
+| `--color-border` | `#e2e8f0` | `#334155` | Default border: cards, tables, dividers. Too faint for a field |
+| `--color-border-field` | `#7c8799` | `#6b7a90` | Border of a text field, select or textarea, 3:1 or better |
 | `--color-border-focus` | `#6d4488` | `#a78bc4` | Focus ring outline |
 | `--color-success` | `#16a34a` | `#4ade80` | Success state |
 | `--color-warning` | `#d97706` | `#fbbf24` | Warning state |
