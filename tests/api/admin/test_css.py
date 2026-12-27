@@ -331,10 +331,15 @@ def test_focus_is_the_house_outline(selector):
     assert _HOUSE_RING in _rule(selector)
 
 
-def test_no_rule_removes_the_outline():
-    """`outline: none` left fields with a box-shadow, which forced colors drops (2.4.7)."""
-    removed = r"outline(?:-style|-width)?:\s*(?:none|0(?:px)?)\s*(?:!important\s*)?[;}]"
-    assert not re.findall(removed, CSS)
+def test_every_outline_is_the_house_ring():
+    """`outline: none` left fields with a box-shadow, which forced colors drops (2.4.7).
+
+    Any other value fails too, because `0 none` and `transparent` also hide the ring."""
+    rules = re.sub(r"/\*.*?\*/", "", CSS, flags=re.DOTALL)
+    declared = re.findall(r"(?<![\w-])(outline[\w-]*)\s*:\s*([^;}]*)", rules)
+    rings = [(prop, value.strip()) for prop, value in declared if prop != "outline-offset"]
+    assert rings
+    assert set(rings) == {("outline", "2px solid var(--color-border-focus)")}
 
 
 def test_every_color_token_used_is_declared():
