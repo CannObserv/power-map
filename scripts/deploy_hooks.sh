@@ -22,7 +22,9 @@ SERVICE_DIR=.
 UNITS_DIR=infra
 
 # The newest push run of gate.yml for the commit must pass. A public repo, so
-# GitHub is read anonymously: 60 requests an hour, shared with the drift check.
+# GitHub is read anonymously: 60 requests an hour, shared with every host behind
+# the same outbound address, and with the drift check. If deploys are refused for
+# that quota, CI_AUTH=token is the remedy.
 CI=github
 CI_AUTH=anonymous
 CI_WORKFLOW=gate.yml
