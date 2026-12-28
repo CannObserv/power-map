@@ -148,12 +148,22 @@ uv run --group mapping "${env_args[@]}" python -m scripts.build_desired_state # 
   (`coalesce(long_name, name)` — no dba), acronym, a row-scoped parent claim
   (House/Senate/Joint/chambers only), and `dissolved` from `last_biennium`
   (year = first year + 1; none at the dataset's newest biennium). usa-wa's
-  `active` is **not taken** (#592): PM keeps `organizations.active`, and the warn
+  `active` is taken **at create and never after** (#1099): the INSERT writes it (a
+  null as `TRUE`, PM's default) and the create's `diff.jsonl` entry shows it. From
+  then on PM keeps `organizations.active` (#592): no update, no overlay pin, and an
+  org bound to a row PM already holds keeps PM's flag. The warn
   test `org_active_divergence` names the anchored orgs with no `last_biennium`
   (Joint/Other, parties, chambers) where usa-wa's flag differs — a curator acts
   through `set_org_active`. Committees are left to `dissolved`, so a biennium
   rollover's all-inactive night raises nothing. The export carries PM's flag
   (`_pm/organizations.parquet`) for it.
+  **Before an execute that creates orgs, read `active` on each org create in
+  `diff.jsonl`.** At a biennium rollover (next: 2027-01-01) usa-wa marks every
+  committee inactive until the new roster attests it, so a live committee created
+  then stays inactive, and the warn test skips it once it has a `last_biennium`.
+  Wait for the roster, or correct it after with the org's admin active toggle.
+  Desired state built before #1099 deployed has no flag: an execute that creates an
+  org from it ends `rolled_back`, nothing written. Rebuild first.
 - **Org links (#592):** `org_lineage`'s `succeeded_by` / `merged_with` /
   `split_from`, one row per link whose **both** orgs are in scope; only the year
   is owned (PM keeps month and day). A link with an end that is a create,

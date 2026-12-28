@@ -164,6 +164,9 @@ models:
         tests: [unique, not_null]
       - name: pm_id
         tests: [unique]
+      - name: active
+        description: usa-wa's flag, written when the applier creates the org and never after (#1099); PM's default where usa-wa states none.
+        tests: [not_null]
 
   - name: desired_organization_parents
     columns:

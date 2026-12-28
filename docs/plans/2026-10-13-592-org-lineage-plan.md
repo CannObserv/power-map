@@ -13,7 +13,7 @@ Design: [`2026-10-13-592-org-lineage-active-design.md`](2026-10-13-592-org-linea
 usa-wa now publishes committee lineage (`org_lineage` 1.0.0) and INV2 `active`. PM does not subscribe to the first and ignores the second. The design decides two things:
 
 1. PM takes the links, and the applier owns them on anchored pairs. Those links are locked in admin and in the API, and a dropped link is archived through a gated step.
-2. PM keeps `active` and adds a warn-level hint.
+2. PM keeps `active` and adds a warn-level hint. (Narrowed 2026-12-28, #1099: the applier writes usa-wa's flag when it creates an org, never after.)
 
 This plan sequences that work so each step can be checked on its own.
 

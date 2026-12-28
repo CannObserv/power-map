@@ -46,10 +46,10 @@ def test_staging_reads_every_producer_organization_verbatim(build):
     assert len(b.rows("stg_usa_wa__organizations")) == 9
 
 
-def test_desired_organizations_is_identity_only(build):
+def test_desired_organizations_is_identity_and_the_flag_a_create_writes(build):
     b = build()
 
-    assert b.columns("desired_organizations") == ["pm_id", "producer_id"]
+    assert b.columns("desired_organizations") == ["pm_id", "producer_id", "active"]
     assert {r[0] for r in b.rows("desired_organizations")} == {
         MO1,
         MO2,
@@ -151,10 +151,24 @@ def test_an_organization_published_with_a_blank_name_still_lands(build):
     b = build(datasets={"organizations": fixture_csv("organizations", add=[row])})
 
     assert b.result.success
-    assert (None, O11) in b.rows("desired_organizations")
+    assert (None, O11, True) in b.rows("desired_organizations")
     names = {r[1]: r[2] for r in b.rows("desired_organization_names")}
     assert names[O11] == "House Committee on Nothing"
     assert "not_null_stg_usa_wa__organizations_name" in b.warnings
+
+
+@pytest.mark.parametrize(
+    ("published", "created"),
+    [("false", False), ("true", True), ("", True), ("unknown", True)],
+)
+def test_a_create_carries_usa_was_flag_and_a_null_one_is_active(build, published, created):
+    """#1099: the flag an INSERT writes. `organizations.active` is NOT NULL, so a flag
+    usa-wa does not state is settled here as PM's default, never carried as a null."""
+    row = f"{O11},Historical Committee,,,Other,other,,,{published}"
+    b = build(datasets={"organizations": fixture_csv("organizations", add=[row])})
+
+    assert b.result.success
+    assert (None, O11, created) in b.rows("desired_organizations")
 
 
 def test_an_unknown_org_type_is_reported_and_claims_no_parent(build):
@@ -164,7 +178,7 @@ def test_an_unknown_org_type_is_reported_and_claims_no_parent(build):
     b = build(datasets={"organizations": fixture_csv("organizations", add=[row])})
 
     assert b.result.success
-    assert (None, O12) in b.rows("desired_organizations")
+    assert (None, O12, True) in b.rows("desired_organizations")
     assert O12 not in {r[2] for r in b.rows("desired_organization_parents")}
     prefix = "accepted_values_stg_usa_wa__organizations_org_type"
     assert any(w.startswith(prefix) for w in b.warnings)

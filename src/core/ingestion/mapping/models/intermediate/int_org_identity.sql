@@ -71,12 +71,13 @@ entities as (
         agency,
         org_type,
         first_biennium,
-        last_biennium
+        last_biennium,
+        active
     from orgs
     union all
     select
         r.loser_id,
-        null, null, null, null, null, null, null
+        null, null, null, null, null, null, null, null
     from resolved as r
     where r.loser_id not in (select entity_id from orgs)
 ),
@@ -111,6 +112,7 @@ select
     e.org_type,
     e.first_biennium,
     e.last_biennium,
+    e.active,
     e.parent_rule,
     case e.parent_rule
         when 'house' then a.house_id
