@@ -183,8 +183,10 @@ def test_no_bare_emojis_in_templates():
 
 _TOKEN_RE = re.compile(r"(--color-[\w-]+):\s*(#[0-9a-fA-F]{6})\b")
 
-# (foreground, background, minimum): 4.5 for text (1.4.3), 3 for a focus ring or a
-# field's border (1.4.11). axe sees these only on states it reaches; this holds the pairs.
+# (foreground, background, minimum): 4.5 for text (1.4.3), 3 for a focus ring, a field's
+# border or a toggle's track (1.4.11). axe sees these only on states it reaches; this holds
+# the pairs. A toggle's thumb is held by two of them: border-field on surface-1 when off,
+# on-accent on brand when on (#1094).
 _CONTRAST_PAIRS = [
     ("--color-text", "--color-surface-0", 4.5),
     ("--color-text", "--color-surface-1", 4.5),
@@ -208,6 +210,7 @@ _CONTRAST_PAIRS = [
     ("--color-border-field", "--color-surface-0", 3.0),
     ("--color-border-field", "--color-surface-1", 3.0),
     ("--color-border-field", "--color-surface-alt", 3.0),
+    ("--color-brand", "--color-surface-alt", 3.0),
 ]
 
 
@@ -347,3 +350,26 @@ def test_every_color_token_used_is_declared():
     assert "var(--color-focus" not in CSS
     declared = set(re.findall(r"(--color-[\w-]+):", CSS))
     assert set(re.findall(r"var\((--color-[\w-]+)", CSS)) <= declared
+
+
+# --- Pill toggle and placeholders (#1094) -------------------------------------
+
+_TOGGLE_ON = ".toggle input[type=checkbox]:checked + .toggle__track"
+
+
+def test_toggle_takes_colors_the_pairs_hold():
+    """The track shows where the control is, and the thumb shows its state (1.4.11).
+
+    Off was 1.23:1 on white, and a white thumb on the dark theme's brand 2.94:1."""
+    assert "background: var(--color-border-field);" in _rule(".toggle__track")
+    assert "background: var(--color-brand);" in _rule(_TOGGLE_ON)
+    assert "background: var(--color-surface-1);" in _rule(".toggle__thumb")
+    assert "background: var(--color-on-accent);" in _rule(f"{_TOGGLE_ON} .toggle__thumb")
+
+
+def test_placeholders_take_the_muted_text_color():
+    """The browser's own #757575 was 3.17:1 on a dark field (1.4.3).
+
+    Firefox fades a placeholder, so the opacity is part of the color."""
+    assert _rule("::placeholder").split() == "color: var(--color-text-muted); opacity: 1;".split()
+    assert len(re.findall(r"::(?:-[a-z-]+-)?(?:input-)?placeholder\b", CSS)) == 1
