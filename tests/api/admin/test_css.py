@@ -183,14 +183,15 @@ def test_no_bare_emojis_in_templates():
 
 _TOKEN_RE = re.compile(r"(--color-[\w-]+):\s*(#[0-9a-fA-F]{6})\b")
 
-# (foreground, background, minimum): 4.5 for text (1.4.3), 3 for a focus ring
-# (1.4.11). axe sees these only on states it reaches; this holds the pairs.
+# (foreground, background, minimum): 4.5 for text (1.4.3), 3 for a focus ring or a
+# field's border (1.4.11). axe sees these only on states it reaches; this holds the pairs.
 _CONTRAST_PAIRS = [
     ("--color-text", "--color-surface-0", 4.5),
     ("--color-text", "--color-surface-1", 4.5),
     ("--color-text", "--color-surface-alt", 4.5),
     ("--color-text-muted", "--color-surface-0", 4.5),
     ("--color-text-muted", "--color-surface-1", 4.5),
+    ("--color-text-muted", "--color-surface-alt", 4.5),
     ("--color-brand", "--color-surface-0", 4.5),
     ("--color-brand", "--color-surface-1", 4.5),
     ("--color-brand", "--color-brand-subtle", 4.5),
@@ -203,19 +204,31 @@ _CONTRAST_PAIRS = [
     ("--color-sidebar-text-active", "--color-sidebar-bg", 4.5),
     ("--color-border-focus", "--color-surface-0", 3.0),
     ("--color-border-focus", "--color-surface-1", 3.0),
+    ("--color-border-focus", "--color-surface-alt", 3.0),
+    ("--color-border-field", "--color-surface-0", 3.0),
+    ("--color-border-field", "--color-surface-1", 3.0),
+    ("--color-border-field", "--color-surface-alt", 3.0),
 ]
+
+
+_MEDIA_DARK = "@media (prefers-color-scheme: dark) {\n  :root {"
+
+
+def _block_after(marker: str) -> str:
+    """The first block after ``marker``, as written."""
+    start = CSS.index("{", CSS.index(marker) + len(marker) - 1)
+    return CSS[start : CSS.index("}", start)]
 
 
 def _tokens_after(marker: str) -> dict[str, str]:
     """The color tokens declared in the first block after ``marker``."""
-    start = CSS.index("{", CSS.index(marker) + len(marker) - 1)
-    return dict(_TOKEN_RE.findall(CSS[start : CSS.index("}", start)]))
+    return dict(_TOKEN_RE.findall(_block_after(marker)))
 
 
 _LIGHT = _tokens_after(":root {")
 _THEMES = {
     "root": _LIGHT,
-    "media-dark": _LIGHT | _tokens_after("@media (prefers-color-scheme: dark) {\n  :root {"),
+    "media-dark": _LIGHT | _tokens_after(_MEDIA_DARK),
     "html.dark": _LIGHT | _tokens_after("\nhtml.dark {"),
     "html.light": _LIGHT | _tokens_after("\nhtml.light {"),
 }
@@ -248,6 +261,13 @@ def test_theme_blocks_agree():
     """The @media fallback and the explicit classes declare the same colors."""
     assert _THEMES["media-dark"] == _THEMES["html.dark"]
     assert _THEMES["root"] == _THEMES["html.light"]
+    # _THEMES fills a gap from :root, but a page doesn't: a token html.light leaves
+    # out takes its dark value when the OS is dark.
+    media, dark, light = (
+        set(re.findall(r"(--color-[\w-]+):", _block_after(marker)))
+        for marker in (_MEDIA_DARK, "\nhtml.dark {", "\nhtml.light {")
+    )
+    assert media == dark == light
 
 
 def test_accent_fills_take_the_on_accent_token():
@@ -273,3 +293,57 @@ def test_links_in_alerts_take_the_alert_text_color():
         f"{level}: {_contrast(fg, bg):.2f}" for level, bg, fg in rules if _contrast(fg, bg) < 4.5
     ]
     assert not low
+
+
+# --- Field borders and focus rings (#1072) ------------------------------------
+
+_FIELD_RULES = (
+    ".form-group input, .form-group select, .form-group textarea",
+    ".filter-card__search",
+    ".filter-card__field select, .filter-card__field input[type=search]",
+)
+_HOUSE_RING = "outline: 2px solid var(--color-border-focus);"
+
+
+def _rule(selector: str) -> str:
+    """The declarations of the one rule in admin.css with exactly this selector."""
+    bodies = re.findall(rf"^{re.escape(selector)} \{{([^}}]*)\}}", CSS, re.MULTILINE)
+    assert len(bodies) == 1, f"{len(bodies)} rules for {selector!r}"
+    return bodies[0]
+
+
+@pytest.mark.parametrize("selector", _FIELD_RULES)
+def test_fields_take_the_field_border(selector):
+    """The border is all that shows where an empty field is: 1.23:1 on --color-border (1.4.11)."""
+    assert "border: 1px solid var(--color-border-field);" in _rule(selector)
+
+
+@pytest.mark.parametrize(
+    "selector",
+    [
+        *(", ".join(f"{s}:focus-visible" for s in rule.split(", ")) for rule in _FIELD_RULES),
+        ".typeahead-clear:focus-visible",
+        ".toggle input[type=checkbox]:focus-visible + .toggle__track",
+    ],
+)
+def test_focus_is_the_house_outline(selector):
+    """An outline, because forced-colors mode draws no box-shadow (2.4.7)."""
+    assert _HOUSE_RING in _rule(selector)
+
+
+def test_every_outline_is_the_house_ring():
+    """`outline: none` left fields with a box-shadow, which forced colors drops (2.4.7).
+
+    Any other value fails too, because `0 none` and `transparent` also hide the ring."""
+    rules = re.sub(r"/\*.*?\*/", "", CSS, flags=re.DOTALL)
+    declared = re.findall(r"(?<![\w-])(outline[\w-]*)\s*:\s*([^;}]*)", rules)
+    rings = [(prop, value.strip()) for prop, value in declared if prop != "outline-offset"]
+    assert rings
+    assert set(rings) == {("outline", "2px solid var(--color-border-focus)")}
+
+
+def test_every_color_token_used_is_declared():
+    """`var(--color-focus, …)` named a token nobody declared, so its faint fallback won."""
+    assert "var(--color-focus" not in CSS
+    declared = set(re.findall(r"(--color-[\w-]+):", CSS))
+    assert set(re.findall(r"var\((--color-[\w-]+)", CSS)) <= declared

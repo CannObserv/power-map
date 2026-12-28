@@ -35,7 +35,7 @@ Footer emoji sequence — always wrap decorative emoji in `aria-hidden`:
 | `--color-brand-subtle` | `#f5f0f8` | `#2d1f38` | Tinted background |
 | `--color-brand-subtle-border` | `#ebe1f1` | `#4a3060` | Border for tinted background |
 | `--color-green` | `#8cbe69` | `#8cbe69` | co-green — reserved, not used as UI accent |
-| `--color-brand-glow` | `rgba(109,68,136,0.18)` | `rgba(167,139,196,0.20)` | Focus ring glow (`box-shadow`) |
+| `--color-brand-glow` | `rgba(109,68,136,0.18)` | `rgba(167,139,196,0.20)` | Glow (`box-shadow`) around a focus ring; never the only ring, because forced colors drops it |
 | `--color-on-accent` | `#ffffff` | `#0f172a` | Text on a brand or danger fill |
 | `--color-surface-0` | `#f8fafc` | `#0f172a` | Page background |
 | `--color-surface-1` | `#ffffff` | `#1e293b` | Card / panel background |
@@ -45,9 +45,10 @@ Footer emoji sequence — always wrap decorative emoji in `aria-hidden`:
 | `--color-sidebar-text-active` | `#6d4488` | `#ffffff` | Active / hovered sidebar link text |
 | `--color-sidebar-hover-bg` | `#f5f0f8` | `rgba(255,255,255,0.08)` | Sidebar link hover / active background |
 | `--color-text` | `#0f172a` | `#f1f5f9` | Primary text |
-| `--color-text-muted` | `#64748b` | `#94a3b8` | Secondary / label text |
+| `--color-text-muted` | `#5f6e82` | `#94a3b8` | Secondary / label text |
 | `--color-text-inverse` | `#f1f5f9` | `#0f172a` | Text on dark surfaces |
-| `--color-border` | `#e2e8f0` | `#334155` | Default border |
+| `--color-border` | `#e2e8f0` | `#334155` | Default border: cards, tables, dividers. Too faint for a field |
+| `--color-border-field` | `#7c8799` | `#6b7a90` | Border of a text field, select or textarea, 3:1 or better |
 | `--color-border-focus` | `#6d4488` | `#a78bc4` | Focus ring outline |
 | `--color-success` | `#16a34a` | `#4ade80` | Success state |
 | `--color-warning` | `#d97706` | `#fbbf24` | Warning state |
