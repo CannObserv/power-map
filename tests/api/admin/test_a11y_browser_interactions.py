@@ -28,6 +28,9 @@ States covered:
   ``hx-confirm`` interception is a real DOM modal (``admin-modal.js``), not a
   browser-native dialog, so it is axe-evaluable. Closed via Escape.
 
+- **Pill toggle in forced colors** (#1094) — not axe, which has no rule for it: the
+  painted track and thumb, off, on and disabled.
+
 Nothing here mutates the shared session seed: every driven request is a GET
 (edit-row, merge previews) and destructive confirms are never submitted — the
 delete confirm is cancelled, merge forms are left unsubmitted.
@@ -248,3 +251,58 @@ async def test_focus_is_never_hidden_under_the_merge_bar(
     await page.set_viewport_size({"width": window[0], "height": window[1]})
     page = await _enter_people_merge_mode(page, live_server, seeded_ids)
     await _assert_focus_never_hidden(page, min_stops=min_stops)
+
+
+# --- Pill toggle in forced colors (#1094) -------------------------------------
+
+# Each system color is read off a probe element, so the test holds whatever palette
+# the browser emulates.
+_TOGGLE_PAINT_JS = """() => {
+  const input = document.querySelector('td form .toggle input');
+  const track = input.nextElementSibling, thumb = track.firstElementChild;
+  const probe = document.body.appendChild(document.createElement('i'));
+  const system = (name) => {
+    probe.style.backgroundColor = name;
+    return getComputedStyle(probe).backgroundColor;
+  };
+  const read = (checked, disabled) => {
+    Object.assign(input, {checked, disabled});
+    const t = getComputedStyle(track), box = track.getBoundingClientRect();
+    const dot = thumb.getBoundingClientRect();
+    return {
+      canvas: system('Canvas'),
+      edge: t.borderTopStyle === 'solid' && t.borderTopWidth !== '0px' ? t.borderTopColor : null,
+      track: t.backgroundColor,
+      thumb: getComputedStyle(thumb).backgroundColor,
+      left: dot.left - box.left,
+      right: box.right - dot.right,
+    };
+  };
+  const states = {
+    off: read(false, false), on: read(true, false),
+    disabled_off: read(false, true), disabled_on: read(true, true),
+  };
+  probe.remove();
+  return states;
+}"""
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+async def test_toggle_shows_its_state_in_forced_colors(live_server, seeded_ids, page, scheme):
+    """Forced colors replaces backgrounds, which are all the pill was drawn with (1.4.11)."""
+    await page.emulate_media(forced_colors="active", color_scheme=scheme)
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/people/{seeded_ids['person_id']}/")
+    await page.add_style_tag(content="*, *::before, *::after { transition: none !important; }")
+    await page.locator("button[hx-get$='/names/new-row/']").first.click()
+    await page.wait_for_selector("td form .toggle input", state="attached", timeout=_WAIT_MS)
+
+    states = await page.evaluate(_TOGGLE_PAINT_JS)
+
+    for name, paint in states.items():
+        assert paint["edge"] not in (None, paint["canvas"]), f"{name}: no visible track, {paint}"
+        assert paint["thumb"] != paint["track"], f"{name}: no visible thumb, {paint}"
+        # Position is the cue that isn't a color: off at the left end, on at the right.
+        near, far = ("right", "left") if name.endswith("on") else ("left", "right")
+        assert 0 < paint[near] < paint[far], f"{name}: thumb at the wrong end, {paint}"
+    assert states["on"]["track"] != states["off"]["track"], states
+    assert states["disabled_on"]["edge"] != states["on"]["edge"], states

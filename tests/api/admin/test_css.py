@@ -208,6 +208,7 @@ _CONTRAST_PAIRS = [
     ("--color-border-field", "--color-surface-0", 3.0),
     ("--color-border-field", "--color-surface-1", 3.0),
     ("--color-border-field", "--color-surface-alt", 3.0),
+    ("--color-brand", "--color-surface-alt", 3.0),
 ]
 
 
@@ -347,3 +348,26 @@ def test_every_color_token_used_is_declared():
     assert "var(--color-focus" not in CSS
     declared = set(re.findall(r"(--color-[\w-]+):", CSS))
     assert set(re.findall(r"var\((--color-[\w-]+)", CSS)) <= declared
+
+
+# --- Pill toggle and placeholders (#1094) -------------------------------------
+
+_TOGGLE_ON = ".toggle input[type=checkbox]:checked + .toggle__track"
+
+
+def test_toggle_takes_colors_the_pairs_hold():
+    """The track shows where the control is, and the thumb shows its state (1.4.11).
+
+    Off was 1.23:1 on white, and a white thumb on the dark theme's brand 2.94:1."""
+    assert "background: var(--color-border-field);" in _rule(".toggle__track")
+    assert "background: var(--color-brand);" in _rule(_TOGGLE_ON)
+    assert "background: var(--color-surface-1);" in _rule(".toggle__thumb")
+    assert "background: var(--color-on-accent);" in _rule(f"{_TOGGLE_ON} .toggle__thumb")
+
+
+def test_placeholders_take_the_muted_text_color():
+    """The browser's own #757575 was 3.17:1 on a dark field (1.4.3).
+
+    Firefox fades a placeholder, so the opacity is part of the color."""
+    assert _rule("::placeholder").split() == "color: var(--color-text-muted); opacity: 1;".split()
+    assert len(re.findall(r"::(?:-[a-z-]+-)?(?:input-)?placeholder\b", CSS)) == 1

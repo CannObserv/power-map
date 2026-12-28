@@ -57,10 +57,9 @@ lowers its floor in the same commit.
 | 3.3.7 Redundant Entry | Manual, on any flow of more than one step |
 | 3.3.8 Accessible Authentication | Sign-in is exe.dev's, outside this repo |
 
-**Known gaps:** #1081 (archive and list paging drop focus), #1088 (a table with no control
-in it can't be scrolled from the keyboard in Safari, 2.1.1), and #1094 (the pill toggle in
-forced colors and when off, and dark placeholder text; 1.4.11, 1.4.3). Until they close,
-the admin doesn't fully meet the target.
+**Known gaps:** #1081 (archive and list paging drop focus) and #1088 (a table with no control
+in it can't be scrolled from the keyboard in Safari, 2.1.1). Until they close, the admin
+doesn't fully meet the target.
 
 ---
 

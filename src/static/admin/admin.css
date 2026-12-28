@@ -350,6 +350,8 @@ tr[data-archived-placeholder] { display: none; }
 /* The outline is the ring; forced-colors mode drops the box-shadow. */
 .form-group input:focus-visible, .form-group select:focus-visible, .form-group textarea:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; border-color: var(--color-border-focus); box-shadow: 0 0 0 3px var(--color-brand-glow); }
 .form-group input:disabled, .form-group select:disabled, .form-group textarea:disabled { cursor: not-allowed; }
+/* One color for every field. Firefox fades a placeholder unless the opacity is set. */
+::placeholder { color: var(--color-text-muted); opacity: 1; }
 .form-group__error { margin-top: var(--space-1); font-size: var(--font-size-sm); color: var(--color-danger); }
 .form-group__hint { margin-top: var(--space-1); font-size: var(--font-size-sm); color: var(--color-text-muted); }
 /* Visually hidden but exposed to assistive tech (e.g. aria-describedby targets).
@@ -380,13 +382,25 @@ tr[data-archived-placeholder] { display: none; }
    focusing it (via label click) can't scroll the .admin-main container to the
    viewport-relative phantom position the zero-size absolute box produced (#253). */
 .toggle input[type=checkbox] { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); }
-.toggle__track { position: relative; display: inline-block; width: 44px; height: 24px; border-radius: 12px; background: var(--color-border); transition: background 0.2s; flex-shrink: 0; }
+.toggle__track { position: relative; display: inline-block; width: 44px; height: 24px; border-radius: 12px; background: var(--color-border-field); transition: background 0.2s; flex-shrink: 0; }
 .toggle input[type=checkbox]:checked + .toggle__track { background: var(--color-brand); }
 .toggle input[type=checkbox]:focus-visible + .toggle__track { outline: 2px solid var(--color-border-focus); outline-offset: 2px; box-shadow: 0 0 0 3px var(--color-brand-glow); }
-.toggle__thumb { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.25); transition: transform 0.2s; }
-.toggle input[type=checkbox]:checked + .toggle__track .toggle__thumb { transform: translateX(20px); }
+.toggle__thumb { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--color-surface-1); box-shadow: 0 1px 3px rgba(0,0,0,0.25); transition: transform 0.2s; }
+.toggle input[type=checkbox]:checked + .toggle__track .toggle__thumb { background: var(--color-on-accent); transform: translateX(20px); }
 .toggle__label { font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text); }
 .toggle:has(input[type=checkbox]:disabled) { cursor: not-allowed; opacity: 0.5; }
+/* Forced colors turns every background into the page's, and the pill is all
+   background: draw it in system colors, which that mode keeps. The 1px border
+   moves the thumb's origin, so its offsets drop to 2px. */
+@media (forced-colors: active) {
+  .toggle__track { border: 1px solid ButtonText; background: ButtonFace; }
+  .toggle__thumb { top: 2px; left: 2px; background: ButtonText; }
+  .toggle input[type=checkbox]:checked + .toggle__track { background: Highlight; }
+  .toggle input[type=checkbox]:checked + .toggle__track .toggle__thumb { background: HighlightText; }
+  .toggle:has(input[type=checkbox]:disabled) { opacity: 1; }
+  .toggle:has(input[type=checkbox]:disabled) .toggle__track { border-color: GrayText; background: ButtonFace; }
+  .toggle:has(input[type=checkbox]:disabled) .toggle__track .toggle__thumb { background: GrayText; }
+}
 
 .filter-card { background: var(--color-surface-1); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-4) var(--space-5); margin-bottom: var(--space-5); }
 .filter-card__search { display: block; width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-field); border-radius: var(--radius-md); font-family: inherit; font-size: var(--font-size-sm); color: var(--color-text); background: var(--color-surface-1); margin-bottom: var(--space-3); min-height: 44px; }
