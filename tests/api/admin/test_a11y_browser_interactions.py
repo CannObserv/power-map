@@ -290,8 +290,9 @@ _TOGGLE_PAINT_JS = """() => {
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 async def test_toggle_shows_its_state_in_forced_colors(live_server, seeded_ids, page, scheme):
     """Forced colors replaces backgrounds, which are all the pill was drawn with (1.4.11)."""
-    await page.emulate_media(forced_colors="active", color_scheme=scheme)
     page, _ = await goto_with_retry(page, f"{live_server}/admin/people/{seeded_ids['person_id']}/")
+    # After the goto: a crash retry returns a fresh page, which wouldn't have it.
+    await page.emulate_media(forced_colors="active", color_scheme=scheme)
     await page.add_style_tag(content="*, *::before, *::after { transition: none !important; }")
     await page.locator("button[hx-get$='/names/new-row/']").first.click()
     await page.wait_for_selector("td form .toggle input", state="attached", timeout=_WAIT_MS)
