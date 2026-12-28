@@ -6,6 +6,8 @@ status: approved
 
 # #592 org_lineage and organizations.active
 
+> **Amended 2026-12-28 (#1099).** When the applier **creates** an organization it writes usa-wa's `active` (a null as `TRUE`). It never updates the flag afterwards, so the decisions below hold for every org PM already has. #1095 forced the change: 156 historical committees arrive with `active=false` and would have been created active.
+
 ## Problem
 
 usa-wa#447 (PR usa-wa#464, nightly `v20261004T080416Z-d68664`) ships two things that #592 has to decide on:
@@ -37,9 +39,9 @@ usa-wa#447 (PR usa-wa#464, nightly `v20261004T080416Z-d68664`) ships two things 
 | L2 | A curator disagrees with a published link | **Fix it upstream; PM locks the link.** No overlay. Admin and the observation API refuse writes to dataset-owned links. |
 | L3 | usa-wa drops (supersedes) a link | The applier **archives** it. The archive counts under the existing `archives: 0` threshold, so execution is gated. If the link reappears later, it is inserted fresh. |
 | L4 | Civic Health edge | No hand action. The first run updates `event_year` from null to 2026, and the edge locks from then on. |
-| Q1 | Is `active` worth owning? | **No.** For committees, `dissolved` already carries it. For links, INV2 already carries it. |
-| Q2 | Applier `active` vs `dissolved` | Moot. The applier never writes `active`, and #320 is untouched. |
-| Q3 | Rollover all-inactive gap | Moot. The applier writes nothing, so nothing mass-deactivates. |
+| Q1 | Is `active` worth owning? | **No**, beyond the value a create writes (#1099). For committees, `dissolved` already carries it. For links, INV2 already carries it. |
+| Q2 | Applier `active` vs `dissolved` | Moot. The applier never updates `active` (it writes it once, at create: #1099), and #320 is untouched. |
+| Q3 | Rollover all-inactive gap | Moot. The applier updates no org's flag, so nothing mass-deactivates. |
 | Q4 | `organization.active` overlay slot | Not built. |
 | Q5 | Parties | PM stays authoritative (#442). |
 | H | Hint | A warn-level dbt test names anchored orgs with a null `last_biennium` (Joint/Other, parties, chambers) where usa-wa's `active` ≠ PM's. That covers the GFIE class. Committees are excluded, so the rollover stays quiet. |
@@ -141,8 +143,8 @@ Only the year is owned. PM keeps month and day, as it does for `dissolved`.
 - `stg_usa_wa__organizations` gains `active` (`try_cast` to boolean).
 - `scripts/export_pm_tables.py` exports `organizations` (`id`, `active`, `archived_at`) to `_pm/`. That adds a `pm.organizations` source and `PM_SRC_PM_ORGANIZATIONS`, and extends the export column-order test.
 - `tests/org_active_divergence.sql` (severity **warn**) names every org that is in `desired_organizations` with a `pm_id`, is unarchived in PM, has a null `last_biennium` in the producer, and whose usa-wa `active` IS DISTINCT FROM PM's `active`. Today it names none.
-- It surfaces as the build's `WARN` line in the journal. A curator acts through `set_org_active`. The applier never reads it.
-- `sources.yml` organizations comment: 1.2.0 (INV2); `active` is read only by the hint.
+- It surfaces as the build's `WARN` line in the journal. A curator acts through `set_org_active`. The applier never reads the hint.
+- `sources.yml` organizations comment: 1.2.0 (INV2); `active` is read by the hint, and by creates (#1099).
 
 ### §4 Testing, docs, ship
 
@@ -192,7 +194,7 @@ Only the year is owned. PM keeps month and day, as it does for `dissolved`.
 
 ## Out of scope
 
-- Writing `organizations.active` from the applier, and an `organization.active` overlay slot (Q1–Q4).
+- Updating `organizations.active` from the applier (a create writes it: #1099), and an `organization.active` overlay slot (Q1–Q4).
 - Per-edge overlay pins for links (L2 rejected the option).
 - A lineage endpoint or chain-aggregated UX (#469 follow-up candidates).
 - Loosening the contract gate (#591).

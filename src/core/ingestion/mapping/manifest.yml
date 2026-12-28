@@ -155,13 +155,16 @@ tables:
     key: [producer_id]
     pm_key: pm_id
     retraction: report
-    owned_columns: []
+    owned_columns: []          # `active` is PM's once the row exists (#592)
     types:
       producer_id: VARCHAR
       pm_id: VARCHAR
+      active: BOOLEAN
     target:
       shape: entity
       table: organizations
+      identity:                  # written once, at create (#1099)
+        active: active
   desired_organization_parents:
     entity: organization
     key: [producer_id]

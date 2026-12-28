@@ -148,7 +148,10 @@ uv run --group mapping "${env_args[@]}" python -m scripts.build_desired_state # 
   (`coalesce(long_name, name)` — no dba), acronym, a row-scoped parent claim
   (House/Senate/Joint/chambers only), and `dissolved` from `last_biennium`
   (year = first year + 1; none at the dataset's newest biennium). usa-wa's
-  `active` is **not taken** (#592): PM keeps `organizations.active`, and the warn
+  `active` is taken **at create and never after** (#1099): the INSERT writes it (a
+  null as `TRUE`, PM's default) and the create's `diff.jsonl` entry shows it. From
+  then on PM keeps `organizations.active` (#592): no update, no overlay pin, and an
+  org bound to a row PM already holds keeps PM's flag. The warn
   test `org_active_divergence` names the anchored orgs with no `last_biennium`
   (Joint/Other, parties, chambers) where usa-wa's flag differs — a curator acts
   through `set_org_active`. Committees are left to `dissolved`, so a biennium

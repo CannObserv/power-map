@@ -914,3 +914,19 @@ REKEY_REFUSALS = [
 def test_a_rekey_the_applier_cannot_honour_fails_at_load(table, edit, named):
     with pytest.raises(ManifestError, match=named):
         parse_manifest(_with_assignments(**{table: edit}))
+
+
+# --- #1099: usa-wa's `active`, taken at create and never after ------------------
+
+
+def test_an_organizations_active_is_written_at_create_and_owned_by_no_binding():
+    """`identity` is written once, by the INSERT. Bound or owned anywhere else, the flag
+    would be diffed on every anchored org, and #592 left it PM's."""
+    tables = load_manifest().tables
+    orgs = tables["desired_organizations"]
+
+    assert {d: i.column for d, i in orgs.target.identity.items()} == {"active": "active"}
+    for name, spec in tables.items():
+        if spec.target.table == "organizations":
+            assert "active" not in spec.owned_columns, name
+            assert "active" not in spec.target.columns.values(), name

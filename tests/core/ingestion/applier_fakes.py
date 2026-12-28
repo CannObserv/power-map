@@ -227,7 +227,7 @@ DESIRED_SPECS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("loser_pm_id", "survivor_pm_id", "loser_producer_id", "survivor_producer_id"),
         ("TEXT",) * 4,
     ),
-    "desired_organizations": (("pm_id", "producer_id"), ("TEXT", "TEXT")),
+    "desired_organizations": (("pm_id", "producer_id", "active"), ("TEXT", "TEXT", "BOOLEAN")),
     "desired_organization_parents": (("pm_id", "parent_pm_id", "producer_id"), ("TEXT",) * 3),
     "desired_organization_names": (("pm_id", "producer_id", "name", "name_type"), ("TEXT",) * 4),
     "desired_organization_acronyms": (("pm_id", "producer_id", "acronym"), ("TEXT",) * 3),

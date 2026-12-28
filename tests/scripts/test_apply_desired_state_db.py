@@ -319,6 +319,57 @@ async def test_an_allowed_create_lands_with_its_name_and_crosswalk_row(world):
     )
 
 
+async def test_an_org_create_lands_with_usa_was_flag_and_an_anchored_org_keeps_pms(world):
+    """#1099: both creates take the flag usa-wa publishes. The House is anchored and
+    active in PM; usa-wa's `false` for it writes nothing, not even its row version."""
+    db = world["db"]
+    gone, new = "OG" + generate_id()[-6:], "ON" + generate_id()[-6:]
+    _write_world(
+        world,
+        desired_people=[],
+        desired_person_names=[],
+        desired_organizations=[
+            {"pm_id": world["mo_house"], "producer_id": world["o_house"], "active": False},
+            {"pm_id": None, "producer_id": gone, "active": False},
+            {"pm_id": None, "producer_id": new, "active": True},
+        ],
+        desired_organization_parents=[],
+        desired_organization_names=[
+            {"pm_id": None, "producer_id": p, "name": f"Committee {p}", "name_type": "legal"}
+            for p in (gone, new)
+        ],
+        desired_organization_acronyms=[],
+        desired_entity_events=[],
+    )
+    house = [("organizations", world["mo_house"])]
+    before = await _versions(db, house)
+    thresholds = cli.thresholds_with(allow_creates=2)
+    for _ in range(3):
+        assert await _run(world, execute=False, thresholds=thresholds) == 0
+    shown = {
+        e["producer_id"]: e["changes"]
+        for e in map(json.loads, max(world["out"].glob("*/diff.jsonl")).read_text().splitlines())
+        if e["kind"] == "create"
+    }
+    assert shown == {gone: {"active": [None, False]}, new: {"active": [None, True]}}
+
+    assert await _run(world, execute=True, thresholds=thresholds) == 0
+
+    rows = await db.fetch(
+        "SELECT x.producer_id, o.active FROM producer_crosswalk x"
+        " JOIN organizations o ON o.id = x.pm_id"
+        " WHERE x.source = $1 AND x.producer_id = ANY($2)",
+        PRODUCER_SOURCE,
+        [gone, new, world["o_house"]],
+    )
+    assert {r["producer_id"]: r["active"] for r in rows} == {
+        gone: False,
+        new: True,
+        world["o_house"]: True,
+    }
+    assert await _versions(db, house) == before
+
+
 async def test_a_cyclic_parent_rolls_the_run_back(world):
     """The House under the committee while the committee goes under the House."""
     db = world["db"]

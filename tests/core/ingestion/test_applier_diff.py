@@ -225,6 +225,33 @@ async def test_an_org_create_hint_reads_through_the_legal_form():
     assert (hint["parent"], hint["match"]) == (MO_OLD, "legal_form")
 
 
+@pytest.mark.parametrize("active", [False, True])
+async def test_an_org_create_carries_usa_was_active_flag(active):
+    """#1099: the INSERT writes it, so the entry shows what a supervised run will do."""
+    store = FakeLiveStore(tables={"organizations": []})
+    state = _state(
+        desired_organizations=[{"pm_id": None, "producer_id": O11, "active": active}],
+    )
+
+    [create] = (await diff_desired(state, MANIFEST, store)).by_kind("create")
+
+    assert create.changes == {"active": (None, active)}
+
+
+@pytest.mark.parametrize(("usa_wa", "pm"), [(False, True), (True, False)])
+async def test_an_anchored_orgs_active_flag_is_never_an_update(usa_wa, pm):
+    """#592/#1099: once the row exists the flag is PM's, whichever way usa-wa's moves."""
+    store = FakeLiveStore(
+        crosswalk=[xw(O4, MO4, kind="organization")],
+        tables={"organizations": [live(MO4, active=pm)]},
+    )
+    state = _state(desired_organizations=[{**ORG_O4, "active": usa_wa}])
+
+    diff = await diff_desired(state, MANIFEST, store)
+
+    assert _kinds(diff) == {"noop": 1}
+
+
 async def test_a_create_without_a_match_has_no_hint():
     store = FakeLiveStore(tables={"people": [], "person_names": []})
     state = _state(
