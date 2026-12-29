@@ -1536,6 +1536,10 @@ async def _assert_dialog_shows_each_failure(page, pattern, how, send, message, f
     assert not await first.evaluate("(e) => e.isConnected"), "the same alert isn't read twice"
     assert await alert.all_text_contents() == [message]
     assert await alert.evaluate("(e) => e.nextElementSibling.className") == "modal__actions"
+    # Clear of the field above, whose focus ring would cover its edge.
+    gap = """(e) => e.getBoundingClientRect().top
+                    - e.previousElementSibling.getBoundingClientRect().bottom"""
+    assert await alert.evaluate(gap) >= 8
     assert await _flashes(page) == []
     assert await page.locator("[aria-busy]").count() == 0
     assert await page.evaluate("(s) => document.activeElement.matches(s)", focused)
