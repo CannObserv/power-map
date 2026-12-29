@@ -327,11 +327,17 @@ def test_fields_take_the_field_border(selector):
         *(", ".join(f"{s}:focus-visible" for s in rule.split(", ")) for rule in _FIELD_RULES),
         ".typeahead-clear:focus-visible",
         ".toggle input[type=checkbox]:focus-visible + .toggle__track",
+        ".typeahead-results li.is-active",
     ],
 )
 def test_focus_is_the_house_outline(selector):
     """An outline, because forced-colors mode draws no box-shadow (2.4.7)."""
     assert _HOUSE_RING in _rule(selector)
+
+
+def test_active_option_ring_is_inset():
+    """The list clips what overflows it, so an outside ring is cut off (#1097)."""
+    assert "outline-offset: -2px;" in _rule(".typeahead-results li.is-active")
 
 
 def test_every_outline_is_the_house_ring():

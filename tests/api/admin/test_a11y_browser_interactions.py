@@ -30,6 +30,8 @@ States covered:
 
 - **Pill toggle in forced colors** (#1094) — not axe, which has no rule for it: the
   painted track and thumb, off, on and disabled.
+- **Typeahead's active option in forced colors** (#1097) — not axe: the outline is on
+  the option the arrow keys are on, no other, and the list doesn't clip it.
 
 Nothing here mutates the shared session seed: every driven request is a GET
 (edit-row, merge previews) and destructive confirms are never submitted — the
@@ -307,3 +309,110 @@ async def test_toggle_shows_its_state_in_forced_colors(live_server, seeded_ids, 
         assert 0 < paint[near] < paint[far], f"{name}: thumb at the wrong end, {paint}"
     assert states["on"]["track"] != states["off"]["track"], states
     assert states["disabled_on"]["edge"] != states["on"]["edge"], states
+
+
+# --- Typeahead's active option in forced colors (#1097) ------------------------
+
+# `clipped` is how far the outline's outer edge sits outside the list's visible box;
+# `drawn` is whether the outline differs from the option's own background.
+_OPTION_MARKS_JS = """(ul) => {
+  const list = ul.getBoundingClientRect();
+  const top = list.top + ul.clientTop, left = list.left + ul.clientLeft;
+  return {
+    scrolled: ul.scrollTop,
+    room: ul.scrollHeight - ul.clientHeight,
+    options: [...ul.querySelectorAll('li[data-id]')].map((li) => {
+      const s = getComputedStyle(li), r = li.getBoundingClientRect();
+      const out = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
+      return {
+        id: li.id,
+        drawn: s.outlineStyle === 'solid' && parseFloat(s.outlineWidth) >= 2
+          && s.outlineColor !== s.backgroundColor,
+        clipped: Math.max(
+          top - (r.top - out), r.bottom + out - (top + ul.clientHeight),
+          left - (r.left - out), r.right + out - (left + ul.clientWidth),
+        ),
+      };
+    }),
+  };
+}"""
+
+
+async def _search(page, input_selector: str, results_selector: str, query: str):
+    """Type ``query`` into a typeahead and return its input and its open list."""
+    field = page.locator(input_selector)
+    await field.click()
+    await field.press_sequentially(query, delay=25)
+    results = page.locator(results_selector)
+    await results.locator("li[data-id]").first.wait_for(state="visible", timeout=_WAIT_MS)
+    return field, results
+
+
+async def _assert_only_active_is_marked(field, results) -> dict:
+    """The option ``aria-activedescendant`` names has a whole outline; no other has one."""
+    marks = await results.evaluate(_OPTION_MARKS_JS)
+    active = await field.get_attribute("aria-activedescendant")
+    assert active
+    assert [o["id"] for o in marks["options"] if o["drawn"]] == [active], marks
+    mark = next(o for o in marks["options"] if o["id"] == active)
+    # Half a pixel of slack: rows fall on fractions of one.
+    assert mark["clipped"] <= 0.5, f"the list cuts the outline off: {mark}"
+    return marks
+
+
+# (page, button that adds the field's row, input, list, a query two seeded rows match)
+_ORG_LIST = ("/admin/roles/new/", None, "#org-search", "#org-search-results", "A11y Org")
+_PERSON_LIST = (
+    "/admin/roles/{role_id}/",
+    "button[hx-get$='/assignments/new-row/']",
+    "#person-search-display-new",
+    "#person-search-results-new",
+    "A11y Person",
+)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.parametrize("where", [_ORG_LIST, _PERSON_LIST], ids=["org", "person"])
+async def test_active_option_is_marked_in_forced_colors(
+    live_server, seeded_ids, page, where, scheme
+):
+    """Forced colors replaces the background, which was the only mark (1.4.11, 2.4.7)."""
+    path, opener, field_selector, list_selector, query = where
+    page, _ = await goto_with_retry(page, live_server + path.format(**seeded_ids))
+    # After the goto: a crash retry returns a fresh page, which wouldn't have it.
+    await page.emulate_media(forced_colors="active", color_scheme=scheme)
+    if opener:
+        await page.locator(opener).click()
+    field, results = await _search(page, field_selector, list_selector, query)
+
+    before = await results.evaluate(_OPTION_MARKS_JS)
+    assert len(before["options"]) >= 2, "one option can't show that its neighbour is unmarked"
+    assert not any(o["drawn"] for o in before["options"]), f"marked before any arrow: {before}"
+    for _ in before["options"]:
+        await field.press("ArrowDown")
+        await _assert_only_active_is_marked(field, results)
+
+
+async def test_active_option_is_whole_after_the_list_scrolls(live_server, seeded_ids, page):
+    """The list clips its overflow, so the ring is whole at both ends only if it is inset."""
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/people/{seeded_ids['person_id']}/")
+    await page.emulate_media(forced_colors="active")
+    await page.locator("button[hx-get$='/names/new-row/']").first.click()
+    field, results = await _search(
+        page, "#locale-search-display-new", "#locale-search-results-new", "en"
+    )
+
+    await field.press("ArrowDown")
+    first = await _assert_only_active_is_marked(field, results)
+    assert first["room"] > 0, "the list fits, so nothing scrolls"
+    for _ in first["options"][1:]:
+        await field.press("ArrowDown")
+    last = await _assert_only_active_is_marked(field, results)
+    assert last["options"][-1]["drawn"]
+    assert last["scrolled"] > 0
+
+    for _ in last["options"][1:]:
+        await field.press("ArrowUp")
+    back = await _assert_only_active_is_marked(field, results)
+    assert back["options"][0]["drawn"]
+    assert back["scrolled"] < last["scrolled"]

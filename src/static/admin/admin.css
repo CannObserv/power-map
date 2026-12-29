@@ -366,6 +366,9 @@ tr[data-archived-placeholder] { display: none; }
 .typeahead-results li { padding: var(--space-2) var(--space-3); cursor: pointer; font-size: var(--font-size-sm); border-bottom: 1px solid var(--color-border); }
 .typeahead-results li:last-child { border-bottom: none; }
 .typeahead-results li:hover, .typeahead-results li.is-active { background: var(--color-surface-0); }
+/* The option the arrow keys are on. Focus stays in the input, so this is the only sign
+   of it; inset, because the list clips what overflows (#1097). */
+.typeahead-results li.is-active { outline: 2px solid var(--color-border-focus); outline-offset: -2px; }
 /* "×" clear button for a typeahead selection (#358). Wrap the visible search
    input in .typeahead-input-wrap so the button centres over the input (not the
    label above it), overlaying its trailing edge. */
