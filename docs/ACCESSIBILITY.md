@@ -32,8 +32,8 @@ Read by a script, so keep it to `- key: value` lines (grammar:
 - **render** (#246): lxml over every admin GET route: names and id references resolve.
 - **browser** (#300): axe on every full page, in light and in dark.
 - **interaction** (#367): axe on states no route renders (modals, inline edit rows,
-  merge mode), focus under sticky chrome, what a list swap announces, and what a
-  failed request says.
+  merge mode), focus under sticky chrome, forced colors, what a list swap announces,
+  and what a failed request says.
 
 The `ship` rows need `TEST_DATABASE_URL`, and the browser ones Chromium. They
 truncate or share one test DB, so run them one at a time.
@@ -58,9 +58,8 @@ lowers its floor in the same commit.
 | 3.3.8 Accessible Authentication | Sign-in is exe.dev's, outside this repo |
 
 **Known gaps:** #1081 (archive and list paging drop focus), #1088 (a table with no control
-in it can't be scrolled from the keyboard in Safari, 2.1.1) and #1097 (a typeahead's
-highlighted option is 1.05:1, 1.4.11). Until they close, the admin doesn't fully meet the
-target.
+in it can't be scrolled from the keyboard in Safari, 2.1.1) and #1109 (a typeahead's list
+can run below the window, 2.4.7). Until they close, the admin doesn't fully meet the target.
 
 ---
 

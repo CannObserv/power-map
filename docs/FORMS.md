@@ -102,7 +102,7 @@ The factory implements:
 |---|---|
 | **Open dropdown** | `htmx:afterSwap` on the `<ul>` — position via `getBoundingClientRect`, set `aria-expanded="true"` |
 | **Close dropdown** | Outside click, scroll (capture phase), Escape key, or item selection — set `aria-expanded="false"`, clear `ul` |
-| **Arrow navigation** | `ArrowDown` / `ArrowUp` — cycle `.is-active` class on `<li>` items, scroll into view, set `aria-activedescendant` |
+| **Arrow navigation** | `ArrowDown` / `ArrowUp` — cycle `.is-active` class on `<li>` items (drawn as an inset outline: the list clips an outside one, and forced colors drops a background, #1097), scroll into view, set `aria-activedescendant` |
 | **Enter to select** | Copy `data-id` → hidden input, `data-label` → visible input, close dropdown |
 | **Escape** | Close dropdown without selection |
 | **Mouse select** | `ul.addEventListener('mousedown')` + `e.preventDefault()` — delegate to `closest('[data-id]')`. `mousedown` is used instead of `click` because mousedown fires first; without `preventDefault`, the input loses focus before `click` fires and the event is swallowed or re-routed in some browsers. |
