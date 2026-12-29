@@ -186,7 +186,8 @@ _TOKEN_RE = re.compile(r"(--color-[\w-]+):\s*(#[0-9a-fA-F]{6})\b")
 # (foreground, background, minimum): 4.5 for text (1.4.3), 3 for a focus ring, a field's
 # border or a toggle's track (1.4.11). axe sees these only on states it reaches; this holds
 # the pairs. A toggle's thumb is held by two of them: border-field on surface-1 when off,
-# on-accent on brand when on (#1094).
+# on-accent on brand when on (#1094). A typeahead's active option is border-focus on
+# surface-0, beside neighbours on surface-1 (#1097).
 _CONTRAST_PAIRS = [
     ("--color-text", "--color-surface-0", 4.5),
     ("--color-text", "--color-surface-1", 4.5),

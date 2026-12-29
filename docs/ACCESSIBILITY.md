@@ -32,8 +32,8 @@ Read by a script, so keep it to `- key: value` lines (grammar:
 - **render** (#246): lxml over every admin GET route: names and id references resolve.
 - **browser** (#300): axe on every full page, in light and in dark.
 - **interaction** (#367): axe on states no route renders (modals, inline edit rows,
-  merge mode), focus under sticky chrome, what a list swap announces, and what a
-  failed request says.
+  merge mode), focus under sticky chrome, forced colors, what a list swap announces,
+  and what a failed request says.
 
 The `ship` rows need `TEST_DATABASE_URL`, and the browser ones Chromium. They
 truncate or share one test DB, so run them one at a time.
