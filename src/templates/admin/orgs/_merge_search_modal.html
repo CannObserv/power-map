@@ -2,7 +2,7 @@
 {# Context: org_id, org_name #}
 {# Rendered into #merge-modal-portal via hx-target="#merge-modal-portal" hx-swap="innerHTML". #}
 <div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="merge-search-title">
-  <div class="modal">
+  <div class="modal" data-own-errors>
     <h2 id="merge-search-title">Merge organization</h2>
     <p style="margin-bottom:var(--space-4)">
       Search for the organization to merge with <strong>{{ org_name }}</strong>:
@@ -63,10 +63,15 @@
     listboxId: 'merge-target-results',
     hiddenId: 'merge-target-id',
     onSelect: function (id) {
+      // With no source htmx sends from <body>, and an error would miss the dialog (#1077).
       htmx.ajax(
         'GET',
         '/admin/orgs/{{ org_id }}/merge-preview/' + id + '/',
-        { target: '#merge-modal-portal', swap: 'innerHTML' }
+        {
+          source: portal.querySelector('.modal'),
+          target: '#merge-modal-portal',
+          swap: 'innerHTML',
+        }
       );
     },
   });

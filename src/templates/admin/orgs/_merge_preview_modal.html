@@ -8,7 +8,7 @@
    conflicting_roles (list of {loser_role_id, winner_role_id, title}),
    identifier_conflicts, merge_cycle (bool, #523) #}
 <div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="merge-preview-title">
-  <div class="modal modal--wide">
+  <div class="modal modal--wide" data-own-errors>
     <h2 id="merge-preview-title">Merge organizations</h2>
 
     {# ctx="list" (#255): modal opened from the orgs list — submit back into the list

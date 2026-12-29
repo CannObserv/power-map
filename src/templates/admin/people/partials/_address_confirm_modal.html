@@ -2,7 +2,7 @@
 {# Context: person_id, addr_id (None for create), original (dict), normalized (dict),
    validation_status (str|None), validation_provider (str|None) #}
 <div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="addr-confirm-title">
-  <div class="modal modal--wide">
+  <div class="modal modal--wide" data-own-errors>
     <h2 id="addr-confirm-title">Confirm address</h2>
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);margin-bottom:var(--space-5)">

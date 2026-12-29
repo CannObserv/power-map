@@ -54,6 +54,7 @@ from tests.api.admin.admin_routes import (
 )
 from tests.api.admin.axe import axe_check
 from tests.api.admin.browser import goto_with_retry
+from tests.api.admin.reflow import assert_reflows
 
 # Skip the whole module cleanly when the browser extra isn't installed (default
 # `uv run` syncs only the `dev` group, so Playwright is absent there). The
@@ -147,34 +148,6 @@ _NARROW = {"width": 320, "height": 800}
 # 400% zoom of a 1280 x 1024 window: the size 1.4.10 is written for.
 _ZOOMED = {"width": 320, "height": 256}
 
-# What sticks out sideways. `main` scrolls by itself, so the document can read 320
-# while main is wider. A table cell narrower than its text prints over the next one.
-_REFLOW_JS = """
-() => {
-  const doc = document.documentElement, main = document.getElementById('main-content');
-  const edge = main.getBoundingClientRect().left + main.clientWidth;
-  const label = (e) => e.outerHTML.slice(0, 110);
-  const wide = [...main.querySelectorAll('*')].filter((e) =>
-    !e.parentElement.closest('.table-wrapper, .visually-hidden, .sr-only')
-    && e.getBoundingClientRect().right > edge + 0.5);
-  const cut = [...main.querySelectorAll('td, th')].filter((c) => c.scrollWidth > c.clientWidth + 1);
-  return { doc: doc.scrollWidth, tall: doc.scrollHeight,
-           main: main.scrollWidth, room: main.clientWidth,
-           wide: wide.slice(0, 6).map(label), cut: cut.slice(0, 6).map(label) };
-}
-"""
-
-
-async def _assert_reflows(page, context: str) -> None:
-    """Nothing but a wrapped data table scrolls sideways, and no cell's text is cut."""
-    got = await page.evaluate(_REFLOW_JS)
-    width = page.viewport_size["width"]
-    assert got["doc"] <= width, f"{context}: the document is {got['doc']} px wide\n{got}"
-    if page.viewport_size["height"] > 480:  # `main` scrolls down, not the document
-        assert got["tall"] <= page.viewport_size["height"], f"{context}: scrolls twice\n{got}"
-    assert got["main"] <= got["room"], f"{context}: #main-content scrolls sideways\n{got}"
-    assert not got["cut"], f"{context}: a table cell is narrower than its text\n{got}"
-
 
 @pytest.mark.parametrize("path", ADMIN_GET_PATHS)
 async def test_admin_full_page_reflows(path, live_server, seeded_ids, page):
@@ -182,7 +155,7 @@ async def test_admin_full_page_reflows(path, live_server, seeded_ids, page):
     await page.set_viewport_size(_NARROW)
     page, url = await _open_full_page("reflow", path, live_server, seeded_ids, page)
     await page.wait_for_load_state("networkidle")  # self-loading panels add rows
-    await _assert_reflows(page, url)
+    await assert_reflows(page, url)
     # Skipped: a table with no control in it scrolls from the keyboard in Chromium and
     # Firefox, which focus a scroll container themselves, but not in Safari. That needs
     # a script: #1088.
@@ -213,7 +186,7 @@ async def test_long_values_reflow(path, live_server, seeded_ids, page):
     page, _ = await goto_with_retry(page, url)
     await page.wait_for_load_state("networkidle")
     assert await page.evaluate(_LONG_VALUES_JS) >= 3
-    await _assert_reflows(page, url)
+    await assert_reflows(page, url)
 
 
 _ROW_FORM_PATHS = (
@@ -247,7 +220,7 @@ async def test_an_open_row_form_reflows(path, live_server, seeded_ids, page):
         async with page.expect_response(lambda r, form=form: r.url.endswith(form)):
             await page.locator(f"button[hx-get='{form}']").click()
         await page.locator("#main-content .table-wrapper td[colspan] form").first.wait_for()
-        await _assert_reflows(page, form)
+        await assert_reflows(page, form)
 
 
 async def test_a_row_a_script_restyled_still_wraps(live_server, seeded_ids, page):
@@ -279,7 +252,7 @@ async def test_a_zoomed_window_is_not_all_top_bar(live_server, seeded_ids, page)
     url = live_server + path.format_map(param_values(path, seeded_ids))
     page, _ = await goto_with_retry(page, url)
     await page.wait_for_load_state("networkidle")
-    await _assert_reflows(page, url)
+    await assert_reflows(page, url)
     await page.locator(".admin-footer").scroll_into_view_if_needed()
     bar = await page.evaluate(
         "() => document.querySelector('.admin-topbar').getBoundingClientRect().bottom"

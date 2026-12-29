@@ -195,6 +195,8 @@ The modal contains two action forms that both POST to the same create/edit endpo
 
 Both forms include `hx-on::after-request="if (event.detail.successful) window.__pmAddrConfirmClose()"` to close the modal on success.
 
+A failed save shows its error in the modal, through `data-own-errors` (`docs/ACCESSIBILITY.md` § HTMX live regions).
+
 The modal JS (inline in the partial) handles: Escape to close, Tab/Shift-Tab focus trap, `window.__pmAddrConfirmClose()` for programmatic close, focus restoration to the triggering element.
 
 ### When normalization is skipped

@@ -60,7 +60,8 @@ the list must still answer with the whole page, not its region partial.
 The failed-request tests (#1074) force a 500 or a dropped connection with
 Playwright's ``route``, so nothing is written: every failure is said once, in
 text, ``aria-busy`` clears, focus stays put, and a refusal that flashes its own
-warning gains no second message. The fast tier is ``tests/js/request-status.test.js``.
+warning gains no second message. A dialog shows its own error inside itself (#1077),
+at 320 px too. The fast tier is ``tests/js/request-status.test.js``.
 
 The page-focus tests (#1073) follow boosted links and forms: focus lands on the new
 page's ``h1``, ringed for a keyboard user only, unless htmx already restored it to a
@@ -88,6 +89,7 @@ Run (isolated, marker-gated — same constraints as ``test_a11y_browser.py``)::
         pytest tests/api/admin/test_browser_smoke.py -m browser
 """
 
+import asyncio
 import json
 import re
 from urllib.parse import parse_qs, urlsplit
@@ -95,10 +97,12 @@ from urllib.parse import parse_qs, urlsplit
 import asyncpg
 import pytest
 import pytest_asyncio
+from fastapi.templating import Jinja2Templates
 
 from src.core.db import generate_id
 from tests.api.admin.axe import axe_check
 from tests.api.admin.browser import goto_with_retry
+from tests.api.admin.reflow import assert_reflows
 
 # Skip cleanly when the browser extra isn't installed (default `uv run` syncs
 # only the dev group). The `browser` fixture in conftest.py re-guards.
@@ -1501,6 +1505,144 @@ async def test_merge_modal_shows_its_own_error(
     assert await page.locator("[aria-busy]").count() == 0
     assert await page.evaluate("(s) => document.activeElement.matches(s)", button)
     await axe_check(page, "people list — merge preview modal, failed request")
+
+
+async def _assert_dialog_shows_each_failure(page, pattern, how, send, message, focused) -> None:
+    """``send`` fails twice, and each time the open dialog alone says so (#1077).
+
+    The second answer is held back, to see the first alert go when the request does.
+    """
+    await _force_failure(page, pattern, how)
+    await send()
+    alert = page.locator(".modal .alert--error[role='alert']")
+    await alert.wait_for(state="visible", timeout=5_000)
+    first = await alert.element_handle()
+
+    held, answer = asyncio.Event(), asyncio.Event()
+
+    async def hold(route):
+        held.set()
+        await answer.wait()
+        await route.fallback()  # to _force_failure's handler
+
+    await page.route(pattern, hold)
+    await send()
+    await asyncio.wait_for(held.wait(), timeout=5)
+    assert await alert.count() == 0, "the last error is still up while the retry runs"
+    answer.set()
+    await alert.wait_for(state="visible", timeout=5_000)
+    await page.wait_for_timeout(300)  # a flash would have landed by now
+
+    assert not await first.evaluate("(e) => e.isConnected"), "the same alert isn't read twice"
+    assert await alert.all_text_contents() == [message]
+    assert await alert.evaluate("(e) => e.nextElementSibling.className") == "modal__actions"
+    # Clear of the field above, whose focus ring would cover its edge.
+    gap = """(e) => e.getBoundingClientRect().top
+                    - e.previousElementSibling.getBoundingClientRect().bottom"""
+    assert await alert.evaluate(gap) >= 8
+    assert await _flashes(page) == []
+    assert await page.locator("[aria-busy]").count() == 0
+    assert await page.evaluate("(s) => document.activeElement.matches(s)", focused)
+    context = f"{page.url} — dialog, failed {pattern}"
+    await axe_check(page, context)
+    await page.set_viewport_size(_NARROW)
+    await assert_reflows(page, f"{context} at 320 px")
+    await axe_check(page, f"{context} at 320 px", skip=("scrollable-region-focusable",))
+
+
+_TYPED_ADDRESS = {
+    "address_line_1": "100 main street southwest",
+    "address_line_2": "suite 200",
+    "city": "olympia",
+    "region": "WA",
+    "postal_code": "98501",
+    "country": "US",
+    "address_type": "mailing",
+}
+_FOUND_ADDRESS = _TYPED_ADDRESS | {"standardized": "100 MAIN ST SW STE 200, OLYMPIA WA 98501"}
+_KEEP, _ACCEPT = ".modal__actions .btn--secondary", ".modal__actions .btn--primary"
+
+
+async def _open_address_confirm(page, live_server, seeded_ids, entity: str, id_name: str):
+    """The confirm dialog over a new address row, in its real template.
+
+    The answer is stubbed, because the server's normalizer has no address service here.
+    """
+    dialog = (
+        Jinja2Templates(directory="src/templates")
+        .get_template(f"admin/{entity}/partials/_address_confirm_modal.html")
+        .render(
+            {id_name: seeded_ids[id_name]},
+            addr_id=None,
+            original=_TYPED_ADDRESS,
+            normalized=_FOUND_ADDRESS | {"latitude": None, "longitude": None},
+            validation_status="confirmed_missing_secondary",
+            validation_provider="usps",
+        )
+    )
+
+    async def confirm(route):
+        await route.fulfill(
+            status=200,
+            content_type="text/html",
+            headers={"HX-Retarget": "#address-confirm-portal", "HX-Reswap": "innerHTML"},
+            body=dialog,
+        )
+
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/{entity}/{seeded_ids[id_name]}/")
+    await page.wait_for_load_state("networkidle")
+    await page.route("**/addresses/", confirm)
+    await page.click("button[hx-get$='/addresses/new-row/']")
+    await page.wait_for_selector("#addresses-table form")
+    await _wait_until_bound(page)
+    await page.fill("#addresses-table [name='address_line_1']", _TYPED_ADDRESS["address_line_1"])
+    await page.click("#addresses-table form button[type='submit']")
+    await page.wait_for_selector("#addr-confirm-title", timeout=5_000)
+    await _wait_until_bound(page)
+    return page
+
+
+@pytest.mark.parametrize(("button", "how"), [(_KEEP, "500"), (_ACCEPT, "dropped")])
+@pytest.mark.parametrize(
+    ("entity", "id_name"),
+    [("orgs", "org_id"), ("people", "person_id"), ("jurisdictions", "jurisdiction_id")],
+)
+async def test_address_confirm_shows_its_own_error(
+    live_server, seeded_ids, page, entity, id_name, button, how
+):
+    page = await _open_address_confirm(page, live_server, seeded_ids, entity, id_name)
+
+    async def send():
+        await page.focus(button)
+        await page.keyboard.press("Enter")
+
+    await _assert_dialog_shows_each_failure(
+        page, "**/addresses/", how, send, _WRITE_FAILED[how], button
+    )
+
+
+@pytest.mark.parametrize("how", _FAILURES)
+@pytest.mark.parametrize("request_", ["search", "preview"])
+async def test_merge_search_shows_its_own_error(live_server, seeded_ids, page, request_, how):
+    """The preview is sent by a script, so it names the dialog as its source."""
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/{seeded_ids['org_id']}/")
+    await page.wait_for_load_state("networkidle")
+    await page.click('.danger-zone button[hx-get$="/merge-search/"]')
+    await page.wait_for_selector("#merge-target-display", timeout=5_000)
+    await _wait_until_bound(page)
+    terms = iter(["A11y Org Two", "A11y Org Tw"])
+
+    async def send():
+        await page.fill("#merge-target-display", next(terms))
+        if request_ == "preview":
+            await page.wait_for_selector("#merge-target-results li[data-id]", timeout=5_000)
+            await page.keyboard.press("ArrowDown")
+            await page.keyboard.press("Enter")
+
+    pattern = "**/merge-target-search/**" if request_ == "search" else "**/merge-preview/**"
+    await _assert_dialog_shows_each_failure(
+        page, pattern, how, send, _LOAD_FAILED, "#merge-target-display"
+    )
 
 
 # --- Focus after a boosted page change (#1073) -------------------------------
