@@ -28,6 +28,11 @@ Checks:
    information (badge state, table-cell expansions, button purpose). Expose the
    text visibly or via a ``.visually-hidden`` span / ``aria-label``. See
    ``docs/ACCESSIBILITY.md § `title` attributes``.
+
+5. ``test_dialogs_show_their_own_request_errors`` and
+   ``test_scripted_requests_name_their_source`` (#1077): a dialog's failed request
+   says so inside the dialog (SC 4.1.3). See ``docs/ACCESSIBILITY.md § HTMX live
+   regions``.
 """
 
 import re
@@ -258,3 +263,36 @@ def test_no_title_attribute():
             "`title` attribute is banned (see docs/ACCESSIBILITY.md § `title` attributes):\n"
             + "\n".join(lines)
         )
+
+
+# --- A dialog shows its own request errors (#1077) ---------------------------
+
+# The API-key dialog's one request is its boosted "Done" link: noted on #818.
+_DIALOGS_WITHOUT_OWN_ERRORS = {"settings/partials/_api_key_new_key_modal.html"}
+
+
+def test_dialogs_show_their_own_request_errors():
+    """A flash is outside an ``aria-modal`` dialog, where a screen reader may not hear
+    it, so request-status.js puts the error inside one marked ``data-own-errors``,
+    above its ``.modal__actions``."""
+    dialogs = {
+        str(p): text
+        for p in _ALL_TEMPLATES
+        if 'aria-modal="true"' in (text := (_TEMPLATE_BASE / p).read_text())
+    }
+    assert len(dialogs) >= 9, sorted(dialogs)
+    marked = {p for p, text in dialogs.items() if re.search(r"<div [^>]*\bdata-own-errors\b", text)}
+    assert set(dialogs) - marked == _DIALOGS_WITHOUT_OWN_ERRORS
+    assert not [p for p in marked if 'class="modal__actions"' not in dialogs[p]]
+
+
+def test_scripted_requests_name_their_source():
+    """``htmx.ajax`` without a ``source`` sends from ``<body>``, so a dialog's failed
+    request can't be traced back to the dialog."""
+    calls = [
+        (str(p), call)
+        for p in _ALL_TEMPLATES
+        for call in re.findall(r"htmx\.ajax\(.*?\);", (_TEMPLATE_BASE / p).read_text(), re.S)
+    ]
+    assert calls
+    assert not [c for c in calls if "source:" not in c[1]]

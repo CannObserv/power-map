@@ -6,7 +6,7 @@
    Modal action forms re-render the whole #addresses-table tbody (#683); a save
    error is retargeted onto that form row. #}
 <div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="addr-confirm-title">
-  <div class="modal modal--wide">
+  <div class="modal modal--wide" data-own-errors>
     <h2 id="addr-confirm-title">Confirm address</h2>
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);margin-bottom:var(--space-5)">

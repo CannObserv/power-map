@@ -2,7 +2,7 @@
 {# Context: org_id, winner_id, loser_id, winner_title, loser_title,
    reassigned_count, conflict_count, loser_has_notes, ctx #}
 <div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="merge-preview-title">
-  <div class="modal modal--wide">
+  <div class="modal modal--wide" data-own-errors>
     <h2 id="merge-preview-title">Merge roles</h2>
 
     {# Roles have no keep/drop selection — confirmation only. Post to the existing

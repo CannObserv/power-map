@@ -35,7 +35,10 @@ beforeEach(() => {
       <form id="form" data-kind="plain"><button id="save">Save</button></form>
     </div>
     <div id="portal">
-      <form id="owner" data-own-errors><button id="inner">Go</button></form>
+      <div id="owner" data-own-errors>
+        <input id="search">
+        <div id="actions" class="modal__actions"><button id="inner">Go</button></div>
+      </div>
     </div>
     <div id="flash-region"></div>`;
   flashes = [];
@@ -192,19 +195,56 @@ describe('clearing a stale error', () => {
   });
 });
 
-describe('data-own-errors', () => {
-  it('hands the message to the marked ancestor instead of flashing', () => {
-    const got = [];
-    $('owner').addEventListener('pm:requestFailed', (e) => got.push(e.detail.message));
+describe('data-own-errors (#1074, #1077)', () => {
+  const alerts = () => [...document.querySelectorAll('#owner [role="alert"].alert--error')];
+
+  it('shows the message above the actions, as text, instead of flashing', () => {
+    $('inner').focus();
     finish(send($('inner')), 'load', 500);
-    finish(send($('inner'), { verb: 'get' }), 'error');
-    expect(got).toEqual([SAVE_FAILED, LOAD_FAILED]);
+    expect(alerts().map((a) => a.textContent)).toEqual([SAVE_FAILED]);
+    expect(alerts()[0].nextElementSibling).toBe($('actions'));
+    expect(document.activeElement).toBe($('inner'));
     expect(flashes).toEqual([]);
   });
 
-  it('flashes when the marked element closed before the answer came', () => {
+  it('picks the message as a flash would', () => {
+    finish(send($('inner')), 'error');
+    expect(alerts().map((a) => a.textContent)).toEqual([NO_ANSWER]);
+    finish(send($('search'), { verb: 'get' }), 'load', 500);
+    expect(alerts().map((a) => a.textContent)).toEqual([LOAD_FAILED]);
+  });
+
+  it('makes a new alert for a second failure, so it is announced again', () => {
+    const [one, two] = [send($('inner')), send($('inner'))];
+    finish(one, 'load', 500);
+    const first = alerts()[0];
+    finish(two, 'load', 500);
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).not.toBe(first);
+  });
+
+  it('clears the alert when any control in the dialog sends again', () => {
+    finish(send($('inner')), 'load', 500);
+    send($('search'), { verb: 'get' });
+    expect(alerts()).toEqual([]);
+  });
+
+  it('keeps the alert when a control outside the dialog sends', () => {
+    finish(send($('inner')), 'load', 500);
+    send($('save'));
+    expect(alerts()).toHaveLength(1);
+  });
+
+  it('flashes when the dialog closed before the answer came', () => {
     const xhr = send($('inner'));
     $('portal').innerHTML = '';
+    finish(xhr, 'load', 500);
+    expect(flashes).toEqual([{ level: 'error', body: SAVE_FAILED }]);
+  });
+
+  it('flashes when the marked element has no actions to put the alert above', () => {
+    const xhr = send($('inner'));
+    $('actions').replaceWith($('inner'));
     finish(xhr, 'load', 500);
     expect(flashes).toEqual([{ level: 'error', body: SAVE_FAILED }]);
   });

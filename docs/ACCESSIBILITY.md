@@ -125,7 +125,7 @@ Tab and isn't read (2.4.3, 4.1.2). `visibility` stays out of the open state's `t
 with reduced motion the menu would still be hidden when `open()` moves focus into it.
 
 Guards: `test_a11y_browser.py::test_admin_full_page_reflows` over every full page, the tests
-after it (one opens the event and address forms), and the #1071 cases in `test_browser_smoke.py`. They don't open the other edit rows or modals.
+after it (one opens the event and address forms), and the #1071 cases in `test_browser_smoke.py`. `assert_reflows` checks an open dialog too, and the #1077 cases run it on the address-confirm and merge-search ones. No guard opens the other edit rows or modals.
 
 ## Icon-only buttons
 
@@ -266,14 +266,15 @@ request ends, however it ends. No per-form work needed: `request-status.js`, loa
   `warning` flash that says why. A bare 4xx only ever gets the constant.
 - An `error` flash leaves merge mode and its selection alone. Any other flash ends it.
 
-**A component that shows its own error** puts `data-own-errors` on the element that handles
-it. A failure from inside that element sends it a `pm:requestFailed` event
-(`detail.message`) and no flash, unless the element has left the page by then. The merge and
-link-successor modals do this: a dialog with `aria-modal` may keep a screen reader from
-hearing a flash outside it, so the error is a `role="alert"` above the modal's buttons.
+**A dialog shows its own error (#1077)**, because `aria-modal` may keep a screen reader from
+hearing a flash outside it. Put `data-own-errors` on its `.modal`: a failure from inside
+becomes a `role="alert"` above `.modal__actions`, a new element each time, and goes when the
+dialog sends again. A dialog closed by then gets the flash. A script's `htmx.ajax` must name a
+`source` inside the dialog, or htmx sends from `<body>` and the error flashes.
 
-Guards: `tests/js/request-status.test.js`, `tests/js/flash.test.js`, and the `test_failed_*`,
-`test_merge_modal_shows_its_own_error` and `*_not_busy` cases in `test_browser_smoke.py`.
+Guards: `tests/js/request-status.test.js`, `tests/js/flash.test.js`, two #1077 lints in
+`test_aria_labels.py`, and the `test_failed_*`, `*_shows_its_own_error` and `*_not_busy`
+cases in `test_browser_smoke.py`.
 
 ## Sortable headings (#895)
 

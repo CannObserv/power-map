@@ -10,8 +10,8 @@
  *   - a Back that misses the history cache has no event for a dropped connection.
  *
  * The messages are constants: flash.js writes HTML, and the body of a 500 is an
- * error page. A component that shows its own errors carries data-own-errors and
- * gets a pm:requestFailed event ({message}) in place of the flash.
+ * error page. A dialog carries data-own-errors: its failures show inside it, above
+ * its .modal__actions, because a flash is outside an aria-modal dialog (#1077).
  */
 (function () {
   var SAVE_FAILED = "That didn't save. Try again.";
@@ -32,11 +32,24 @@
     );
   }
 
+  function clearOwnError(owner) {
+    var old = owner && owner.querySelector('[data-request-error]');
+    if (old) old.remove();
+  }
+
   function report(elt, message) {
-    var owner = elt && elt.closest('[data-own-errors]');
-    // A modal closed mid-request can't show anything, so the page says it.
-    if (owner && owner.isConnected) {
-      owner.dispatchEvent(new CustomEvent('pm:requestFailed', { detail: { message: message } }));
+    var owner = elt.closest('[data-own-errors]');
+    var actions = owner && owner.querySelector('.modal__actions');
+    // A dialog closed mid-request can't show anything, so the page says it.
+    if (actions && owner.isConnected) {
+      clearOwnError(owner);
+      // A new element each time, so a second failure is announced too.
+      var error = document.createElement('div');
+      error.className = 'alert alert--error';
+      error.setAttribute('role', 'alert');
+      error.setAttribute('data-request-error', '');
+      error.textContent = message;
+      actions.before(error);
     } else {
       lastFailed = { elt: elt, message: message };
       flash(message);
@@ -67,6 +80,7 @@
     var xhr = e.detail.xhr;
     var isLoad = e.detail.requestConfig.verb === 'get';
 
+    clearOwnError(elt.closest('[data-own-errors]'));
     target.setAttribute('aria-busy', 'true');
     xhr.addEventListener('loadend', function () {
       target.removeAttribute('aria-busy');
