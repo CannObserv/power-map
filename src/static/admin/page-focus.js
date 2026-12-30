@@ -83,11 +83,12 @@
     if (e.detail.boosted || sent.elt === document.body) pageChanged(e.detail);
   });
 
-  // Capture: Tab then goes on from the new place, not from the top of the page.
+  // Capture: Tab then goes on from the new place, not from the top of the page. A repeat
+  // is the key that sent the request, still held, unless it's Tab.
   document.addEventListener(
     'keydown',
-    function () {
-      if (dest) moveFocus();
+    function (e) {
+      if (dest && (!e.repeat || e.key === 'Tab')) moveFocus();
     },
     true,
   );

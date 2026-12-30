@@ -46,8 +46,8 @@ afterEach(() => {
 const $ = (id) => document.getElementById(id);
 const h1 = () => document.querySelector('h1');
 const focused = () => document.activeElement;
-const pressKey = (key) =>
-  focused().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+const pressKey = (key, repeat = false) =>
+  focused().dispatchEvent(new KeyboardEvent('keydown', { key, repeat, bubbles: true }));
 
 function fire(type, detail, on = document.body) {
   const e = new CustomEvent(type, { detail, bubbles: true, cancelable: true });
@@ -166,6 +166,20 @@ describe('during the wait', () => {
     document.body.addEventListener('keydown', () => (heard = focused()), { once: true });
     pressKey('Tab');
     expect(heard).toBe(h1());
+  });
+
+  it("a key still held from before doesn't end it", () => {
+    settle();
+    pressKey('Enter', true);
+    expect(focused()).toBe(document.body);
+    vi.advanceTimersByTime(WAIT);
+    expect(focused()).toBe(h1());
+  });
+
+  it('a held Tab does: it would go on from the top of the page', () => {
+    settle();
+    pressKey('Tab', true);
+    expect(focused()).toBe(h1());
   });
 
   it('a key press after it moves nothing', () => {
