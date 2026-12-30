@@ -231,9 +231,15 @@ const pager = (page, last) => {
 
 const control = (key) => $('region').querySelector(`[data-pager="${key}"]`);
 
+/** An answer for the list region is in. htmx swaps no 4xx or 5xx. */
+function answer(elt, shouldSwap = true) {
+  const detail = { target: $('region'), requestConfig: { elt }, shouldSwap };
+  fire('htmx:beforeSwap', detail, $('region'));
+}
+
 /** What htmx does with an answer for the list region, up to the settle. */
 function swapRegion(elt, page, last, words) {
-  fire('htmx:beforeSwap', { target: $('region'), requestConfig: { elt } }, $('region'));
+  answer(elt);
   const fragment = document.createElement('span');
   fragment.innerHTML = words;
   const oob = { target: $('line'), fragment, shouldSwap: true };
@@ -358,11 +364,35 @@ describe("a list's pager", () => {
     expect($('line').textContent).toBe('Page 2.');
   });
 
-  it('writes a cancelled line after all when the new request fails', () => {
-    turnTo('next', 2, 3);
+  it.each(['htmx:responseError', 'htmx:sendError', 'htmx:timeout'])(
+    'writes a cancelled line after all when the new request fails: %s',
+    (failure) => {
+      turnTo('next', 2, 3);
+      request($('region'));
+      if (failure === 'htmx:responseError') answer(control('next'), false);
+      fire(failure, { target: $('region') });
+      expect($('line').textContent).toBe('Page 2.');
+    },
+  );
+
+  it('keeps a cancelled line back when a newer page turn aborts the one that did it', () => {
+    turnTo('next', 2, 4);
     request($('region'));
-    fire('htmx:afterRequest', { target: $('region'), requestConfig: {}, successful: false });
-    expect($('line').textContent).toBe('Page 2.');
+    fire('htmx:afterRequest', { target: $('region') }); // as htmx reports an abort
+    fire('htmx:sendAbort', { target: $('region') });
+    request($('region'));
+    vi.advanceTimersByTime(2 * WAIT);
+    expect($('line').textContent).toBe('Page 1.');
+  });
+
+  // Sort was pressed before this page came in. Its button went with the old region, so
+  // htmx finds no status line for its answer, and page 2's no longer fits the list.
+  it('drops the line when another answer replaces the list first', () => {
+    turnTo('next', 2, 3);
+    answer(document.createElement('button'));
+    $('region').innerHTML = pager(1, 3);
+    vi.advanceTimersByTime(2 * WAIT);
+    expect($('line').textContent).toBe('Page 1.');
   });
 
   it("doesn't save the old count with the page for Back", () => {
@@ -384,7 +414,7 @@ describe('a region swap no pager sent: search, sort, filter', () => {
     swapRegion($('q'), 1, 1, 'No matches.');
     expect($('line').textContent).toBe('No matches.');
     fire('htmx:afterSettle', { target: $('region'), requestConfig: { elt: $('q') } });
-    fire('htmx:afterRequest', { target: $('region'), requestConfig: {}, successful: false });
+    fire('htmx:sendError', { target: $('region') });
     vi.advanceTimersByTime(2 * WAIT);
     expect(focused()).toBe($('q'));
     expect($('line').textContent).toBe('No matches.');

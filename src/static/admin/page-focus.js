@@ -104,6 +104,9 @@
 
   document.addEventListener('htmx:beforeSwap', function (e) {
     paging = !!pagerKey(e.detail.requestConfig.elt);
+    // A held line is about the rows on their way out. An answer whose control has left
+    // the page brings no other: htmx finds no status line for it.
+    if (e.detail.shouldSwap && e.detail.target.contains(swapped)) line = null;
   });
 
   document.addEventListener('htmx:oobBeforeSwap', function (e) {
@@ -115,9 +118,12 @@
     e.detail.shouldSwap = false;
   });
 
-  // The request that cancelled the line failed, so what it said is still true.
-  document.addEventListener('htmx:afterRequest', function (e) {
-    if (!e.detail.successful && e.detail.target.contains(swapped)) writeLine();
+  // The request that cancelled the line failed, so what it said is still true. Not on
+  // htmx:afterRequest: that also reports one hx-sync aborted to send a newer one.
+  ['htmx:responseError', 'htmx:sendError', 'htmx:timeout'].forEach(function (failure) {
+    document.addEventListener(failure, function (e) {
+      if (e.detail.target.contains(swapped)) writeLine();
+    });
   });
 
   // Back would restore this page with the count of the one before it.

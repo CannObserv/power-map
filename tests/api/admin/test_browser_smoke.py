@@ -1901,6 +1901,43 @@ async def test_new_request_cancels_the_pagers_wait(live_server, list_sort_rows, 
 
 
 @pytest.mark.parametrize(
+    ("then", "shown", "says"),
+    [
+        (_pager("3"), "Showing 21–30 of 30", "Showing 21–30"),
+        # Not in the pager's hx-sync: page 2 comes in first, and takes the button with it.
+        ("#ra-sort-start", "Showing 1–10 of 30", None),
+    ],
+)
+async def test_a_page_turn_overtaken_announces_no_wrong_count(
+    live_server, list_sort_rows, page, then, shown, says
+):
+    """Next, then another control before page 2 is in: the list ends as the second one
+    asked, and the status line never gives page 2's count."""
+    page, _ = await goto_with_retry(page, f"{live_server}{_PAGED_URL}")
+    await _wait_until_bound(page)
+    await page.evaluate(_TIMELINE)
+
+    async def slowly(route):
+        await asyncio.sleep(0.6)
+        await route.continue_()
+
+    await page.route("**/role-assignments/?*", slowly)
+    await page.click(_pager("next"))
+    await page.wait_for_timeout(200)
+    await page.click(then)
+    await page.wait_for_function(
+        "(shown) => document.querySelector('.pagination__info').textContent.trim() === shown"
+        " && !document.querySelector('[aria-busy]')",
+        arg=shown,
+        timeout=10_000,
+    )
+    await page.wait_for_timeout(2 * _WAIT_MS + 200)
+    timeline = [what for what, _ in await page.evaluate("window.__timeline")]
+    said = [what.split(" of")[0] for what in timeline if what.startswith("line")]
+    assert said == ([f"line {says}"] if says else [])
+
+
+@pytest.mark.parametrize(
     ("entity", "id_name"),
     [
         ("orgs", "org_id"),
