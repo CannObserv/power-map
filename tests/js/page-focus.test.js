@@ -432,6 +432,16 @@ describe("a list's pager", () => {
     expect($('line').textContent).toBe('Page 1.');
   });
 
+  it('drops it too when that answer comes before the settle, 20 ms after the swap', () => {
+    const elt = control('next');
+    swapRegion(elt, 2, 3, 'Page 2.');
+    answer(document.createElement('button'));
+    $('region').innerHTML = pager(1, 3);
+    fire('htmx:afterSettle', { target: $('region'), requestConfig: { elt } }, $('region'));
+    vi.advanceTimersByTime(2 * WAIT);
+    expect($('line').textContent).toBe('Page 1.');
+  });
+
   it("doesn't save the old count with the page for Back", () => {
     $('line').innerHTML = '<span class="sr-only">Showing 1–25.</span> Sorted.';
     turnTo('next', 2, 3);

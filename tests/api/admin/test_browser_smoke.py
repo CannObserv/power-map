@@ -1900,41 +1900,63 @@ async def test_new_request_cancels_the_pagers_wait(live_server, list_sort_rows, 
     assert said == ["settle", "focus 3", "line Showing 21–30"]
 
 
-@pytest.mark.parametrize(
-    ("then", "shown", "says"),
-    [
-        (_pager("3"), "Showing 21–30 of 30", "Showing 21–30"),
-        # Not in the pager's hx-sync: page 2 comes in first, and takes the button with it.
-        ("#ra-sort-start", "Showing 1–10 of 30", None),
-    ],
-)
-async def test_a_page_turn_overtaken_announces_no_wrong_count(
-    live_server, list_sort_rows, page, then, shown, says
-):
-    """Next, then another control before page 2 is in: the list ends as the second one
-    asked, and the status line never gives page 2's count."""
-    page, _ = await goto_with_retry(page, f"{live_server}{_PAGED_URL}")
-    await _wait_until_bound(page)
-    await page.evaluate(_TIMELINE)
+async def _overtake_a_page_turn(page, then: str) -> tuple[asyncio.Event, asyncio.Event]:
+    """Press Next, then ``then``, with both answers held. Returns what releases each."""
+    page_2, other = asyncio.Event(), asyncio.Event()
 
-    async def slowly(route):
-        await asyncio.sleep(0.6)
+    async def hold(route):
+        await (page_2 if re.search(r"[?&]page=2\b", route.request.url) else other).wait()
         await route.continue_()
 
-    await page.route("**/role-assignments/?*", slowly)
-    await page.click(_pager("next"))
-    await page.wait_for_timeout(200)
-    await page.click(then)
+    await page.route("**/role-assignments/?*", hold)
+    for control in (_pager("next"), then):
+        async with page.expect_request("**/role-assignments/?*"):
+            await page.click(control)
+    return page_2, other
+
+
+async def _wait_for_rows(page, shown: str) -> None:
     await page.wait_for_function(
-        "(shown) => document.querySelector('.pagination__info').textContent.trim() === shown"
-        " && !document.querySelector('[aria-busy]')",
+        "(shown) => document.querySelector('.pagination__info').textContent.trim() === shown",
         arg=shown,
         timeout=10_000,
     )
-    await page.wait_for_timeout(2 * _WAIT_MS + 200)
+
+
+async def _lines_written(page) -> list[str]:
     timeline = [what for what, _ in await page.evaluate("window.__timeline")]
-    said = [what.split(" of")[0] for what in timeline if what.startswith("line")]
-    assert said == ([f"line {says}"] if says else [])
+    return [what.split(" of")[0] for what in timeline if what.startswith("line")]
+
+
+async def test_a_second_page_turn_replaces_the_first(live_server, list_sort_rows, page):
+    """Next, then 3 before page 2 is in: only page 3 is shown, and only its count read."""
+    page, _ = await goto_with_retry(page, f"{live_server}{_PAGED_URL}")
+    await _wait_until_bound(page)
+    await page.evaluate(_TIMELINE)
+    page_2, page_3 = await _overtake_a_page_turn(page, _pager("3"))
+    page_2.set()
+    page_3.set()
+    await _wait_for_rows(page, "Showing 21–30 of 30")
+    await page.wait_for_function(
+        "() => window.__timeline.some(([what]) => what.startsWith('line'))", timeout=10_000
+    )
+    assert await _lines_written(page) == ["line Showing 21–30"]
+
+
+async def test_a_sort_after_a_page_turn_drops_its_count(live_server, list_sort_rows, page):
+    """Next, then a sort before page 2 is in. Page 2 comes first and takes the sort button
+    with it, so its count is held when the sorted rows replace it."""
+    await page.add_init_script(_STRETCH_THE_WAIT)
+    page, _ = await goto_with_retry(page, f"{live_server}{_PAGED_URL}")
+    await _wait_until_bound(page)
+    await page.evaluate(_TIMELINE)
+    page_2, sorted_rows = await _overtake_a_page_turn(page, "#ra-sort-start")
+    page_2.set()
+    await _wait_for_rows(page, "Showing 11–20 of 30")
+    sorted_rows.set()
+    await _wait_for_rows(page, "Showing 1–10 of 30")
+    await page.wait_for_timeout(2 * _LONG_WAIT_MS + 500)
+    assert await _lines_written(page) == []
 
 
 @pytest.mark.parametrize(

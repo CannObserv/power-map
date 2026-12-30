@@ -105,9 +105,12 @@
 
   document.addEventListener('htmx:beforeSwap', function (e) {
     paging = !!pagerKey(e.detail.requestConfig.elt);
+    if (!e.detail.shouldSwap) return;
     // A held line is about the rows on their way out. An answer whose control has left
     // the page brings no other: htmx finds no status line for it.
-    if (e.detail.shouldSwap && e.detail.target.contains(swapped)) line = null;
+    if (e.detail.target.contains(swapped)) line = null;
+    // Now, not at the settle: the next answer can come between the two.
+    if (paging) swapped = e.detail.target;
   });
 
   document.addEventListener('htmx:oobBeforeSwap', function (e) {
