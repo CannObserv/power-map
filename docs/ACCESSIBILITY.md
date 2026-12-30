@@ -87,24 +87,24 @@ page a list with the `pagination.html` macro.
 
 | After | Focus |
 |---|---|
-| A page change: a boosted link or form, or an `HX-Location` answer (archive, unarchive) | The `h1`, or the target of the link's `#fragment` |
-| A refused form that renders again, sent from a field with an `id` | That field: htmx restores it, and the script leaves it |
-| A list's pager | The same control, by `data-pager`; the current page's number if it's gone or disabled |
+| A page change: a boosted link, form or pager, or an `HX-Location` answer (archive, unarchive) | The `h1`, or the target of the link's `#fragment` |
+| A refused form that renders again, sent from a field with an `id` | That field: htmx restores it |
+| A list region's pager | The same control, by `data-pager`, or else the current page's number |
 | Any other region swap: sort, search, filter, a row's buttons | Not moved. A control keeps it if it's outside the region or has an `id` |
 | Back, or a request that failed | Not moved |
 
-**The wait.** Focus moves 300 ms after the swap, and a pager's status line is written 300 ms
-after that. On a pager, Orca with Firefox read both 228 times of 228, and 0 of 213 with focus
-moved at the swap (gregoryfoster/skills#927). Nothing else was tried. A pager control gets no
-`id`, because htmx would restore focus by it at the swap.
+**The wait.** Focus moves 300 ms after the swap, a pager's status line 300 ms after that. On
+another repo's pager, which focuses the list region, Orca with Firefox read both 228 times of
+228, and 0 of 213 with focus moved at the swap (gregoryfoster/skills#927). Untested: other
+waits, a control, an `h1`. A pager control gets no `id`: htmx would restore focus by it.
 
-- Any key press moves focus at once, so Tab doesn't start from the top of the page.
-- A request that replaces the page or list cancels both. Any other the person makes cancels
-  the focus move. The page's own cancel nothing.
+- A key press moves focus at once, so Tab doesn't start from the top of the page. A held
+  key's repeats don't, but Tab's do.
+- A request that replaces the page or list cancels both. The person's others cancel the
+  focus move; the page's own, nothing.
 
-The script sets `tabindex="-1"` where needed, so nothing joins the Tab order. The ring shows
-only to a keyboard user (`:focus-visible`). Nothing else announces a page change: a live
-region would say the name twice.
+The script sets `tabindex="-1"` where needed, so nothing joins the Tab order. Only a keyboard
+user sees the ring (`:focus-visible`). A live region would say the page's name twice.
 
 Guards: `tests/js/page-focus.test.js`, and #1073 and #1081 in `test_browser_smoke.py`.
 
