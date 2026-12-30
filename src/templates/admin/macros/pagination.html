@@ -1,3 +1,5 @@
+{# data-pager names a control, so page-focus.js finds it again after the swap (#1081).
+   Not an id: htmx would restore focus by it at once, and a screen reader misses that. #}
 {% macro controls(page, total_pages, showing_from, showing_to, total, page_range, base_url, target, extra_qs) %}
 <div class="pagination" hx-boost="false">
   {% if total > 0 %}
@@ -5,7 +7,7 @@
   {% endif %}
   {% if total_pages > 1 %}
   {% if page > 1 %}
-  <a class="btn btn--ghost btn--sm" href="{{ base_url }}?page={{ page - 1 }}&{{ extra_qs }}"
+  <a class="btn btn--ghost btn--sm" data-pager="prev" href="{{ base_url }}?page={{ page - 1 }}&{{ extra_qs }}"
      hx-get="{{ base_url }}?page={{ page - 1 }}&{{ extra_qs }}"
      hx-target="{{ target }}" hx-push-url="true">‹ Prev</a>
   {% else %}
@@ -15,15 +17,15 @@
   {% if p is none %}
   <span style="padding:0 2px;color:var(--color-text-muted)">…</span>
   {% elif p == page %}
-  <span class="btn btn--primary btn--sm" aria-current="page">{{ p }}</span>
+  <span class="btn btn--primary btn--sm" data-pager="{{ p }}" aria-current="page">{{ p }}</span>
   {% else %}
-  <a class="btn btn--ghost btn--sm" href="{{ base_url }}?page={{ p }}&{{ extra_qs }}"
+  <a class="btn btn--ghost btn--sm" data-pager="{{ p }}" href="{{ base_url }}?page={{ p }}&{{ extra_qs }}"
      hx-get="{{ base_url }}?page={{ p }}&{{ extra_qs }}"
      hx-target="{{ target }}" hx-push-url="true">{{ p }}</a>
   {% endif %}
   {% endfor %}
   {% if page < total_pages %}
-  <a class="btn btn--ghost btn--sm" href="{{ base_url }}?page={{ page + 1 }}&{{ extra_qs }}"
+  <a class="btn btn--ghost btn--sm" data-pager="next" href="{{ base_url }}?page={{ page + 1 }}&{{ extra_qs }}"
      hx-get="{{ base_url }}?page={{ page + 1 }}&{{ extra_qs }}"
      hx-target="{{ target }}" hx-push-url="true">Next ›</a>
   {% else %}

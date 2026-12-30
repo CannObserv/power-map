@@ -63,10 +63,13 @@ text, ``aria-busy`` clears, focus stays put, and a refusal that flashes its own
 warning gains no second message. A dialog shows its own error inside itself (#1077),
 at 320 px too. The fast tier is ``tests/js/request-status.test.js``.
 
-The page-focus tests (#1073) follow boosted links and forms: focus lands on the new
-page's ``h1``, ringed for a keyboard user only, unless htmx already restored it to a
-field on the page. Region swaps, Back and the skip link behave as before; a failed
-link is ``test_failed_load_says_so``. The fast tier is ``tests/js/page-focus.test.js``.
+The page-focus tests (#1073, #1081) follow boosted links and forms, archive and
+unarchive, and a list's pager: 300 ms after the swap focus lands on the new page's
+``h1``, or on the pager's control, ringed for a keyboard user only, and a pager's
+status line is written 300 ms after that. A key press ends the wait and a new request
+cancels it. A field htmx restored keeps focus. Sort, search, Back and the skip link
+behave as before; a failed link is ``test_failed_load_says_so``. The fast tier is
+``tests/js/page-focus.test.js``.
 
 The narrow-window tests (#1071) hold the off-canvas menu to its states: closed, it
 takes no Tab and is out of the accessibility tree; open, focus is on its first link,
@@ -543,6 +546,9 @@ async def test_api_key_tbody_follows_create_and_delete(live_server, seeded_ids, 
     await page.wait_for_selector("#api-key-row-new", state="detached", timeout=10_000)
     assert await page.locator(rows).count() == before + 1
     assert "Smoke Tbody Key" in await page.locator("#api-keys-body").inner_text()
+    # The form aims at <body>, but adding a dialog isn't a page change (#1081).
+    await page.wait_for_timeout(_WAIT_MS + 100)
+    assert await page.evaluate(_FOCUSED) == "new-key-value"
     await page.evaluate("document.getElementById('new-key-modal').remove()")
 
     new_row = page.locator(f"{rows}:has-text('Smoke Tbody Key')")
@@ -1165,6 +1171,7 @@ _ANNOUNCED = """() => { window.__liveObserver.disconnect();
 async def _announced(page, action, url_test) -> list[str]:
     await page.evaluate(_RECORD_LIVE)
     await _swap(page, action, url_test)
+    await page.wait_for_timeout(2 * _WAIT_MS + 100)  # a pager's line is written last (#1081)
     return await page.evaluate(_ANNOUNCED)
 
 
@@ -1645,10 +1652,12 @@ async def test_merge_search_shows_its_own_error(live_server, seeded_ids, page, r
     )
 
 
-# --- Focus after a boosted page change (#1073) -------------------------------
+# --- Focus after a swap that takes the focused control (#1073, #1081) --------
 
+_WAIT_MS = 300  # page-focus.js's WAIT
 _FOCUSED = """() => { const e = document.activeElement;
-    return e.tagName === 'H1' ? 'h1: ' + e.textContent.trim() : e.id || e.tagName; }"""
+    return e.tagName === 'H1' ? 'h1: ' + e.textContent.trim()
+      : e.dataset.pager ? 'pager: ' + e.dataset.pager : e.id || e.tagName; }"""
 _RING = """() => { const s = getComputedStyle(document.activeElement);
     return s.outlineStyle === 'none' ? null : s.outlineStyle + ' ' + s.outlineWidth; }"""
 _IN_MAIN = "() => document.getElementById('main-content').contains(document.activeElement)"
@@ -1656,18 +1665,26 @@ _PEOPLE_LINK = '.admin-sidebar a[href="/admin/people/"]'
 
 
 async def _change_page(page, action, url_test) -> None:
-    """Run ``action``, then wait for the boosted swap itself to settle.
+    """Run ``action``, then wait for the page change itself to settle: a boosted one, or
+    an ``HX-Location`` answer's, which htmx sends from <body>.
 
     ``_swap`` takes the first settle, which can be the old page's own dup badge.
     """
     await page.evaluate(
         """() => { window.__pageSettled = false;
                    document.addEventListener('htmx:afterSettle',
-                     (e) => { if (e.detail.boosted) window.__pageSettled = true; }); }"""
+                     (e) => { const { boosted, requestConfig: sent } = e.detail;
+                       if (boosted || (sent && sent.elt === document.body))
+                         window.__pageSettled = true; }); }"""
     )
     await action()
     await page.wait_for_url(url_test, timeout=10_000)
     await page.wait_for_function("() => window.__pageSettled", timeout=10_000)
+
+
+async def _focus_after_the_wait(page) -> str:
+    await page.wait_for_timeout(_WAIT_MS + 100)
+    return await page.evaluate(_FOCUSED)
 
 
 async def _go_to_people(page) -> None:
@@ -1687,7 +1704,7 @@ async def test_page_change_focuses_the_heading(live_server, seeded_ids, page, ho
         )
     else:
         await _go_to_people(page)
-    assert await page.evaluate(_FOCUSED) == "h1: People"
+    assert await _focus_after_the_wait(page) == "h1: People"
     assert await page.evaluate(_RING) == ring
     await axe_check(page, f"people list — heading focused by {how}")
     await page.keyboard.press("Tab")
@@ -1700,7 +1717,7 @@ async def test_page_change_from_the_mobile_menu_focuses_the_heading(live_server,
     page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/")
     await page.click("#nav-toggle")
     await _go_to_people(page)
-    assert await page.evaluate(_FOCUSED) == "h1: People"
+    assert await _focus_after_the_wait(page) == "h1: People"
 
 
 async def test_skip_link_works_after_a_page_change(live_server, seeded_ids, page):
@@ -1719,7 +1736,7 @@ async def test_whole_page_filter_focuses_the_heading(live_server, seeded_ids, pa
     page, _ = await goto_with_retry(page, f"{live_server}/admin/activity/requests/")
     await page.fill('input[name="q"]', "people")
     await _change_page(page, lambda: page.keyboard.press("Enter"), re.compile(r"[?&]q=people"))
-    assert await page.evaluate(_FOCUSED) == "h1: API Requests"
+    assert await _focus_after_the_wait(page) == "h1: API Requests"
 
 
 @pytest.mark.parametrize(
@@ -1743,12 +1760,11 @@ async def test_refused_form_keeps_the_field(live_server, seeded_ids, page, sende
     await form.locator(sender).focus()
     await _change_page(page, lambda: page.keyboard.press("Enter"), re.compile(r"/new/$"))
     assert await page.locator('#main-content [role="alert"]').count() == 1
-    assert await page.evaluate(_FOCUSED) == lands_on
+    assert await _focus_after_the_wait(page) == lands_on
 
 
 async def test_region_swaps_leave_focus_alone(live_server, list_sort_rows, page):
-    """Sort, search and filter keep focus on their control. A pager link is replaced
-    with its region, so focus isn't kept, but the heading doesn't take it."""
+    """Sort, search and filter keep focus on their control, after the wait too."""
     page, _ = await goto_with_retry(page, f"{live_server}{_LIST_SORT_URL}")
     await page.focus("#ra-sort-start")
     await _swap(page, lambda: page.keyboard.press("Enter"), lambda u: _sort_of(u) == "start:asc")
@@ -1761,19 +1777,176 @@ async def test_region_swaps_leave_focus_alone(live_server, list_sort_rows, page)
     assert await page.evaluate(_FOCUSED) == "ra-status-filter"
 
     await _swap(page, lambda: page.fill('input[name="q"]', "Listsort P"), lambda u: "P" in u)
+    await page.wait_for_timeout(_WAIT_MS + 100)
     assert await page.evaluate("() => document.activeElement.name") == "q"
 
-    await page.focus('.pagination a:has-text("Next")')
-    await _swap(page, lambda: page.keyboard.press("Enter"), re.compile(r"[?&]page=2"))
-    assert not (await page.evaluate(_FOCUSED)).startswith("h1")
+
+# When focus lands and when a status line is written, on the page's own clock: "settle"
+# is the swap of the page or list region.
+_TIMELINE = """() => {
+  const log = (window.__timeline = []);
+  const add = (what) => log.push([what, performance.now()]);
+  document.addEventListener('htmx:afterSettle', (e) => {
+    const { target, requestConfig: sent } = e.detail;
+    if (!sent || !(sent.elt === document.body || sent.elt.dataset.pager)) return;
+    window.__scrolledAt = document.getElementById('main-content').scrollTop;
+    add('settle');
+  }, true);
+  document.addEventListener('focusin', (e) => {
+    const d = e.target.dataset;
+    add('focus ' + (d.pager || e.target.tagName));
+  });
+  new MutationObserver((records) => {
+    for (const r of records)
+      if (r.addedNodes.length && r.target.matches && r.target.matches('[role=status]'))
+        add('line ' + r.target.textContent.replace(/\\s+/g, ' ').trim());
+  }).observe(document.body, { subtree: true, childList: true });
+}"""
+
+_PAGED_URL = "/admin/role-assignments/?q=Listsort&status=active&page_size=10"  # three pages
 
 
-@pytest.mark.parametrize("cached", [True, False])
-async def test_back_leaves_focus_alone(live_server, seeded_ids, page, cached):
+def _pager(key: str) -> str:
+    return f'.pagination [data-pager="{key}"]'
+
+
+@pytest.mark.parametrize(
+    ("start", "key", "how", "lands_on", "says"),
+    [
+        (1, "next", "keyboard", "next", "Showing 11–20 of 30."),
+        (2, "next", "keyboard", "3", "Showing 21–30 of 30."),  # the last page: no Next
+        (2, "prev", "keyboard", "1", "Showing 1–10 of 30."),  # the first: no Prev
+        (1, "3", "mouse", "3", "Showing 21–30 of 30."),
+    ],
+)
+async def test_pager_keeps_focus(
+    live_server, list_sort_rows, page, start, key, how, lands_on, says
+):
+    """The pressed control goes with its region. 300 ms later focus is on the same one in
+    the new region, or on the current page's number; the status line comes 300 ms after."""
+    page, _ = await goto_with_retry(page, f"{live_server}{_PAGED_URL}&page={start}")
+    await _wait_until_bound(page)
+    if how == "keyboard":
+        await page.focus(_pager(key))
+    await page.evaluate(_TIMELINE)
+    if how == "keyboard":
+        await page.keyboard.press("Enter")
+    else:
+        await page.click(_pager(key))
+    await page.wait_for_function(
+        "() => window.__timeline.some(([what]) => what.startsWith('line'))", timeout=10_000
+    )
+
+    timeline = await page.evaluate("window.__timeline")
+    if how == "mouse":
+        assert timeline.pop(0)[0] == f"focus {key}"  # the click itself
+    (_, settled), (focus, focused), (line, written) = timeline
+    assert focus == f"focus {lands_on}"
+    assert line.startswith(f"line {says}")
+    assert focused - settled >= _WAIT_MS - 1
+    assert written - focused >= _WAIT_MS - 1
+    assert await page.evaluate(_FOCUSED) == f"pager: {lands_on}"
+    assert await page.evaluate(_RING) == ("solid 2px" if how == "keyboard" else None)
+    scrolled = "() => document.getElementById('main-content').scrollTop - window.__scrolledAt"
+    assert await page.evaluate(scrolled) == 0
+    await axe_check(page, f"role assignments list — focus on pager control {lands_on}")
+
+
+# Page scripts' own 300 ms timers, stretched, so a test can act during the wait on a
+# host of any speed.
+_LONG_WAIT_MS = 3_000
+_STRETCH_THE_WAIT = f"""(() => {{ const set = window.setTimeout;
+  window.setTimeout = (fn, ms, ...rest) =>
+    set(fn, ms === {_WAIT_MS} ? {_LONG_WAIT_MS} : ms, ...rest); }})()"""
+
+
+async def test_key_press_ends_the_pagers_wait(live_server, list_sort_rows, page):
+    """Tab goes on from the pager, not from the top of the page."""
+    await page.add_init_script(_STRETCH_THE_WAIT)
+    page, _ = await goto_with_retry(page, f"{live_server}{_PAGED_URL}")
+    await _swap(page, lambda: page.click(_pager("2")), re.compile(r"[?&]page=2"))
+    assert await page.evaluate(_FOCUSED) == "BODY"
+    await page.keyboard.press("Tab")
+    assert await page.evaluate(_FOCUSED) == "pager: 3"  # the stop after page 2
+    assert "Showing 1–10" in await page.text_content("#ra-list-status")
+
+
+async def test_new_request_cancels_the_pagers_wait(live_server, list_sort_rows, page):
+    """While the new request runs, the old wait moves no focus and writes no line."""
+    await page.add_init_script(_STRETCH_THE_WAIT)
+    page, _ = await goto_with_retry(page, f"{live_server}{_PAGED_URL}")
+    await _swap(page, lambda: page.click(_pager("next")), re.compile(r"[?&]page=2"))
+    await page.evaluate(_TIMELINE)
+
+    async def slowly(route):
+        await asyncio.sleep((_LONG_WAIT_MS + 1_000) / 1_000)
+        await route.continue_()
+
+    await page.route("**/role-assignments/?*page=3*", slowly)
+    # Sent by script, so that no click moves focus first.
+    await page.evaluate(
+        """() => { const next = document.querySelector('[data-pager="next"]');
+                   htmx.ajax('GET', next.getAttribute('hx-get'),
+                     { source: next, target: '#ra-list-region' }); }"""
+    )
+    await page.wait_for_timeout(_LONG_WAIT_MS + 500)
+    assert await page.evaluate("window.__timeline") == []
+    assert await page.evaluate(_FOCUSED) == "BODY"
+
+    await page.wait_for_function(
+        "() => window.__timeline.some(([what]) => what.startsWith('line'))", timeout=20_000
+    )
+    said = [what.split(" of")[0] for what, _ in await page.evaluate("window.__timeline")]
+    assert said == ["settle", "focus 3", "line Showing 21–30"]
+
+
+@pytest.mark.parametrize(
+    ("entity", "id_name"),
+    [
+        ("orgs", "org_id"),
+        ("people", "person_id"),
+        ("roles", "role_id"),
+        ("role-assignments", "assignment_id"),
+        ("jurisdictions", "jurisdiction_id"),
+    ],
+)
+async def test_archive_and_unarchive_focus_the_heading(
+    live_server, seeded_ids, page, entity, id_name
+):
+    """Both answer HX-Location: a whole page, not boosted. The page's own requests as it
+    loads (overlay slots, the kind panel) don't cancel the wait."""
+    url = f"/admin/{entity}/{seeded_ids[id_name]}/"
+    page, _ = await goto_with_retry(page, f"{live_server}{url}")
+    await _wait_until_bound(page)
+    heading = f"h1: {(await page.text_content('h1')).strip()}"
+    for verb in ("archive", "unarchive"):
+        await page.focus(f'[hx-post="{url}{verb}/"]')
+        await _change_page(
+            page, lambda: page.keyboard.press("Enter"), re.compile(rf"flash={verb}d")
+        )
+        assert await _focus_after_the_wait(page) == heading
+        assert await page.evaluate(_RING) == "solid 2px"
+        assert await page.locator("#flash-region .flash").count() == 1
+
+
+async def test_key_press_ends_the_page_changes_wait(live_server, seeded_ids, page):
+    await page.add_init_script(_STRETCH_THE_WAIT)
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/")
+    await _go_to_people(page)
+    assert await page.evaluate(_FOCUSED) == "BODY"
+    await page.keyboard.press("Shift")
+    assert await page.evaluate(_FOCUSED) == "h1: People"
+
+
+@pytest.mark.parametrize(
+    ("cached", "during_the_wait"), [(True, False), (False, False), (True, True)]
+)
+async def test_back_leaves_focus_alone(live_server, seeded_ids, page, cached, during_the_wait):
     """Back restores a page, from htmx's cache or from the server, and moves no focus."""
     page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/")
     await _go_to_people(page)
-    assert await page.evaluate(_FOCUSED) == "h1: People"
+    if not during_the_wait:
+        assert await _focus_after_the_wait(page) == "h1: People"
     if not cached:
         await page.evaluate("sessionStorage.removeItem('htmx-history-cache')")
     await page.evaluate(
@@ -1784,7 +1957,7 @@ async def test_back_leaves_focus_alone(live_server, seeded_ids, page, cached):
     )
     await page.go_back()
     await page.wait_for_function("() => window.__restored", timeout=10_000)
-    await page.wait_for_timeout(100)  # a late focus move would have landed by now
+    await page.wait_for_timeout(_WAIT_MS + 100)  # a late focus move would have landed by now
     assert await page.evaluate("() => window.__restored.miss") is not cached
     assert await page.inner_text("h1") == "Organizations"
     assert await page.evaluate(_FOCUSED) == "BODY"
