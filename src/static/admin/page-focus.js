@@ -110,9 +110,7 @@
   });
 
   document.addEventListener('htmx:oobBeforeSwap', function (e) {
-    if (e.detail.target.getAttribute('role') !== 'status') return;
-    line = null; // newer words are here, whoever writes them
-    if (!paging) return;
+    if (!paging || e.detail.target.getAttribute('role') !== 'status') return;
     line = e.detail.target;
     words = e.detail.fragment;
     e.detail.shouldSwap = false;

@@ -68,7 +68,8 @@ const PAGE = `
     <section id="notes"><button id="edit">Edit</button></section>
   </main>`;
 
-/** A page change has settled. HX-Location's request is sent from <body>, unboosted. */
+/** A page change has settled. HX-Location's request is sent from <body>, unboosted: pass
+ *  null for that, since undefined would take the default. */
 function settle({ boosted = true, target = document.body, elt, anchor } = {}) {
   const requestConfig = { elt: elt || (boosted ? document.createElement('a') : document.body) };
   fire('htmx:afterSettle', { boosted, target, requestConfig, pathInfo: { anchor } });
@@ -79,7 +80,7 @@ describe('a page change', () => {
 
   it.each([
     ['a boosted link or form', { boosted: true }],
-    ['an HX-Location answer: archive, unarchive', { boosted: undefined }],
+    ['an HX-Location answer: archive, unarchive', { boosted: null }],
   ])('focuses the h1 when the wait is over: %s', (_name, how) => {
     settle(how);
     vi.advanceTimersByTime(WAIT - 1);
@@ -327,6 +328,28 @@ describe("a list's pager", () => {
     expect($('line').textContent).toBe('Page 1.');
     vi.advanceTimersByTime(1);
     expect($('line').textContent).toBe('Page 2.');
+  });
+
+  it("a key press after focus has moved doesn't put the line off", () => {
+    turnTo('next', 2, 3);
+    vi.advanceTimersByTime(WAIT + 200);
+    pressKey('Tab');
+    vi.advanceTimersByTime(100);
+    expect($('line').textContent).toBe('Page 2.');
+  });
+
+  it("a key press doesn't write a line the next page turn cancelled", () => {
+    turnTo('next', 2, 4);
+    request($('region'));
+    pressKey('Tab');
+    vi.advanceTimersByTime(2 * WAIT);
+    expect($('line').textContent).toBe('Page 1.');
+  });
+
+  it("a request that fails elsewhere doesn't hurry the line", () => {
+    turnTo('next', 2, 3);
+    fire('htmx:sendError', { target: $('row') });
+    expect($('line').textContent).toBe('Page 1.');
   });
 
   it('leaves focus in a field the person went to, and still writes the line', () => {
