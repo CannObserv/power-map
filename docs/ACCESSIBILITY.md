@@ -57,9 +57,8 @@ lowers its floor in the same commit.
 | 3.3.7 Redundant Entry | Manual, on any flow of more than one step |
 | 3.3.8 Accessible Authentication | Sign-in is exe.dev's, outside this repo |
 
-**Known gaps:** #1081 (archive and list paging drop focus), #1088 (a table with no control
-in it can't be scrolled from the keyboard in Safari, 2.1.1) and #1109 (a typeahead's list
-can run below the window, 2.4.7). Until they close, the admin doesn't fully meet the target.
+**Known gaps:** #1088 (a table with no control in it can't be scrolled from the keyboard in
+Safari, 2.1.1) and #1109 (a typeahead's list can run below the window, 2.4.7). Until they close, the admin doesn't fully meet the target.
 
 ---
 
@@ -80,28 +79,34 @@ outline: 2px solid var(--color-border-focus);
 outline-offset: 2px;
 ```
 
-## Focus after a page change
+## Focus after a swap
 
-Admin links and full-page forms are boosted: htmx replaces the whole `<body>`, and the
-control that had focus goes with it (2.4.3). `page-focus.js`, loaded by `base.html`, then
-moves focus to the new page's `h1`, so a screen reader reads the page's name and Tab goes
-on into its content. No per-page work: give the page an `h1` (#1073).
+A swap can take the control that had focus with it (2.4.3). `page-focus.js`, loaded by
+`base.html`, then moves focus on (#1073, #1081). No per-page work: give a page an `h1`, and
+page a list with the `pagination.html` macro.
 
 | After | Focus |
 |---|---|
-| A boosted link or form, a whole-page filter or pager included | The `h1`, or the target of the link's `#fragment` |
-| A refused form that renders again, sent from a field with an `id` | That field: htmx restores it, and the script leaves it |
-| An `hx-get` region swap: sort, search, filter, paging | Not moved by the script. A control keeps it if it's outside the region or has an `id` |
-| Back, or a request that failed | Not moved by the script |
+| A page change: a boosted link, form or pager, or an `HX-Location` answer (archive, unarchive) | The `h1`, or the target of the link's `#fragment` |
+| A refused form that renders again, sent from a field with an `id` | That field: htmx restores it |
+| A list region's pager | The same control, by `data-pager`, or else the current page's number |
+| Any other region swap: sort, search, filter, a row's buttons | Not moved. A control keeps it if it's outside the region or has an `id` |
+| Back, or a request that failed | Not moved |
 
-The script sets `tabindex="-1"`, so the `h1` never joins the Tab order. Its ring shows to a
-keyboard user and not after a mouse click (`:focus-visible`). `document.title` is htmx's to
-set, and nothing else announces the change: a live region would say the name twice.
+**The wait.** Focus moves 300 ms after the swap, a pager's status line 300 ms after that. On
+another repo's pager, which focuses the list region, Orca with Firefox read both 228 times of
+228, and 0 of 213 with focus moved at the swap (gregoryfoster/skills#927). Untested: other
+waits, a control, an `h1`. A pager control gets no `id`: htmx would restore focus by it.
 
-**Not covered (#1081):** an `HX-Location` answer (archive, unarchive) swaps the page without
-boost, and a region's pager link goes with its region. Both leave focus on `<body>`.
+- A key press moves focus at once, so Tab doesn't start from the top of the page. A held
+  key's repeats don't, but Tab's do.
+- A request that replaces the page or list cancels both. The person's others cancel the
+  focus move; the page's own, nothing.
 
-Guards: `tests/js/page-focus.test.js` and the #1073 cases in `test_browser_smoke.py`.
+The script sets `tabindex="-1"` where needed, so nothing joins the Tab order. Only a keyboard
+user sees the ring (`:focus-visible`). A live region would say the page's name twice.
+
+Guards: `tests/js/page-focus.test.js`, and #1073 and #1081 in `test_browser_smoke.py`.
 
 ## Reflow
 
@@ -236,7 +241,8 @@ A list region is **not** a live region (#971): a swap would hand a screen reader
 whole table. Each list page renders one `role="status"` line just before its region
 (`list_status`, `admin/macros/list_status.html`: "Showing 26–50 of 120.", "No matches.",
 plus hidden matches; Role Assignments adds its sort), and every region template rewrites
-it out of band (`list_status_oob`, on an `is_htmx` request only). Mutations announce
+it out of band (`list_status_oob`, on an `is_htmx` request only), after a pager once focus
+has moved (§ Focus after a swap). Mutations announce
 through flash. Live regions whose whole content is the message stay live: `#flash-region`,
 the name-parts status, `#split-preview`, the relationship phrase. Guards:
 `test_list_status.py`, `test_browser_smoke.py::test_list_swaps_announce_one_sentence`.
