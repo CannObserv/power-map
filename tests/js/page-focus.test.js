@@ -43,8 +43,9 @@ afterEach(() => {
 const $ = (id) => document.getElementById(id);
 const h1 = () => document.querySelector('h1');
 
-function settle({ boosted = true, target = document.body, anchor } = {}) {
-  const detail = { boosted, target, pathInfo: { anchor } };
+function settle({ boosted = true, target = document.body, anchor, historyRestore = false } = {}) {
+  // A history restore settles with no swap target detail (see htmx swap()).
+  const detail = historyRestore ? {} : { boosted, target, pathInfo: { anchor } };
   document.body.dispatchEvent(new CustomEvent('htmx:afterSettle', { detail, bubbles: true }));
 }
 
@@ -98,10 +99,18 @@ describe('a boosted link with a #fragment', () => {
   });
 });
 
+describe('a whole-page HX-Location navigation (archive/unarchive)', () => {
+  it('focuses the h1 even though the swap was not boosted', () => {
+    settle({ boosted: null, target: document.body });
+    expect(document.activeElement).toBe(h1());
+    expect(h1().getAttribute('tabindex')).toBe('-1');
+  });
+});
+
 describe('any other swap', () => {
   it.each([
     ['an hx-get region swap', () => ({ boosted: null, target: $('notes') })],
-    ['a body swap that was not boosted', () => ({ boosted: null })],
+    ['a history restore', () => ({ historyRestore: true })],
     ['a boosted link aimed at a region', () => ({ target: $('notes') })],
   ])('leaves focus alone: %s', (_name, detail) => {
     settle(detail());

@@ -57,7 +57,7 @@ lowers its floor in the same commit.
 | 3.3.7 Redundant Entry | Manual, on any flow of more than one step |
 | 3.3.8 Accessible Authentication | Sign-in is exe.dev's, outside this repo |
 
-**Known gaps:** #1081 (archive and list paging drop focus), #1088 (a table with no control
+**Known gaps:** #1088 (a table with no control
 in it can't be scrolled from the keyboard in Safari, 2.1.1) and #1109 (a typeahead's list
 can run below the window, 2.4.7). Until they close, the admin doesn't fully meet the target.
 
@@ -89,17 +89,20 @@ on into its content. No per-page work: give the page an `h1` (#1073).
 
 | After | Focus |
 |---|---|
-| A boosted link or form, a whole-page filter or pager included | The `h1`, or the target of the link's `#fragment` |
+| A boosted link or form, a whole-page filter or pager included, or an `HX-Location` navigation (archive, unarchive) | The `h1`, or the target of the link's `#fragment` |
 | A refused form that renders again, sent from a field with an `id` | That field: htmx restores it, and the script leaves it |
-| An `hx-get` region swap: sort, search, filter, paging | Not moved by the script. A control keeps it if it's outside the region or has an `id` |
+| An `hx-get` region swap: sort, search, filter, paging | Not moved by the script. A control keeps it if it's outside the region or has an `id`; pager controls carry a stable per-list `id` so htmx restores them |
 | Back, or a request that failed | Not moved by the script |
 
 The script sets `tabindex="-1"`, so the `h1` never joins the Tab order. Its ring shows to a
 keyboard user and not after a mouse click (`:focus-visible`). `document.title` is htmx's to
 set, and nothing else announces the change: a live region would say the name twice.
 
-**Not covered (#1081):** an `HX-Location` answer (archive, unarchive) swaps the page without
-boost, and a region's pager link goes with its region. Both leave focus on `<body>`.
+An `HX-Location` answer (archive, unarchive) swaps the whole `<body>` without a boost, but it
+is still a body swap, so `page-focus.js` moves focus to the `h1` like any other page change.
+The pager's prev/next/page links carry a stable per-list `id`; the current-page number keeps
+one too, so htmx restores focus across a region swap (including the last page, where Next is
+disabled).
 
 Guards: `tests/js/page-focus.test.js` and the #1073 cases in `test_browser_smoke.py`.
 

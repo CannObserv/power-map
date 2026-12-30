@@ -1,11 +1,12 @@
 {% macro controls(page, total_pages, showing_from, showing_to, total, page_range, base_url, target, extra_qs) %}
+{% set pager = target[1:] if target[:1] == '#' else target %}
 <div class="pagination" hx-boost="false">
   {% if total > 0 %}
   <span class="pagination__info">Showing {{ showing_from }}–{{ showing_to }} of {{ total }}</span>
   {% endif %}
   {% if total_pages > 1 %}
   {% if page > 1 %}
-  <a class="btn btn--ghost btn--sm" href="{{ base_url }}?page={{ page - 1 }}&{{ extra_qs }}"
+  <a id="pager-{{ pager }}-prev" class="btn btn--ghost btn--sm" href="{{ base_url }}?page={{ page - 1 }}&{{ extra_qs }}"
      hx-get="{{ base_url }}?page={{ page - 1 }}&{{ extra_qs }}"
      hx-target="{{ target }}" hx-push-url="true">‹ Prev</a>
   {% else %}
@@ -15,15 +16,15 @@
   {% if p is none %}
   <span style="padding:0 2px;color:var(--color-text-muted)">…</span>
   {% elif p == page %}
-  <span class="btn btn--primary btn--sm" aria-current="page">{{ p }}</span>
+  <span id="pager-{{ pager }}-current" class="btn btn--primary btn--sm" aria-current="page">{{ p }}</span>
   {% else %}
-  <a class="btn btn--ghost btn--sm" href="{{ base_url }}?page={{ p }}&{{ extra_qs }}"
+  <a id="pager-{{ pager }}-page-{{ p }}" class="btn btn--ghost btn--sm" href="{{ base_url }}?page={{ p }}&{{ extra_qs }}"
      hx-get="{{ base_url }}?page={{ p }}&{{ extra_qs }}"
      hx-target="{{ target }}" hx-push-url="true">{{ p }}</a>
   {% endif %}
   {% endfor %}
   {% if page < total_pages %}
-  <a class="btn btn--ghost btn--sm" href="{{ base_url }}?page={{ page + 1 }}&{{ extra_qs }}"
+  <a id="pager-{{ pager }}-next" class="btn btn--ghost btn--sm" href="{{ base_url }}?page={{ page + 1 }}&{{ extra_qs }}"
      hx-get="{{ base_url }}?page={{ page + 1 }}&{{ extra_qs }}"
      hx-target="{{ target }}" hx-push-url="true">Next ›</a>
   {% else %}
