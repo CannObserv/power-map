@@ -14,12 +14,9 @@ cadence weekly
 # set 2026-11-13. Every step's whole span must fit inside it, clear of the
 # quiet ranges below, or apply.sh refuses it.
 window Wed 01:00-07:00
-# The first run, 2026-11-13, had a dated one-off window; it's removed now that
-# it's passed (git history keeps it). The record is on #658.
-# The 2026-12-30 window closed with no run (CannObserv/power-map#1118); its
-# catch-up, set 2026-12-31: Thu 12:00-18:00 (04:00-10:00 PST). Remove the
-# line once it has passed.
-window 2026-12-31 12:00-18:00 CannObserv/power-map#1118
+# Two runs had a dated one-off window, each removed once it passed (git history
+# keeps them): the first, 2026-11-13 (record on #658), and 2026-12-31, the
+# catch-up for the missed 2026-12-30 window (record on #1118).
 
 # The daily audits and the prune (infra/power-map-*.timer, OnCalendar=daily,
 # RandomizedDelaySec=300; each run takes 4 s or less).
