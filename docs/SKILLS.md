@@ -55,21 +55,6 @@ Two checks arrived with the `d3f91c8` pin. `main` ahead of its upstream is named
 
 **Exit `0` is not "changed nothing" (#739).** Since `2026-10-31-1` the doctor reads each vendor's `retired-skills` map (skills#537) and **repoints tracked links** `skills/<old>` and `.claude/skills/<old>`, printing a `git add -A -- …` line it never commits. `shipping-work`, `reviewing-code` and `reviewing-architecture` run it in Step 1, so in the main checkout a new retirement leaves uncommitted links: check `git status`, land them via a worktree PR. Its hold sees only `skills/<old>/` paths; `tests/test_retired_skill_refs.py` sweeps bare names too.
 
-### Sensitive-path list and its advice (#488, #510/#540)
-
-`.skills/doc-sensitive-paths` is this repo's replacement for the built-in `SENSITIVE_PATHS` in `shipping-work/scripts/doc-check.sh` (Step 1.5) — one path per line, blank lines and `#`-comments ignored, same grammar as `.skills/import-targets`. It **replaces** the defaults wholesale; five of those twelve (`CHANGELOG.md`, `alembic/versions/`, `deploy/`, `src/models/`, `.env.example`) describe a layout this service does not have.
-
-- Entries match whole path **segments** at any depth (upstream skills#252), so `scripts/` also reaches `tests/scripts/`. Over-matching is the cheap failure for a gate that exits `1` and asks a human to look; the under-match it replaced printed as a clean green. Do not re-anchor.
-- A list where **no** entry matches a tracked file exits `2`; dead entries on a green run print as a note. `tests/test_doc_sensitive_paths.py` is the ratchet: every entry must match a tracked file, each documented tree must stay covered, and the pin must contain skills#252 (below it the file is ignored in silence).
-- `docs/` and `tests/` are deliberately absent — a doc edit is not a signal to check the docs, and TDD means every branch touches `tests/`, which would make the gate constant.
-- The guard also mirrors the vendored `path_matches` in Python so an entry can be checked the way the gate will check it, and corroborates that mirror against the vendored source. A miss there is an upstream refactor to re-anchor against — never a reason to edit `skills-vendor/`.
-
-`.skills/doc-sections` is the other half: the advice printed on a hit. The two files resolve **independently** and each replaces its defaults wholesale, so tailoring one alone is a supported state — the gate prints the other's defaults and names which half is still its own. #496 and #529 shipped that way, and their advice named sections #405/#407 had removed, not the doc that owed the edit.
-
-- **Every line prints on every hit** — `doc-check.sh` has no per-path routing. So each line leads with its *paths*, docs following, and the file stays at ten lines rather than one per doc: advice nobody reads fails the same way as advice written for another repo.
-- `tests/test_doc_sensitive_paths.py` guards it: every doc named must be tracked (a glob must match one), every line must name a doc, and each sensitive-path family must have somewhere to send a reader. The first is what the #407 split would otherwise break in silence.
-- Empty or unreadable exits `2` rather than falling back, so a broken tailoring cannot silently revert.
-
 ## Available Skills
 
 | Skill | Source | Triggers |

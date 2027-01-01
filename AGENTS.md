@@ -45,20 +45,19 @@ src/api/        — FastAPI app (ASGI, routes, auth, schemas)
   public/       — JSON API (X-API-Key auth, server-to-server)
 src/core/       — Shared domain logic (db, schema.sql, normalizers, ingestion); `ingestion/mapping/` is the dbt-duckdb project, the only place usa-wa ontology lives (#497)
 src/static/     — Static assets; vendor/ is SHA-pinned, excluded from linting
-tests/          — Mirrors src/; js/ for Vitest
-docs/           — Reference docs, by subject; index at the end of this file
+tests/          — Mirrors src/ (`src/foo.py` → `tests/test_foo.py`); js/ for Vitest
+docs/           — Reference docs; index: § Detail Docs
 scripts/        — One-off operational scripts
 infra/          — systemd units + terraform
 ```
 
 ## Admin Dashboard Key Rules
 
-Full conventions → `docs/ADMIN.md`
-Accessibility rules and their test tiers → `docs/ACCESSIBILITY.md`
+Full conventions → `docs/ADMIN.md`; accessibility → `docs/ACCESSIBILITY.md`
 
-- **JS required (#287)**: the admin is an HTMX app, not progressively enhanced. Never add `method="post" action=…` to an `hx-post` control to "support no-JS" — the 303 fallbacks serve non-HTMX *clients*, not browsers. Guard: `test_js_required_policy.py`
+- **JS required (#287)**: the admin is an HTMX app, not progressively enhanced. Never add `method="post" action=…` to an `hx-post` control: the 303 fallbacks serve non-HTMX *clients*, not browsers. Guard: `test_js_required_policy.py`
 - Auth: `user: AdminUser = Depends(get_admin_user)` on every route
-- Archive model: `archived_at TIMESTAMPTZ` — NULL = active, non-NULL = archived; hard delete requires archived (refused otherwise). Unarchive is **fallible** on `roles` / `role_assignments` (#424) — a freed slot can be reoccupied, so savepoint + warning flash, never a bare `UPDATE`
+- Archive model: `archived_at TIMESTAMPTZ` — NULL = active, non-NULL = archived; hard delete requires archived (refused otherwise). Unarchive is **fallible** on `roles` / `role_assignments` (#424): savepoint + warning flash, never a bare `UPDATE`
 - Every mutation route: HTMX partial via `is_htmx(request)` **plus** a `with_flash(url, key)` `RedirectResponse` fallback — CI-enforced by `test_mutation_fallback_sweep.py`
 - Flash: `flash_trigger(level, body)`; always `markupsafe.escape()` DB-derived values
 - Status filters (#306), dup-count invalidation, citation counts (#341): each carries a rule and a sweep test — read `docs/ADMIN.md` before touching a list or a merge path
@@ -83,20 +82,17 @@ Full conventions → `docs/SCHEMA.md`
 - Route handlers acquire connections via `Depends(get_db)` only — never `src.core.db.acquire()` (breaks test isolation). Sole route exception: `GET /ready` (#343)
 - Display names: always use `v_org_display_names` / `v_person_display_names` views; never join name tables directly for display
 - Raw `person_names` access: AND-append `visibility='public'` or call `visible_names_filter()` from `src.core.db`. Lint enforces.
-- Integration tests: require `TEST_DATABASE_URL`; never run against the production DB
-- Integration test fixtures acquire from the session-scoped `db_pool`; endpoint tests use the lifespan-less rollback client (#288)
-- Every inline `CHECK`/`FK`/`ON DELETE` change ships an idempotent reconciliation `DO` block, placed **before** any `set_updated_at()` trigger on that table (#307/#312/#315/#392); daily `power-map-schema-parity.timer` guards it. Seeds of a UNIQUE-natural-key lookup stage rows in `_seed_<table>` + `reconcile_seeded_slugs()` first (#458)
-- Temporal and provenance invariants — org lifespan (#307), assignment/event/citation observations, org parent (#334), RA→RA edges (#301), canonical person name (#308), merge identity & signals (#324/#327/#467), entity search (#316), role-type vocabulary (#266) — each has exact rules in the `docs/SCHEMA*.md` family, `docs/OBSERVATIONS.md`, `docs/API_ASSIGNMENTS.md`, or `docs/MERGE.md`. Read them before changing any of them.
+- Integration tests: require `TEST_DATABASE_URL`, never the production DB; fixtures use the session-scoped `db_pool`, endpoint tests the rollback client (#288)
+- Every inline `CHECK`/`FK`/`ON DELETE` change ships an idempotent reconciliation `DO` block, **before** that table's `set_updated_at()` trigger (#312). A new lookup seed row goes in `_seed_<table>`, then `reconcile_seeded_slugs()` (#458)
+- Temporal and provenance invariants — org lifespan, assignment/event/citation observations, org parent, RA→RA edges, canonical person name, merge identity & signals, entity search, role-type vocabulary — each has exact rules in the `docs/SCHEMA*.md` family, `docs/OBSERVATIONS.md`, `docs/API_ASSIGNMENTS.md`, or `docs/MERGE.md`. Read before changing one.
 
 ## Infrastructure
 
 Single VM: production API on 8000 (`--workers 2`, systemd `power-map.service`); dev server on 8001 (`--reload`), worktrees only.
 
-**All development work must be done in a git worktree** — never edit the main checkout directly. After teardown, run `git worktree prune`. Sole exemption (#505): a **spike** — a read-only or throwaway probe answering a feasibility question, keeping no code. Keeping anything re-classifies the task, and that lands in a worktree.
+**All development work must be done in a git worktree** — never edit the main checkout directly. Sole exemption (#505): a **spike** that keeps no code → `docs/DEVELOPMENT.md` § Development.
 
-**Worktree setup (required after creation, #450):** `bash scripts/worktree-setup.sh <worktree-path>`. **Never share a venv with the main checkout**: a `uv run` or `uv sync` in either rewrites a shared venv mid-suite. What it provisions → `docs/DEVELOPMENT.md` § Worktree setup.
-
-Only the hazards are here; commands → `docs/COMMANDS.md`, dev loop → `docs/DEVELOPMENT.md`.
+**Worktree setup (required after creation, #450):** `bash scripts/worktree-setup.sh <worktree-path>`. **Never share a venv with the main checkout**: `uv run` or `uv sync` in either rewrites it mid-suite. What it provisions → `docs/DEVELOPMENT.md` § Worktree setup.
 
 - `bash scripts/apply-schema.sh` **targets PRODUCTION from any directory** — main checkout only, and it refuses in a linked worktree (exit 2, #398). From a worktree, `--test`.
 - `bash scripts/pre-restart-check.sh && sudo systemctl restart power-map`: restarts the live release. Code and schema ship only by `scripts/deploy.sh` (#1028). Without the check a DB outage takes the API down (#748).
@@ -110,7 +106,7 @@ Only the hazards are here; commands → `docs/COMMANDS.md`, dev loop → `docs/D
 
 ## Agent Skills & Tools
 
-Skills in `skills/` (agentskills.io) and `.claude/skills/` (Claude Code). Reference: `docs/SKILLS.md`
+`skills/` and `.claude/skills/` → `docs/SKILLS.md`
 
 ## Design & Planning
 
@@ -132,8 +128,6 @@ Project preferences over the defaults of `brainstorming` and `writing-plans`, bo
 **General:**
 - Imports explicit and at file top — never inline in a function
 - Docstrings for public modules, classes, functions
-- Test structure mirrors source (`src/foo.py` → `tests/test_foo.py`)
-- Small, focused functions
 
 ## Detail Docs
 
@@ -142,6 +136,7 @@ Each line says what a task would need the doc for — load the one that matches,
 **Domain & data**
 
 - [SCHEMA](docs/SCHEMA.md) — tables, column conventions, display-name views, links schema; routes on to [SCHEMA_INDEXES](docs/SCHEMA_INDEXES.md) and [SCHEMA_VALIDITY](docs/SCHEMA_VALIDITY.md)
+  - [SCHEMA_LOOKUPS](docs/SCHEMA_LOOKUPS.md) — seeded lookups, org kinds
 - [OBSERVATIONS](docs/OBSERVATIONS.md) — writes: identity vs payload, refine-in-place, `op="retract"`, `source_key_id` gate; routes on to [ANCILLARY](docs/ANCILLARY.md)
   - [IDENTIFIERS](docs/IDENTIFIERS.md) — identifier types, per-slug values
 - [NAMES](docs/NAMES.md) — person and org names: the canonical/display pointer, visibility rules, structured parts, readings, locale/script tables, org display-identity invariants
@@ -168,7 +163,8 @@ Each line says what a task would need the doc for — load the one that matches,
 - [UI](docs/UI.md) — components: buttons, badges, modals, page headers
   - [UI_TABLES](docs/UI_TABLES.md) — tables: empty states, sorting, the row-key contract
 - [FORMS](docs/FORMS.md) — the hand-built composite controls: typeahead, address confirm, paired dates
-- [MERGE](docs/MERGE.md) — the server-side merge data contract, duplicate detection, and the merge-bar pattern across people, orgs and roles
+- [MERGE](docs/MERGE.md) — the merge data contract, duplicate detection
+  - [MERGE_BAR](docs/MERGE_BAR.md) — the merge bar on people, orgs and roles
 - [STYLE](docs/STYLE.md) — visual system: brand, colour, dark mode, CSS tokens, layout, breakpoints, i18n, performance
 - [ACCESSIBILITY](docs/ACCESSIBILITY.md) — WCAG 2.2 AA markup rules and the a11y test tiers
 
@@ -186,5 +182,5 @@ Each line says what a task would need the doc for — load the one that matches,
 - [RUNBOOK_DB_TRIAGE](docs/RUNBOOK_DB_TRIAGE.md) — DB unreachable: `/ready` reasons, egress-IP drift
 - [RUNBOOK_DB_MIGRATION](docs/RUNBOOK_DB_MIGRATION.md) — DB cutover checklist, maintenance window, rollback
 - [SKILLS](docs/SKILLS.md) — vendored skill inventory, submodule refresh, hook command form, index health (the daily `unresolved %` line is not a defect)
-- [SOCRATICODE](docs/SOCRATICODE.md) — the exploration policy's other half: full tool table, prefetch, per-tool notes, graph health
-- [CONTEXT](docs/CONTEXT.md) — the rules this file obeys: its token budget, index lines that stay pointers, why a count carries a command or no number
+- [SOCRATICODE](docs/SOCRATICODE.md) — full tool table, prefetch, per-tool notes, graph health
+- [CONTEXT](docs/CONTEXT.md) — the rules this file obeys: token budgets, index lines, counts

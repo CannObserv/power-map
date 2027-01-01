@@ -320,28 +320,6 @@ warning), the target echo, the flags (`--test`, `--yes`, `--dry-run`) and the ex
 
 ---
 
-## Operational script targets (#399)
-
-Every script in `scripts/` that opens a connection takes the same two flags and
-echoes a labelled target to stderr before connecting:
-
-```bash
-uv run python -m scripts.<name>                      # DATABASE_URL — production
-uv run python -m scripts.<name> --test               # TEST_DATABASE_URL
-uv run python -m scripts.<name> --database-url DSN   # somewhere else
-```
-
-```
-target: co_pm_db_production_user@co-pm-db-1-….ondigitalocean.com:25060/co_pm_db_production (production)
-```
-
-`--test` **hard-errors** when `TEST_DATABASE_URL` is unset rather than falling
-back to production, and choosing *where* is never choosing *whether* — a script
-that writes still needs `--execute`. The label's keying, the remaining rules and
-the sweep that enforces them → [RUNBOOKS.md](RUNBOOKS.md) §"Operational scripts".
-
----
-
 ## Git Submodules
 
 

@@ -464,3 +464,49 @@ docs/COMMANDS.md :: retarget :: `docs/RUNBOOK_DESIRED_STATE.md`.
 docs/TESTING_INGESTION.md :: retarget :: fixture tier and the diff-applier's database-free engine tier; the runbook for
 docs/TESTING_INGESTION.md :: retarget :: the chain they test is `docs/RUNBOOK_DESIRED_STATE.md`.
 # @run end
+
+# @run base=204ead505143
+# --- #1117: whole sections moved out of eight docs; AGENTS.md tightened to leave 200 tokens free.
+# Shorter index labels; the merge bar's line is now MERGE_BAR's own.
+AGENTS.md :: tighten :: - [MERGE](docs/MERGE.md) — the server-side merge data contract, duplicate detection, and the merge-bar pattern across people, orgs and roles
+AGENTS.md :: tighten :: - [SOCRATICODE](docs/SOCRATICODE.md) — the exploration policy's other half: full tool table, prefetch, per-tool notes, graph health
+AGENTS.md :: tighten :: - [CONTEXT](docs/CONTEXT.md) — the rules this file obeys: its token budget, index lines that stay pointers, why a count carries a command or no number
+# Two pointer lines folded into one, or said by the index below (COMMANDS, DEVELOPMENT, SKILLS lines).
+AGENTS.md :: tighten :: Full conventions → `docs/ADMIN.md`
+AGENTS.md :: tighten :: Accessibility rules and their test tiers → `docs/ACCESSIBILITY.md`
+AGENTS.md :: tighten :: Only the hazards are here; commands → `docs/COMMANDS.md`, dev loop → `docs/DEVELOPMENT.md`.
+AGENTS.md :: tighten :: Skills in `skills/` (agentskills.io) and `.claude/skills/` (Claude Code). Reference: `docs/SKILLS.md`
+AGENTS.md :: tighten :: docs/           — Reference docs, by subject; index at the end of this file
+# The foo.py example moved into the tests/ layout line, inside a fence, which the atom check can't read.
+AGENTS.md :: tighten :: tests/          — Mirrors src/; js/ for Vitest
+AGENTS.md :: tighten :: - Test structure mirrors source (`src/foo.py` → `tests/test_foo.py`)
+# Two bullets became one; recipes stay in docs/SCHEMA.md § Core rules and docs/TESTING.md § Endpoint-test client.
+AGENTS.md :: tighten :: - Integration tests: require `TEST_DATABASE_URL`; never run against the production DB
+AGENTS.md :: tighten :: - Integration test fixtures acquire from the session-scoped `db_pool`; endpoint tests use the lifespan-less rollback client (#288)
+# Only the issue numbers left; docs/SCHEMA.md § DB key rules, docs/OBSERVATIONS.md and docs/MERGE.md carry each.
+AGENTS.md :: tighten :: - Temporal and provenance invariants — org lifespan (#307), assignment/event/citation observations, org parent (#334), RA→RA edges (#301), canonical person name (#308), merge identity & signals (#324/#327/#467), entity search (#316), role-type vocabulary (#266) — each has exact rules in the `docs/SCHEMA*.md` family, `docs/OBSERVATIONS.md`, `docs/API_ASSIGNMENTS.md`, or `docs/MERGE.md`. Read them before changing any of them.
+# A trained default.
+AGENTS.md :: default :: - Small, focused functions
+# Intros and pointers that name where the moved section went.
+docs/HTMX.md :: retarget :: inline edit, guarded deletes, live header sync, and the Activity screens.
+docs/MERGE.md :: retarget :: workflow and the merge-bar pattern that drives it, across the people, orgs and
+docs/MERGE.md :: retarget :: roles list and detail screens.
+docs/MERGE.md :: retarget :: The UI below decides *which* rows merge. This is what the server owes the data and
+docs/TESTING.md :: retarget :: `docs/DEVELOPMENT.md` § Worktree setup. Besides its own `.venv` and the SocratiCode settings, it
+docs/SCHEMA_INDEXES.md :: retarget :: the seed-reconciliation rule for lookups with a UNIQUE natural key, and the
+docs/SCHEMA_INDEXES.md :: retarget :: full-text search configuration. Table and column conventions live in
+docs/RUNBOOKS.md :: retarget :: `scripts/classify_suggestions.py` records suggestions; it never sets a kind (the admin Kind panel and bulk accept do). Each run also covers role types, Jev only with `JEV_ROLE_SUGGESTIONS_ENABLED` on too (`docs/SCHEMA.md` § role types).
+docs/ADMIN.md :: retarget :: the jurisdictions surface (#275), person voice-embeddings (#284), the citations indicator (#341)
+docs/DEVELOPMENT.md :: retarget :: [TESTING.md § Worktree test parity](TESTING.md#worktree-test-parity-450-482-554).
+# docs/RUNBOOKS.md § Operational scripts holds the flags table, the echo, the label's keying and the --execute gate; docs/COMMANDS.md § Operational script safety still points there.
+docs/COMMANDS.md :: duplicate :: ## Operational script targets (#399)
+docs/COMMANDS.md :: duplicate :: Every script in `scripts/` that opens a connection takes the same two flags and
+docs/COMMANDS.md :: duplicate :: echoes a labelled target to stderr before connecting:
+docs/COMMANDS.md :: duplicate :: uv run python -m scripts.<name>                      # DATABASE_URL — production
+docs/COMMANDS.md :: duplicate :: uv run python -m scripts.<name> --test               # TEST_DATABASE_URL
+docs/COMMANDS.md :: duplicate :: uv run python -m scripts.<name> --database-url DSN   # somewhere else
+docs/COMMANDS.md :: duplicate :: `--test` **hard-errors** when `TEST_DATABASE_URL` is unset rather than falling
+docs/COMMANDS.md :: duplicate :: back to production, and choosing *where* is never choosing *whether* — a script
+docs/COMMANDS.md :: duplicate :: that writes still needs `--execute`. The label's keying, the remaining rules and
+docs/COMMANDS.md :: duplicate :: the sweep that enforces them → [RUNBOOKS.md](RUNBOOKS.md) §"Operational scripts".
+# @run end
