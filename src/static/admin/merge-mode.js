@@ -20,13 +20,16 @@
  *   - registers listeners once at the document level via delegation, and
  *   - keeps merge-mode state in closure scope, re-applied after swaps.
  *
+ * The selection lasts until the merge succeeds, the curator cancels, or they leave
+ * the list (#1128). Each refresh of the list pins the selected rows at its top.
+ *
  * config:
  *   tableId        table element id (e.g. 'people-table')
  *   btnId          toggle button id
  *   btnWrapId      wrapper span id (carries the disabled cursor/title)
  *   barId          action-bar id
  *   listRegionId   the hx swap region id; a partial swap of it PRESERVES merge
- *                  mode (clearing selection), and Keep buttons target it
+ *                  mode and its selection (#1128)
  *   rowAttr        per-row id attribute used to count rows (e.g. 'data-org-id')
  *   nounPlural     entity noun for labels (e.g. 'organizations')
  *   buildPreviewUrl (winnerId, loserId, winnerEntry, loserEntry) => GET url of the
@@ -83,7 +86,7 @@
 
     // Closure-scope state — persists across region swaps.
     var inMergeMode = false;
-    var checked = []; // ordered list of {id, title, group?}
+    var checked = []; // ordered list of {id, title, row, group?}; row is a copy to pin
 
     function setMergeColVisibility(visible) {
       var t = getTable();
@@ -98,6 +101,48 @@
       document.querySelectorAll('.pagination--sticky').forEach(function (el) {
         el.style.display = visible ? '' : 'none';
       });
+    }
+
+    function unpinRows() {
+      var t = getTable();
+      if (!t) return;
+      t.querySelectorAll('.merge-pinned').forEach(function (body) {
+        body.remove();
+      });
+      t.querySelectorAll(rowSelector + '[hidden]').forEach(function (row) {
+        row.hidden = false;
+      });
+    }
+
+    // Put the selected rows in their own <tbody> above the results (#1128). A result
+    // that is also pinned is hidden, not removed, so unpinRows can bring it back.
+    function pinSelectedRows() {
+      unpinRows();
+      var t = getTable();
+      if (!t || checked.length === 0) return;
+
+      var ids = checked.map(function (c) {
+        return c.id;
+      });
+      t.querySelectorAll(rowSelector).forEach(function (row) {
+        if (ids.indexOf(row.getAttribute(rowAttr)) !== -1) row.hidden = true;
+      });
+
+      var heading = document.createElement('th');
+      heading.scope = 'rowgroup';
+      heading.colSpan = t.querySelectorAll('thead th').length;
+      heading.textContent = 'Selected to merge';
+      var headingRow = document.createElement('tr');
+      headingRow.appendChild(heading);
+      var body = document.createElement('tbody');
+      body.className = 'merge-pinned';
+      body.appendChild(headingRow);
+      checked.forEach(function (c) {
+        body.appendChild(c.row.cloneNode(true));
+      });
+      t.insertBefore(body, t.querySelector('tbody'));
+      // The copies' links need the shell's hx-boost.
+      if (typeof htmx !== 'undefined') htmx.process(body);
     }
 
     // Re-apply the current merge-mode state to whatever list is mounted. Safe
@@ -116,6 +161,7 @@
         setMergeColVisibility(true);
         setPaginationVisibility(false);
       } else {
+        unpinRows();
         delete t.dataset.mergeMode;
         if (btn) {
           btn.textContent = 'Merge';
@@ -259,7 +305,7 @@
       var title = row ? row.dataset.title || untitled : untitled;
 
       if (cb.checked) {
-        var entry = { id: rowId, title: title };
+        var entry = { id: rowId, title: title, row: row.cloneNode(true) };
         // group key for an org-scoped merge (#251); undefined when groupAttr unset.
         if (groupAttr) entry.group = row ? row.dataset[groupAttr] : undefined;
         checked.push(entry);
@@ -278,12 +324,13 @@
       if (!btn) return;
       var t = getTable();
       var rows = t ? t.querySelectorAll(rowSelector) : [];
-      var canMerge = rows.length >= 2;
-      btn.disabled = !canMerge;
+      // In merge mode the button cancels, whatever a search returned (#1128).
+      var enabled = inMergeMode || rows.length >= 2;
+      btn.disabled = !enabled;
       var wrap = getMergeBtnWrap();
       if (wrap) {
-        wrap.style.cursor = canMerge ? '' : 'not-allowed';
-        if (canMerge) {
+        wrap.style.cursor = enabled ? '' : 'not-allowed';
+        if (enabled) {
           wrap.removeAttribute('title');
         } else {
           wrap.title = 'At least 2 ' + nounPlural + ' required to merge';
@@ -291,21 +338,15 @@
       }
     }
 
-    // A list-region partial swap (search / filter / page change / post-merge
-    // refresh) replaces the table but PRESERVES merge mode. The new tbody may
-    // not contain the previously selected rows, so selection is cleared.
-    function onRegionSwap() {
-      checked = [];
+    // A new copy of the list: a region swap (search / filter / page size / post-merge
+    // refresh), or the whole page again ("Show all"). Both keep mode and selection.
+    function onListRefresh() {
+      if (inMergeMode) pinSelectedRows();
       applyMergeModeState();
     }
 
-    // A boosted full-page arrival of the list starts CLEAN — merge mode is a
-    // transient mode that should not carry across navigations, and a stale
-    // selection would point at rows from the previous view.
-    function onFreshArrival() {
-      inMergeMode = false;
-      checked = [];
-      applyMergeModeState();
+    function inListRegion(el) {
+      return !!el && (el.id === listRegionId || !!(el.closest && el.closest(listRegionSelector)));
     }
 
     // ── Document-level listeners — registered once, survive every swap ────────
@@ -321,33 +362,38 @@
     document.addEventListener('change', onCheckboxChange);
 
     document.addEventListener('showFlash', function (e) {
-      // An error changed nothing (#1074): keep the selection, so it can be retried.
-      if (e.detail && e.detail.level === 'error') return;
+      // An error (#1074) or a refusal (#1128) changed nothing: keep the selection.
+      var level = e.detail && e.detail.level;
+      if (level === 'error' || level === 'warning') return;
       if (inMergeMode) exitMergeMode();
     });
 
     // htmx:afterSwap bubbles to document; listen there so test cleanup (which
     // spies on document.addEventListener) can drain it between tests.
     document.addEventListener('htmx:afterSwap', function (e) {
-      var t = e.target;
-      if (!t) return;
-      // Partial region swap (search / filter / page / post-merge refresh): the
-      // target is (or is inside) the list region. Preserves merge mode.
-      if (t.id === listRegionId || (t.closest && t.closest(listRegionSelector))) {
-        onRegionSwap();
-      }
+      if (inListRegion(e.target)) onListRefresh();
     });
 
-    // Boosted full-page arrival: hx-boost swaps <body> and htmx fires htmx:load
-    // on the new content (the proven #237 boost signal). Only a full-page nav
-    // carries the page-header merge button in its loaded subtree; a list-region
-    // partial swap does not — so this resets merge mode on a genuine
-    // navigation, never on a search / filter / pagination swap.
+    // htmx's settle step puts the server's attributes back on each element whose id
+    // was already on the page, which hides the bar that afterSwap showed (#1128).
+    document.addEventListener('htmx:afterSettle', function (e) {
+      if (inListRegion(e.target)) applyMergeModeState();
+    });
+
+    // Boosted full-page arrival: hx-boost swaps <body> and htmx fires htmx:load on the
+    // new content (the proven #237 boost signal). Only a full page carries the
+    // page-header merge button in its loaded subtree; a region swap does not.
     document.addEventListener('htmx:load', function (e) {
+      // Left the list: merge mode ends, so coming back starts clean.
+      if (!getMergeBtn()) {
+        inMergeMode = false;
+        checked = [];
+        return;
+      }
       var el = (e.detail && e.detail.elt) || e.target;
       if (!el) return;
       if (el.id === btnId || (el.querySelector && el.querySelector('#' + btnId))) {
-        onFreshArrival();
+        onListRefresh();
       }
     });
 

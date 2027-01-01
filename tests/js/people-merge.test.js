@@ -471,20 +471,6 @@ describe('survives region swap', () => {
     expect(document.querySelector('.pagination--sticky').style.display).toBe('none');
   });
 
-  it('clears stale selection on swap (selection does not persist into a new view)', () => {
-    document.getElementById('people-merge-btn').click();
-    check(checkboxes()[0]); // select Person 1
-    expect(document.querySelector('.merge-bar__label').textContent).toBe('Select 1 more:');
-
-    rebuildRegionInPlace({ numPeople: 3 });
-
-    // After the swap the new rows are different people; selection is wiped
-    // so the bar returns to the 0-selection prompt.
-    expect(document.querySelector('.merge-bar__label').textContent).toBe(
-      'Select 2 people to merge:',
-    );
-  });
-
   it('merge button re-syncs disabled state after swap leaves <2 rows', () => {
     var btn = document.getElementById('people-merge-btn');
     expect(btn.disabled).toBe(false);
@@ -675,6 +661,8 @@ describe('hx-boost survival (#249)', () => {
 
     // Navigate away and back (boosted): a brand-new People list arrives. It must
     // start clean — merge mode off and the action bar hidden.
+    document.body.innerHTML = '<h1>Another page</h1>';
+    dispatchBoostArrival();
     document.body.innerHTML = peopleListMarkup({ numPeople: 3 });
     dispatchBoostArrival();
     expect(document.getElementById('people-table').dataset.mergeMode).toBeUndefined();

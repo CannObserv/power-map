@@ -270,7 +270,7 @@ request ends, however it ends. No per-form work needed: `request-status.js`, loa
   doesn't stack a flash per fragment.
 - A refusal the server expects is not a failure: answer 204, or `htmx_refusal`, with a
   `warning` flash that says why. A bare 4xx only ever gets the constant.
-- An `error` flash leaves merge mode and its selection alone. Any other flash ends it.
+- An `error` or `warning` flash leaves a list's merge mode and selection alone (#1128).
 
 **A dialog shows its own error (#1077)**, because `aria-modal` may keep a screen reader from
 hearing a flash outside it. Put `data-own-errors` on its `.modal`: a failure from inside

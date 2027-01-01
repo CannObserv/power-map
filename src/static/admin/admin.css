@@ -491,6 +491,9 @@ tr[data-archived-placeholder] { display: none; }
    display (2.4.11, #1058). */
 .admin-main:has(.merge-bar:not([style*="none"])) .admin-footer { margin-bottom: 7.5rem; }
 .merge-bar__label { font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text); white-space: nowrap; }
+/* Selected rows that merge-mode.js pins above the results (#1128). */
+.data-table .merge-pinned th { padding-block: var(--space-2); }
+.data-table .merge-pinned tr:last-child td { border-bottom: 2px solid var(--color-border); }
 
 /* #498 curation overlay: a producer-owned slot's line (above its panel) and the
    one-line note in its edit form. Quiet by design — the badge carries the state. */
