@@ -107,3 +107,11 @@ docs/SKILLS.md :: retarget :: #claude-code-on-this-host-542
 docs/API_ASSIGNMENTS.md :: retarget :: docs/ADMIN.md § Archive model
 docs/HTMX.md :: retarget :: § Danger Zone interaction model
 # @run end
+
+# @run base=204ead505143
+# --- #1117: the section moved into docs/DEVELOPMENT.md itself, so the link is a same-page anchor.
+docs/DEVELOPMENT.md :: retarget :: TESTING.md#worktree-test-parity-450-482-554
+# --- #1117: both paths are in the AGENTS.md § Project Layout fence, which the atom check can't read.
+AGENTS.md :: duplicate :: src/foo.py
+AGENTS.md :: duplicate :: tests/test_foo.py
+# @run end

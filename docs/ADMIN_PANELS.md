@@ -92,3 +92,32 @@ Each row: the org (linked), the reason, the rules and AI answers (AI with confid
 
 **Split** (#876 D8; `src/api/admin/roles_split.py`, templates `admin/roles/split.html` + `partials/_split_*`): `/admin/roles/{id}/split/`, linked from the role page header (not on an archived role or a seat) and Type review's double rows. It shows the role's org and assignments and four part rows (title + `org_*` type, "Leave for the AI" = untyped), pre-filled by the detector; a row with no title is ignored. Preview is a GET (`…/split/preview/`) rendering `role_split.plan_split`; Split POSTs `role_split.apply_split`: HTMX 204 + `HX-Location` to the role page, part 1's after a fold (`?flash=split`), refusals re-render the form in `#split-region` with the reasons inline (the warning flash only points there); the fallback 303s to the role page or back to the screen (`split_refused`). A role `role_split.blockers` refuses shows why instead of the form. A double title saved in the admin (role create, the org page's new row, the inline title edit) still saves, its success flash pointing at Split (D9; `roles_shared.double_role_nudge`, fallback key `saved_double`). Rows show the role and its org (both linked); Set offers the `org_*` types; for a `title_collision` row the page says to merge the duplicate first (D3). A POST carries `field=role_type` and goes through `record_role_decision(undecided_only=True)`; the fallback 303s to `?field=role_type`.
 
+### Role & assignment attachment panels (#326)
+
+Role and role-assignment detail pages carry the same shared-factory attachment panels as
+orgs/people/jurisdictions:
+
+- **Contacts** (email + phone) and **Links** on both — `roles_{contacts,links}.py` and
+  `role_assignments_{contacts,links}.py`, thin wirings of `make_contacts_router` /
+  `make_links_router` (`entity_type` `'role'` / `'role_assignment'`).
+- **Identifiers** on both — `roles_identifiers.py` (since #808) and
+  `role_assignments_identifiers.py`. The picker excludes internal types, so the offered
+  public types are `role_cannabis_observer` and `role_wa_pdc` /
+  `role_assignment_cannabis_observer` respectively.
+- Partials mirror the org set under `roles/partials/` and `role_assignments/partials/`
+  (context id keys `role_id` / `ra_id`); detail handlers fetch the arrays into context. The
+  `+ Add` buttons are gated on an active (non-archived) role/assignment; existing rows stay
+  read-visible.
+- **Role-level ancillary cleanup (CR).** A role's own `contact_methods`/`links`
+  (`entity_type='role'`, no FK — the assignment-only `ancillary_migrate` #324 machinery does
+  not cover these) must be cleaned like the assignment case, else the #326 editors orphan
+  them. `src.core.ancillary_migrate` grew `rehome_role_ancillary` (merge: re-point + dedup
+  onto the surviving role, its touch triggers bumping the survivor) and `delete_role_ancillary`
+  (hard-delete: drop the rows; generalised to every entity type as `delete_entity_ancillary`, #605). Wired into all three role-deleting paths: `roles.py`
+  hard-delete, and `role_merge.py::merge_role_into` (admin role merge, org-merge role pairs, sweep).
+- **Addresses deliberately excluded** — the address editor is hand-built per entity (not a
+  shared factory) and semantically thin on a role/assignment; the public observation API
+  still accepts them.
+- **Parent touch (#327):** these shared admin routers do raw INSERT/UPDATE/DELETE; the
+  `contact_methods`/`links`/`identifiers` touch triggers bump the parent's `updated_at`, so
+  an admin edit changes its detail ETag exactly as a public observation does.

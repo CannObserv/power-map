@@ -2,7 +2,8 @@
 
 The dev loop, run from a worktree: worktree setup, the dev server, the mapping
 project, a schema change against the test database, the Python client, JS and
-Python linting, the pre-commit hooks, and the host's Claude Code runtime.
+Python linting, the pre-commit hooks, the doc-check path list, and the host's Claude
+Code runtime.
 Service management, deploy and the timers are in [COMMANDS.md](COMMANDS.md); the
 test tiers in [TESTING.md](TESTING.md).
 
@@ -13,6 +14,8 @@ test tiers in [TESTING.md](TESTING.md).
 
 Dev server runs on port 8001 with `--reload`. Always run from a git worktree — never the main checkout.
 Accessible via exe.dev proxy at `https://power-map.exe.xyz:8001/`.
+
+**All development work must be done in a git worktree** — never edit the main checkout directly. After teardown, run `git worktree prune`. Sole exemption (#505): a **spike** — a read-only or throwaway probe answering a feasibility question, keeping no code. Keeping anything re-classifies the task, and that lands in a worktree.
 
 ### Worktree setup (run once, right after `worktree-create.sh`)
 
@@ -33,7 +36,7 @@ checkout writes. An explicit `codebase_index` from a worktree is still a write; 
 is written unless git ignores the path — the key is shared by every cohort VM.
 
 Why each piece exists (first-run test parity, the JS toolchain, the shared-venv trap) →
-[TESTING.md § Worktree test parity](TESTING.md#worktree-test-parity-450-482-554).
+[§ Worktree test parity](#worktree-test-parity-450-482-554).
 
 ```bash
 # Build --env-file flags (see COMMANDS.md § Environment)
@@ -91,6 +94,42 @@ Uses `TEST_DATABASE_URL`, the same DB the integration suite applies the schema t
 `npm install --package-lock-only`, #672) or any change to the public schema, run `uv run python -m scripts.regenerate_client` and commit its diff.
 The drift test blocks the commit until you do. Never edit `generated/` by hand. Details:
 [`clients/python/README.md`](../clients/python/README.md) § Development.
+
+---
+
+## Worktree test parity (#450, #482, #554)
+
+Why `scripts/worktree-setup.sh` provisions what it does; the command and its list are in
+§ Worktree setup above. Besides its own `.venv` and the SocratiCode settings, it
+initialises the `skills-vendor/` submodules, symlinks `data/cannabis_observer`, and installs `node_modules`.
+
+The rest exist so a worktree's first test run matches the main checkout's (#482).
+`git worktree add` populates tracked files only: the submodule directories arrive empty, so
+the vendored-driver guards skip (red banner) and `test_vendor_skills.py`'s happy-path
+tests fail by design; `data/cannabis_observer` is absent, so
+`test_seed_jurisdictions.py::test_load_seed_file_actual_wa_file` skips — a pass fewer
+than main on an identical tree. All three are non-fatal warnings when the source
+is unreachable, because a briefed baseline count is only useful if the provisioning is not
+the variable.
+
+`node_modules` is the JS half of the same argument, and it fails harder (#554): `vitest`,
+`bats`, `eslint` and `prettier` are all devDependencies resolved through
+`node_modules/.bin`, so an unprovisioned worktree does not report a skip — its first
+`git commit` is **refused**, `vitest: not found`, exit 127, after the work is done and the
+suite is green. (`eslint` and `prettier` are gated on `\.js$`, so a JS-touching commit is
+refused before `vitest` is reached at all.) A worktree under
+`<main>/.worktrees/` can look exempt because `npm run` prepends `node_modules/.bin` for
+every *ancestor* directory and borrows the main checkout's; that is the shared-mutable-
+environment trap below in another costume, and it disappears the moment `WORKTREE_ROOT`
+points outside the repo. `npm ci` rather than `npm install` for the reason `uv sync` beats
+`uv run`: lockfile-exact, not re-resolved.
+
+`worktree-create.sh` (vendored skill) links a new worktree's `.venv` at the main checkout's.
+A `uv run` in either reinstalls the project, so a shared venv gets its version metadata
+restamped to the other's mid-suite, and a bare `uv sync` prunes the opt-in groups outright
+(#450). With a warm uv cache the per-worktree sync takes under a second and hardlinks into
+`~/.cache/uv`, so the link never paid for the shared mutable state. Production is out of
+reach either way: it runs each release's own venv (#1028).
 
 ---
 
@@ -152,6 +191,23 @@ uv run ruff check .
 # Fix auto-fixable issues
 uv run ruff check --fix .
 ```
+
+---
+
+## Sensitive-path list and its advice (#488, #510/#540)
+
+`.skills/doc-sensitive-paths` is this repo's replacement for the built-in `SENSITIVE_PATHS` in `shipping-work/scripts/doc-check.sh` (Step 1.5) — one path per line, blank lines and `#`-comments ignored, same grammar as `.skills/import-targets`. It **replaces** the defaults wholesale; five of those twelve (`CHANGELOG.md`, `alembic/versions/`, `deploy/`, `src/models/`, `.env.example`) describe a layout this service does not have.
+
+- Entries match whole path **segments** at any depth (upstream skills#252), so `scripts/` also reaches `tests/scripts/`. Over-matching is the cheap failure for a gate that exits `1` and asks a human to look; the under-match it replaced printed as a clean green. Do not re-anchor.
+- A list where **no** entry matches a tracked file exits `2`; dead entries on a green run print as a note. `tests/test_doc_sensitive_paths.py` is the ratchet: every entry must match a tracked file, each documented tree must stay covered, and the pin must contain skills#252 (below it the file is ignored in silence).
+- `docs/` and `tests/` are deliberately absent — a doc edit is not a signal to check the docs, and TDD means every branch touches `tests/`, which would make the gate constant.
+- The guard also mirrors the vendored `path_matches` in Python so an entry can be checked the way the gate will check it, and corroborates that mirror against the vendored source. A miss there is an upstream refactor to re-anchor against — never a reason to edit `skills-vendor/`.
+
+`.skills/doc-sections` is the other half: the advice printed on a hit. The two files resolve **independently** and each replaces its defaults wholesale, so tailoring one alone is a supported state — the gate prints the other's defaults and names which half is still its own. #496 and #529 shipped that way, and their advice named sections #405/#407 had removed, not the doc that owed the edit.
+
+- **Every line prints on every hit** — `doc-check.sh` has no per-path routing. So each line leads with its *paths*, docs following, and the file stays at ten lines rather than one per doc: advice nobody reads fails the same way as advice written for another repo.
+- `tests/test_doc_sensitive_paths.py` guards it: every doc named must be tracked (a glob must match one), every line must name a doc, and each sensitive-path family must have somewhere to send a reader. The first is what the #407 split would otherwise break in silence.
+- Empty or unreadable exits `2` rather than falling back, so a broken tailoring cannot silently revert.
 
 ---
 

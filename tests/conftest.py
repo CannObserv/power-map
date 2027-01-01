@@ -58,7 +58,7 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     so that run is red rather than banner-green: `test_vendor_skills.py`'s
     happy-path `test_present_is_true_when_the_submodule_is_initialised` and
     `test_contains_commit_defaults_to_the_vendored_submodule` (#1046;
-    docs/TESTING.md § Worktree test parity).
+    docs/DEVELOPMENT.md § Worktree test parity).
     """
     missing = optional_groups.missing_optional_groups()
     if missing:

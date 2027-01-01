@@ -263,7 +263,7 @@ unsupported` run re-asks the same rows until the validator covers their country.
 
 ## Org-kind and role-type suggestions (#877, #303)
 
-`scripts/classify_suggestions.py` records suggestions; it never sets a kind (the admin Kind panel and bulk accept do). Each run also covers role types, Jev only with `JEV_ROLE_SUGGESTIONS_ENABLED` on too (`docs/SCHEMA.md` § role types).
+`scripts/classify_suggestions.py` records suggestions; it never sets a kind (the admin Kind panel and bulk accept do). Each run also covers role types, Jev only with `JEV_ROLE_SUGGESTIONS_ENABLED` on too (`docs/SCHEMA_LOOKUPS.md` § Org kinds and classification suggestions).
 - `--source rules`: an org's identifier-implied kind (`entity_identifier_types.implies_org_kind_id`), written only when it changed. Run after a deploy that changes the rule seed, and after bulk identifier changes.
 - `--source all`: the drain. Rules, then TypeSafe Jev for the active orgs with no answer from the pinned model, at most `--limit` (default `JEV_MAX_PER_RUN`). The dry run prints the backlog and an estimate of input tokens. `--reask-ids FILE` asks again about those org ids, skipping any an operator decided. Changing `JEV_MODEL` needs no flag: the new model has its own backlog.
 
@@ -309,7 +309,7 @@ more (`import_cannabis_observer.py`, `seed_locales_scripts.py`) and closed
 them. The convention was believed universal before that and was enforced by
 nothing — #399's AST sweep is what makes it stop depending on memory.
 
-**Every script echoes its target before connecting**, via `add_dsn_args()` +
+**Every script echoes its target to stderr before connecting**, via `add_dsn_args()` +
 `resolve_dsn()` from `scripts/_dsn.py`:
 
 ```
