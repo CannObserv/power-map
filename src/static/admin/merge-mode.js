@@ -30,7 +30,8 @@
  *   barId          action-bar id
  *   listRegionId   the hx swap region id; a partial swap of it PRESERVES merge
  *                  mode and its selection (#1128)
- *   rowAttr        per-row id attribute used to count rows (e.g. 'data-org-id')
+ *   rowAttr        per-row id attribute (e.g. 'data-org-id'): counts the rows, and
+ *                  finds a pinned row's twin in the results
  *   nounPlural     entity noun for labels (e.g. 'organizations')
  *   buildPreviewUrl (winnerId, loserId, winnerEntry, loserEntry) => GET url of the
  *                  merge-preview modal (#255). The Keep buttons hx-get this into the
