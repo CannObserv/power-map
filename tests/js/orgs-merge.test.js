@@ -618,7 +618,7 @@ describe('hx-boost survival', () => {
     expect(document.getElementById('orgs-table').dataset.mergeMode).toBe('true');
 
     document.body.innerHTML = '<h1>Another page</h1>';
-    dispatchBoostArrival();
+    document.body.dispatchEvent(new CustomEvent('htmx:afterSwap', { bubbles: true }));
     document.body.innerHTML = orgsListMarkup({ numOrgs: 3 });
     dispatchBoostArrival();
     expect(document.getElementById('orgs-table').dataset.mergeMode).toBeUndefined();

@@ -662,7 +662,7 @@ describe('hx-boost survival (#249)', () => {
     // Navigate away and back (boosted): a brand-new People list arrives. It must
     // start clean — merge mode off and the action bar hidden.
     document.body.innerHTML = '<h1>Another page</h1>';
-    dispatchBoostArrival();
+    document.body.dispatchEvent(new CustomEvent('htmx:afterSwap', { bubbles: true }));
     document.body.innerHTML = peopleListMarkup({ numPeople: 3 });
     dispatchBoostArrival();
     expect(document.getElementById('people-table').dataset.mergeMode).toBeUndefined();

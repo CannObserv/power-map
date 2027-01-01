@@ -118,8 +118,10 @@ describe.each(LISTS)('$name list: selection across refreshes', (list) => {
     fire(region, 'htmx:afterSettle');
   }
 
+  // htmx announces a new page twice: at the swap, and about 20 ms later with htmx:load.
   function navigate(markup) {
     document.body.innerHTML = markup;
+    fire(document.body, 'htmx:afterSwap');
     fire(document.body, 'htmx:load');
   }
 
@@ -276,6 +278,15 @@ describe.each(LISTS)('$name list: selection across refreshes', (list) => {
     expect(btn().textContent).toBe('Merge');
     expect(pinned()).toBeNull();
     expect(bar().style.display).toBe('none');
+  });
+
+  it('drops the selection when Back comes before the next page has settled', () => {
+    toggle('a');
+    document.body.innerHTML = '<h1>Another page</h1>';
+    fire(document.body, 'htmx:afterSwap'); // and Back, before its htmx:load
+    navigate(pageMarkup(['x', 'y']));
+    expect(btn().textContent).toBe('Merge');
+    expect(pinned()).toBeNull();
   });
 
   it('clears pinned rows from a page that Back restored', () => {

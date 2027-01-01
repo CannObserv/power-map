@@ -372,7 +372,14 @@
     // htmx:afterSwap bubbles to document; listen there so test cleanup (which
     // spies on document.addEventListener) can drain it between tests.
     document.addEventListener('htmx:afterSwap', function (e) {
-      if (inListRegion(e.target)) onListRefresh();
+      // Left the list: merge mode ends, so coming back starts clean. Not at htmx:load,
+      // which is about 20 ms later: a Back before it kept the selection (#1128).
+      if (!getMergeBtn()) {
+        inMergeMode = false;
+        checked = [];
+      } else if (inListRegion(e.target)) {
+        onListRefresh();
+      }
     });
 
     // htmx's settle step puts the server's attributes back on each element whose id
@@ -385,12 +392,6 @@
     // new content (the proven #237 boost signal). Only a full page carries the
     // page-header merge button in its loaded subtree; a region swap does not.
     document.addEventListener('htmx:load', function (e) {
-      // Left the list: merge mode ends, so coming back starts clean.
-      if (!getMergeBtn()) {
-        inMergeMode = false;
-        checked = [];
-        return;
-      }
       var el = (e.detail && e.detail.elt) || e.target;
       if (!el) return;
       if (el.id === btnId || (el.querySelector && el.querySelector('#' + btnId))) {
