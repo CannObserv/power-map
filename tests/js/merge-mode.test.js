@@ -38,7 +38,6 @@ const LISTS = [
     script: read('roles-merge.js'),
     prefix: 'roles-list',
     table: 'roles-list-table',
-    region: 'roles-list-region',
     row: (id) => `data-role-id="${id}" data-org-id="shared-org"`,
   },
 ];
@@ -60,7 +59,7 @@ afterEach(() => {
 describe.each(LISTS)('$name list: selection across refreshes', (list) => {
   const btnId = `${list.prefix}-merge-btn`;
   const barId = `${list.prefix}-merge-bar`;
-  const regionId = list.region || `${list.prefix}-list-region`;
+  const regionId = `${list.name}-list-region`;
 
   const byId = (id) => document.getElementById(id);
   const btn = () => byId(btnId);
