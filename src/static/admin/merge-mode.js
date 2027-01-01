@@ -302,12 +302,12 @@
 
       var rowId = cb.value;
       var row = cb.closest('tr');
-      var title = row ? row.dataset.title || untitled : untitled;
+      var title = row.dataset.title || untitled;
 
       if (cb.checked) {
         var entry = { id: rowId, title: title, row: row.cloneNode(true) };
         // group key for an org-scoped merge (#251); undefined when groupAttr unset.
-        if (groupAttr) entry.group = row ? row.dataset[groupAttr] : undefined;
+        if (groupAttr) entry.group = row.dataset[groupAttr];
         checked.push(entry);
       } else {
         checked = checked.filter(function (c) {
