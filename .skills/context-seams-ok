@@ -361,3 +361,10 @@ tests/api/admin/test_people_names_visibility.py :: headers=AUTH_HEADERS,  # no H
 tests/test_socraticode_doc_parity.py :: """Every `codebase_*` tool named in the doc's *When to use each tool* table.
 tests/test_socraticode_doc_parity.py :: """The *When to use each tool* table, header row through blank line."""
 # @run end
+
+# @run base=204ead505143
+# #1117: both lines already resolve. The first is an in-page reference that moved with its
+# section into MERGE_BAR.md; the second names the section's new doc, SCHEMA_LOOKUPS.md.
+docs/MERGE_BAR.md :: - **Same-org predicate.** See the "Same-org predicate (#251)" note in § Merge Bar Pattern — `canMerge` gates the 2-selection enable point; cross-org pairs show the hint and stay disabled. Since #255 the Keep button opens `GET /admin/orgs/{org}/roles/{winner}/merge-preview/{loser}/?ctx=list` (org-scoped, built from the shared `entry.group`); the confirmation-style modal then POSTs to the org-scoped merge route below.
+docs/SCHEMA.md :: - Seeded lookups — slug reconciliation (#458): every seeded lookup pairs a ULID PK with a UNIQUE slug, and a bare `INSERT … VALUES` aborts on an operator-created duplicate slug, which refuses the deploy. Stage rows in `_seed_<table>` and call `reconcile_seeded_slugs()` first. Full rules → `docs/SCHEMA_LOOKUPS.md` §"Seeded lookups — slug reconciliation".
+# @run end

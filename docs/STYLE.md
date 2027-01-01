@@ -3,7 +3,7 @@
 Brand assets, colour, dark mode, CSS design tokens, layout and breakpoints, plus
 internationalization and performance rules for the admin dashboard. Component and
 interaction patterns live in `docs/UI.md`, `docs/HTMX.md`, `docs/FORMS.md` and
-`docs/MERGE.md`; server-side rules in `docs/ADMIN.md`.
+`docs/MERGE_BAR.md`; server-side rules in `docs/ADMIN.md`.
 
 ---
 

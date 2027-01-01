@@ -2,7 +2,7 @@
 
 How the admin dashboard swaps, redirects, flashes and re-renders: HTMX request and
 response conventions, flash notifications, pagination, destructive-action flows,
-inline edit, guarded deletes, live header sync, and the Activity screens.
+inline edit, guarded deletes and live header sync.
 
 ---
 
@@ -475,47 +475,3 @@ def test_{entity}_detail_js_updates_document_title():
     """Must update document.title — tab title sync is the third live-update target."""
     assert "document.title" in ENTITY_DETAIL_JS
 ```
-
----
-
-## Activity › API Requests screens (#260)
-
-
-Observability of public API traffic, under the **Activity** section
-(`src/api/admin/activity_requests.py`, templates under
-`src/templates/admin/activity/requests/`). Read-only over `api_request_log` — see
-`docs/CONVENTIONS.md` § "API request log" for the capture/data contract.
-
-- **Landing card** — `admin/activity/index.html` gains an "API Requests" card
-  with a 24h pulse subtitle (`N requests · M rejected`) linking to the list, plus
-  a "Busiest key (24h)" line (#294) so a runaway client is visible from the
-  landing page.
-- **Dashboard panel** — `admin/dashboard.html` Activity grid gains an
-  "API Activity (24h)" card: total requests, observation dispositions (new /
-  attached / **rejected**), error rate, last-request time.
-  Rejections and a non-zero error rate render in `--color-danger`.
-- **Per-key panel** (#294) — on the list page, between the stats strip and the
-  filter form: one row per key active in the window (hottest first, from
-  `src.core.anomaly.key_activity`), showing label (links to the key-filtered
-  list), request count, req/hr, 429 count (danger-colored when non-zero), and
-  last-seen. Rows at/above `API_ANOMALY_HOURLY_THRESHOLD` req/hr get the problem
-  tint + a "hot" badge (threshold `<= 0` disables highlighting). The req/hr rate
-  is a **window-average** — a short burst dilutes across a wide window, so the
-  hourly anomaly timer, not this panel, is the burst detector. NULL-key traffic
-  aggregates into a "— (no key)" row (`data-key-row="anon"`). Same 24h/7d window
-  as the stats strip.
-- **List** — `/admin/activity/requests/`. Stats strip (24h/7d window toggle via
-  `request.url.include_query_params`), filter form (endpoint group defaulting to
-  observations, key **by label**, status class, disposition, free-text
-  on path/reason). Rows with `status_code >= 400` or `disposition='rejected'` are
-  tinted `rgba(220,38,38,0.06)`. Filters live in query params so a filtered view
-  is shareable. Offset pagination (consistent with Import History), keyset on
-  `id DESC`.
-- **Detail** — `/admin/activity/requests/{id}/`. Metadata table + pretty-printed
-  request/response JSON (`<pre>`, monospace). `result_entity_id` resolves to an
-  admin entity link (`person` → `/admin/people/`, `organization` →
-  `/admin/orgs/`) with a "(removed)" fallback when the entity no longer exists;
-  the resolved key label + scopes are shown. `active_section = 'activity'` on all
-  three routes so the sidebar Activity link stays highlighted.
-- **PII** — the list shows metadata only; raw bodies live on the detail view
-  (admin-authed). No live auto-refresh — reload to refresh.

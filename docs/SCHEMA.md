@@ -1,7 +1,7 @@
 # power-map — Database Schema & Invariants
 
-Table and column conventions, display-name views, temporal validity windows, and the
-unique indexes that encode entity identity. Observation write semantics live in
+Table and column conventions, display-name views, the producer crosswalk, the curation
+overlay, and the guards on applying the schema. Observation write semantics live in
 `docs/OBSERVATIONS.md`; person-name storage and visibility in `docs/NAMES.md`.
 
 ---
@@ -31,7 +31,7 @@ decides whether you need to open the target, and nothing more.
 - Structured name parts: `person_name_parts` is a 1:0..1 sidecar to `person_names`, never auto-written — only an upstream source or a human confirmation populates it. Full rules → `docs/NAMES.md` §"Structured parts (`person_name_parts` sidecar)".
 - BCP 47 / ISO 15924 lookups (`bcp47_locales`, `iso15924_scripts`) FK-validate `person_names.locale` / `.script`; seed them after a fresh `apply_schema` (`apply_schema` WARNs when either is empty). Seed command → `docs/COMMANDS.md`.
 - Inline constraint drift (#307/#312/#315/#392): `CREATE TABLE IF NOT EXISTS` no-ops, so an inline `CHECK`/`FK`/`ON DELETE` change added after a table shipped never reaches an existing DB — ship an idempotent reconciliation `DO` block with it, and place a *backfilling* block before that table's `set_updated_at()` trigger. Continuous guard: daily `power-map-schema-parity.timer`. Full rules → `docs/SCHEMA_INDEXES.md` §"Unique Indexes (PostgreSQL 15+)".
-- Seeded lookups — slug reconciliation (#458): every seeded lookup pairs a ULID PK with a UNIQUE slug, and a bare `INSERT … VALUES` aborts on an operator-created duplicate slug, which refuses the deploy. Stage rows in `_seed_<table>` and call `reconcile_seeded_slugs()` first. Full rules → `docs/SCHEMA_INDEXES.md` §"Seeded lookups — slug reconciliation".
+- Seeded lookups — slug reconciliation (#458): every seeded lookup pairs a ULID PK with a UNIQUE slug, and a bare `INSERT … VALUES` aborts on an operator-created duplicate slug, which refuses the deploy. Stage rows in `_seed_<table>` and call `reconcile_seeded_slugs()` first. Full rules → `docs/SCHEMA_LOOKUPS.md` §"Seeded lookups — slug reconciliation".
 - Integration test fixtures acquire from the session-scoped `db_pool`, never `asyncpg.connect`; endpoint tests use the lifespan-less rollback client (#288). Both recipes, and the `loop_scope="session"` gotcha → `docs/TESTING.md` § Endpoint-test client.
 - A11y test tiers — static lint → rendered lxml sweep → real-browser axe sweep, all three sharing one route enumeration in `tests/api/admin/admin_routes.py` (never re-derive). The browser tier is marker-gated and never runs in pre-commit. Full rules → `docs/TESTING.md` § Browser Testing.
 
@@ -98,24 +98,12 @@ Seeded once at the #490 cutover by `scripts/seed_producer_crosswalk.py`, retired
 
 Written by the admin (#498) and merges; read only via `scripts/export_pm_tables.py`, which hands the models Parquet so they never open a database connection.
 
-## Org kinds and classification suggestions (#877)
-
-What an organization *is*, decided by an operator from sources that only suggest. Design: `docs/plans/2026-11-24-org-kind-suggestions-design.md`.
-
-- `org_kinds` — 11 seeded kinds (slug-keyed, #458 reconciliation). One kind per org; when kinds overlap the most specific wins. `description` is the Jev criterion text: changing one means re-scoring the gold set
-- `organizations.org_kind_id` — the resolved kind, NULL = undecided. **Written only by `src.core.classification.record_decision`** (and `carry_kind_on_merge`); `tests/core/test_classification_write_sweep.py` refuses any other writer. No producer, applier or importer path sets it, so the curation overlay never applies
-- `entity_identifier_types.implies_org_kind_id` — the rules source as reference data (seeded in `schema.sql`, so `src/core` stays WA-free); UBI and PDC registrations (lobbyist employer or campaign-finance committee filer) imply nothing; a rule change bumps `classification.RULES_VERSION`
-- `classification_suggestions` — every source's answer (`rules` / `jev` / `manual`), append-only, polymorphic with no FK (`organization` → `org_kind`; `role` → `role_type`, #303). Latest non-ignored row per source is its answer. `manual_action` accept / set / dismiss decide; clear un-decides; an accept names its `accepted_source` (rules / jev), the provenance the panel reads. One live Jev row per entity, field and model (`uq_classification_suggestions_live_jev`; a re-ask sets `ignored_at` first). Rules rows are written only on change, so an absent rules row means "no rule". Merge keeps the survivor's decision (or takes the loser's) and drops the loser's derived rows; hard delete drops them all (`docs/ANCILLARY.md`). Never on the public API
-- `classification_runs` (phase 2) — one row per drain that asked Jev or failed (origin `wake` / `tick` / `cli` / `timer` / `reask`; asked, answered, failed, tokens, a short error that never carries the key). The dashboard's AI-suggestions card reads it; an idle drain writes nothing, so it is never pruned
-- **The drain** (`classification.drain`): rules for every active org, then Jev for active orgs with no live answer from the pinned `JEV_MODEL`, under `pg_try_advisory_lock` so one runs at a time. The in-process drainer (`src/core/classification_drainer.py`, started in the lifespan; `CLASSIFICATION_DRAINER=off` leaves it out, as the test suite does) **acquires its own pool connection**: like the request-log writer, a documented exception to `Depends(get_db)`, because it is not a route. Every `src/` path that inserts an organization calls `wake()` (swept by `tests/core/test_classification_drainer.py`)
-- **Role types** (#303 step 3, `src/core/role_classification.py`; the shared machinery is `classification_store.py`, a `FieldSpec` per field). `roles.role_type_id` keeps its other writers (producers, the structural edit); the one path from a suggestion to it is `record_role_decision`: `org_*` types only, never over a type it didn't set, never on a seat. `tests/core/test_role_classification_write_sweep.py` refuses another module that reads the store and writes the column. Eligible: an active, non-jurisdictional role, not in `producer_crosswalk`, whose org isn't a legislature or party by kind or by an identifier implying one. Rules (`RULES_VERSION`; `role-rules-3` follows the 2026-11-29 revision: one vocabulary for public and private orgs, `org_executive` folded into `org_officer`, `org_staff` added): the exact titles, never D2's ambiguous ones or a double title (#876: `double_role_parts` detects one; bulk accept leaves it as `double` and `role_split.py` splits it into one role per office, keeping the original's id). The drain runs roles after orgs under the same lock; Jev asks untyped eligible roles on an org whose kind is set or dismissed, behind `JEV_ROLE_SUGGESTIONS_ENABLED` plus the master flag. The structural edit records a type change as a manual `set` / `clear` (note `role page`); a role merge carries the decision (`carry_role_type_on_merge`). Bulk accept (`--field role_type`) and Type review take per-slug trust sets (`TRUSTED_RULES_ROLE_TYPES` by rules version, `TRUSTED_JEV_ROLE_TYPES` by model). Every role insert in `src/` calls `wake()` too
-
----
-
 ## Moved out
 
 - `docs/SCHEMA_INDEXES.md` — the unique indexes that encode identity, role-type
   vocabulary governance (#266), entity-search FTS (#316), `pg_trgm`
+- `docs/SCHEMA_LOOKUPS.md` — seeded-lookup slug reconciliation (#458), org kinds
+  and classification suggestions (#877)
 - `docs/SCHEMA_VALIDITY.md` — org name effective dates (#239), address validity
   windows (#181), address standardization provenance (#595), jurisdiction graph
   broadcast (#275)
