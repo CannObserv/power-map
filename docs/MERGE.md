@@ -1,4 +1,4 @@
-# power-map — Dedup & Merge UI
+# power-map — Dedup & Merge Contract
 
 The server-side merge data contract — id preservation, the one destructive case,
 tombstones (#467) — plus the duplicate-detection

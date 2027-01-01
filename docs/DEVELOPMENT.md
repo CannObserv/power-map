@@ -2,7 +2,8 @@
 
 The dev loop, run from a worktree: worktree setup, the dev server, the mapping
 project, a schema change against the test database, the Python client, JS and
-Python linting, the pre-commit hooks, and the host's Claude Code runtime.
+Python linting, the pre-commit hooks, the doc-check path list, and the host's Claude
+Code runtime.
 Service management, deploy and the timers are in [COMMANDS.md](COMMANDS.md); the
 test tiers in [TESTING.md](TESTING.md).
 

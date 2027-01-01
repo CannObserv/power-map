@@ -83,7 +83,7 @@ Full conventions → `docs/SCHEMA.md`
 - Display names: always use `v_org_display_names` / `v_person_display_names` views; never join name tables directly for display
 - Raw `person_names` access: AND-append `visibility='public'` or call `visible_names_filter()` from `src.core.db`. Lint enforces.
 - Integration tests: require `TEST_DATABASE_URL`, never the production DB; fixtures use the session-scoped `db_pool`, endpoint tests the rollback client (#288)
-- Every inline `CHECK`/`FK`/`ON DELETE` change ships an idempotent reconciliation `DO` block, **before** that table's `set_updated_at()` trigger (#312). A new lookup seed row goes in `_seed_<table>`, then `reconcile_seeded_slugs()` (#458)
+- Every inline `CHECK`/`FK`/`ON DELETE` change ships an idempotent reconciliation `DO` block, **before** that table's `set_updated_at()` trigger (#312). Seeds of a UNIQUE-slug lookup go in `_seed_<table>`, then `reconcile_seeded_slugs()` (#458)
 - Temporal and provenance invariants — org lifespan, assignment/event/citation observations, org parent, RA→RA edges, canonical person name, merge identity & signals, entity search, role-type vocabulary — each has exact rules in the `docs/SCHEMA*.md` family, `docs/OBSERVATIONS.md`, `docs/API_ASSIGNMENTS.md`, or `docs/MERGE.md`. Read before changing one.
 
 ## Infrastructure

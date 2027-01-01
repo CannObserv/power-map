@@ -13,7 +13,7 @@ Every seeded lookup pairs a ULID `id` PK with a UNIQUE `slug`
 (`entity_identifier_types`, `link_types`, `entity_event_types`, `role_types`,
 `jurisdiction_types`, `jurisdiction_relationship_types`,
 `role_assignment_relationship_types`,
-`organization_jurisdiction_affiliation_types`). The seed blocks conflict on the
+`organization_jurisdiction_affiliation_types`, `org_kinds`). The seed blocks conflict on the
 PK, so a row an operator minted through admin Settings — same slug, *fresh*
 ULID — collides on the slug instead: `ON CONFLICT (id)` never fires and the
 INSERT raises `unique_violation`. The trigger is ordinary, not exotic: a
@@ -28,7 +28,8 @@ So each of those seeds runs in three statements, and adding a row to one means
 adding it to the staging INSERT only:
 
 ```sql
-CREATE TEMP TABLE _seed_link_types (LIKE link_types INCLUDING DEFAULTS);
+DROP TABLE IF EXISTS pg_temp._seed_link_types;
+CREATE TEMP TABLE _seed_link_types (LIKE link_types INCLUDING ALL);
 INSERT INTO _seed_link_types (...) VALUES (...);         -- the seed rows, once
 SELECT reconcile_seeded_slugs('link_types', '_seed_link_types');
 INSERT INTO link_types (...) SELECT ... FROM _seed_link_types

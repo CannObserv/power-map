@@ -466,7 +466,7 @@ docs/TESTING_INGESTION.md :: retarget :: the chain they test is `docs/RUNBOOK_DE
 # @run end
 
 # @run base=204ead505143
-# --- #1117: whole sections moved out of eight docs; AGENTS.md tightened to leave 200 tokens free.
+# --- #1117: whole sections moved out of seven docs, one duplicate deleted from an eighth; AGENTS.md tightened to leave 200 tokens free.
 # Shorter index labels; the merge bar's line is now MERGE_BAR's own.
 AGENTS.md :: tighten :: - [MERGE](docs/MERGE.md) — the server-side merge data contract, duplicate detection, and the merge-bar pattern across people, orgs and roles
 AGENTS.md :: tighten :: - [SOCRATICODE](docs/SOCRATICODE.md) — the exploration policy's other half: full tool table, prefetch, per-tool notes, graph health
@@ -485,6 +485,13 @@ AGENTS.md :: tighten :: - Integration tests: require `TEST_DATABASE_URL`; never 
 AGENTS.md :: tighten :: - Integration test fixtures acquire from the session-scoped `db_pool`; endpoint tests use the lifespan-less rollback client (#288)
 # Only the issue numbers left; docs/SCHEMA.md § DB key rules, docs/OBSERVATIONS.md and docs/MERGE.md carry each.
 AGENTS.md :: tighten :: - Temporal and provenance invariants — org lifespan (#307), assignment/event/citation observations, org parent (#334), RA→RA edges (#301), canonical person name (#308), merge identity & signals (#324/#327/#467), entity search (#316), role-type vocabulary (#266) — each has exact rules in the `docs/SCHEMA*.md` family, `docs/OBSERVATIONS.md`, `docs/API_ASSIGNMENTS.md`, or `docs/MERGE.md`. Read them before changing any of them.
+# Four rewrites that older, shorter entries already matched, judged again here. Archive: the
+# "why" is docs/ADMIN_ARCHIVE.md § Archive model. CHECK/FK: issue numbers and the parity timer are
+# in docs/SCHEMA.md § DB key rules. JS and worktree: wording only.
+AGENTS.md :: tighten :: - **JS required (#287)**: the admin is an HTMX app, not progressively enhanced. Never add `method="post" action=…` to an `hx-post` control to "support no-JS" — the 303 fallbacks serve non-HTMX *clients*, not browsers. Guard: `test_js_required_policy.py`
+AGENTS.md :: tighten :: - Archive model: `archived_at TIMESTAMPTZ` — NULL = active, non-NULL = archived; hard delete requires archived (refused otherwise). Unarchive is **fallible** on `roles` / `role_assignments` (#424) — a freed slot can be reoccupied, so savepoint + warning flash, never a bare `UPDATE`
+AGENTS.md :: tighten :: - Every inline `CHECK`/`FK`/`ON DELETE` change ships an idempotent reconciliation `DO` block, placed **before** any `set_updated_at()` trigger on that table (#307/#312/#315/#392); daily `power-map-schema-parity.timer` guards it. Seeds of a UNIQUE-natural-key lookup stage rows in `_seed_<table>` + `reconcile_seeded_slugs()` first (#458)
+AGENTS.md :: tighten :: **Worktree setup (required after creation, #450):** `bash scripts/worktree-setup.sh <worktree-path>`. **Never share a venv with the main checkout**: a `uv run` or `uv sync` in either rewrites a shared venv mid-suite. What it provisions → `docs/DEVELOPMENT.md` § Worktree setup.
 # A trained default.
 AGENTS.md :: default :: - Small, focused functions
 # Intros and pointers that name where the moved section went.
@@ -509,4 +516,20 @@ docs/COMMANDS.md :: duplicate :: `--test` **hard-errors** when `TEST_DATABASE_UR
 docs/COMMANDS.md :: duplicate :: back to production, and choosing *where* is never choosing *whether* — a script
 docs/COMMANDS.md :: duplicate :: that writes still needs `--execute`. The label's keying, the remaining rules and
 docs/COMMANDS.md :: duplicate :: the sweep that enforces them → [RUNBOOKS.md](RUNBOOKS.md) §"Operational scripts".
+# #1117 review fixes. Retargets: intros that name what each doc holds now, MERGE_BAR.md where
+# the merge UI went, and "to stderr" carried over from the deleted COMMANDS.md section.
+docs/MERGE.md :: retarget :: # power-map — Dedup & Merge UI
+docs/ADMIN.md :: retarget :: responses, flash notifications, and the per-panel rules each admin surface
+docs/ADMIN.md :: retarget :: follows. The archive model is in [ADMIN_ARCHIVE.md](ADMIN_ARCHIVE.md). Client-side patterns live in `docs/STYLE.md`, `docs/UI.md`,
+docs/ADMIN.md :: retarget :: `docs/HTMX.md`, `docs/FORMS.md` and `docs/MERGE.md`; accessibility in
+docs/ADMIN.md :: retarget :: conventions every admin route needs:
+docs/DEVELOPMENT.md :: retarget :: Python linting, the pre-commit hooks, and the host's Claude Code runtime.
+docs/RUNBOOKS.md :: retarget :: **Every script echoes its target before connecting**, via `add_dsn_args()` +
+docs/STYLE.md :: retarget :: `docs/MERGE.md`; server-side rules in `docs/ADMIN.md`.
+# Disproven. grep -c 'INCLUDING DEFAULTS' src/core/schema.sql -> 0; every _seed_ table there is
+# INCLUDING ALL, org_kinds has one, and validity windows and indexes left SCHEMA.md long ago.
+docs/SCHEMA_INDEXES.md :: disproven :: CREATE TEMP TABLE _seed_link_types (LIKE link_types INCLUDING DEFAULTS);
+docs/SCHEMA_INDEXES.md :: disproven :: `organization_jurisdiction_affiliation_types`). The seed blocks conflict on the
+docs/SCHEMA.md :: disproven :: Table and column conventions, display-name views, temporal validity windows, and the
+docs/SCHEMA.md :: disproven :: unique indexes that encode entity identity. Observation write semantics live in
 # @run end

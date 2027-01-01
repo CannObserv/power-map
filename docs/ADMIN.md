@@ -1,9 +1,9 @@
 # power-map — Admin Server Conventions
 
 Server-side conventions for the Jinja2 + HTMX admin dashboard: auth, HTMX partial
-responses, flash notifications, and the per-panel rules each admin surface
-follows. The archive model is in [ADMIN_ARCHIVE.md](ADMIN_ARCHIVE.md). Client-side patterns live in `docs/STYLE.md`, `docs/UI.md`,
-`docs/HTMX.md`, `docs/FORMS.md` and `docs/MERGE.md`; accessibility in
+responses, flash notifications, and where each panel's own rules are, plus the
+Activity › API Requests screens. The archive model is in [ADMIN_ARCHIVE.md](ADMIN_ARCHIVE.md). Client-side patterns live in `docs/STYLE.md`, `docs/UI.md`,
+`docs/HTMX.md`, `docs/FORMS.md` and `docs/MERGE_BAR.md`; accessibility in
 `docs/ACCESSIBILITY.md`.
 
 ---
@@ -135,7 +135,8 @@ Caveat: cache is not shared across gunicorn workers — counts may lag by up to 
 ### Per-panel rules — moved out
 
 Panel-specific rules live beside the panel they govern, so this file stays the
-conventions every admin route needs:
+conventions every admin route needs (bar § Activity › API Requests screens below, for
+which `docs/ADMIN_PANELS.md` has no room):
 
 - `docs/ADMIN_NAMES.md` — the person-name editor: metadata gates, locale/script typeahead,
   linked reading rows, structured parts, the single-form/single-Save shape

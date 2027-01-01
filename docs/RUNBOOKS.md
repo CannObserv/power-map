@@ -309,7 +309,7 @@ more (`import_cannabis_observer.py`, `seed_locales_scripts.py`) and closed
 them. The convention was believed universal before that and was enforced by
 nothing — #399's AST sweep is what makes it stop depending on memory.
 
-**Every script echoes its target before connecting**, via `add_dsn_args()` +
+**Every script echoes its target to stderr before connecting**, via `add_dsn_args()` +
 `resolve_dsn()` from `scripts/_dsn.py`:
 
 ```

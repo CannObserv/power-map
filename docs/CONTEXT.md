@@ -27,9 +27,9 @@ to *discard*.
 
 **Leave room, not zero (#1117).** A curation ends with at least **200 tokens** free in
 `AGENTS.md` and **300** in every doc. A doc that open issues are about to write to needs
-more: 700 in `ACCESSIBILITY.md` as of 2027-01-01. Only the weekly row counts exactly, so a
-change can cross the line unseen: #1081 added 131 tokens the day after one and put
-`ACCESSIBILITY.md` 79 over. Out of room, move a whole section to the doc it belongs in
+more: 700 in `ACCESSIBILITY.md` as of 2027-01-01. Nothing at commit time checks a budget, and
+the edit hook only estimates and advises: #1081 added 131 tokens the day after a weekly row
+and put `ACCESSIBILITY.md` 79 over. Out of room, move a whole section to the doc it belongs in
 rather than shaving words.
 
 ---

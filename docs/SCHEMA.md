@@ -1,7 +1,7 @@
 # power-map — Database Schema & Invariants
 
-Table and column conventions, display-name views, temporal validity windows, and the
-unique indexes that encode entity identity. Observation write semantics live in
+Table and column conventions, display-name views, the producer crosswalk, the curation
+overlay, and the guards on applying the schema. Observation write semantics live in
 `docs/OBSERVATIONS.md`; person-name storage and visibility in `docs/NAMES.md`.
 
 ---
