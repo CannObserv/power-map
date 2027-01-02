@@ -14,6 +14,7 @@
     btnWrapId: 'orgs-merge-btn-wrap',
     barId: 'orgs-merge-bar',
     listRegionId: 'orgs-list-region',
+    statusId: 'orgs-list-status',
     rowAttr: 'data-org-id',
     nounPlural: 'organizations',
     untitledLabel: '(unnamed)',

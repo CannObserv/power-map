@@ -350,6 +350,8 @@ describe('hx-boost survival', () => {
     document.getElementById('roles-list-merge-btn').click();
     expect(document.getElementById('roles-list-table').dataset.mergeMode).toBe('true');
 
+    document.body.innerHTML = '<h1>Another page</h1>';
+    document.body.dispatchEvent(new CustomEvent('htmx:afterSwap', { bubbles: true }));
     document.body.innerHTML = rolesListMarkup();
     dispatchBoostArrival();
     expect(document.getElementById('roles-list-table').dataset.mergeMode).toBeUndefined();

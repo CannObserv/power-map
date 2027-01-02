@@ -212,7 +212,8 @@ whole table. Each list page renders one `role="status"` line just before its reg
 (`list_status`, `admin/macros/list_status.html`: "Showing 26–50 of 120.", "No matches.",
 plus hidden matches; Role Assignments adds its sort), and every region template rewrites
 it out of band (`list_status_oob`, on an `is_htmx` request only), after a pager once focus
-has moved (§ Focus after a swap). Mutations announce
+has moved (§ Focus after a swap). In merge mode, `merge-mode.js` adds the rows still
+selected to the same line (#1128). Mutations announce
 through flash. Live regions whose whole content is the message stay live: `#flash-region`,
 the name-parts status, `#split-preview`, the relationship phrase. Guards:
 `test_list_status.py`, `test_browser_smoke.py::test_list_swaps_announce_one_sentence`.
@@ -240,7 +241,7 @@ request ends, however it ends. No per-form work needed: `request-status.js`, loa
   doesn't stack a flash per fragment.
 - A refusal the server expects is not a failure: answer 204, or `htmx_refusal`, with a
   `warning` flash that says why. A bare 4xx only ever gets the constant.
-- An `error` flash leaves merge mode and its selection alone. Any other flash ends it.
+- On a list, an `error` or `warning` flash keeps the merge selection (#1128).
 
 **A dialog shows its own error (#1077)**, because `aria-modal` may keep a screen reader from
 hearing a flash outside it. Put `data-own-errors` on its `.modal`: a failure from inside

@@ -24,6 +24,7 @@
     btnWrapId: 'roles-list-merge-btn-wrap',
     barId: 'roles-list-merge-bar',
     listRegionId: 'roles-list-region',
+    statusId: 'roles-list-status',
     rowAttr: 'data-role-id',
     groupAttr: 'orgId', // data-org-id — the same-org key
     nounPlural: 'roles',

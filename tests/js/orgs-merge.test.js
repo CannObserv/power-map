@@ -449,18 +449,6 @@ describe('survives region swap', () => {
     expect(document.querySelector('.pagination--sticky').style.display).toBe('none');
   });
 
-  it('clears stale selection on swap (selection does not persist into a new view)', () => {
-    document.getElementById('orgs-merge-btn').click();
-    check(checkboxes()[0]);
-    expect(document.querySelector('.merge-bar__label').textContent).toBe('Select 1 more:');
-
-    rebuildRegionInPlace({ numOrgs: 3 });
-
-    expect(document.querySelector('.merge-bar__label').textContent).toBe(
-      'Select 2 organizations to merge:',
-    );
-  });
-
   it('merge button re-syncs disabled state after swap leaves <2 rows', () => {
     var btn = document.getElementById('orgs-merge-btn');
     expect(btn.disabled).toBe(false);
@@ -629,6 +617,8 @@ describe('hx-boost survival', () => {
     check(checkboxes()[0]);
     expect(document.getElementById('orgs-table').dataset.mergeMode).toBe('true');
 
+    document.body.innerHTML = '<h1>Another page</h1>';
+    document.body.dispatchEvent(new CustomEvent('htmx:afterSwap', { bubbles: true }));
     document.body.innerHTML = orgsListMarkup({ numOrgs: 3 });
     dispatchBoostArrival();
     expect(document.getElementById('orgs-table').dataset.mergeMode).toBeUndefined();

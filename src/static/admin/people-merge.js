@@ -19,6 +19,7 @@
     btnWrapId: 'people-merge-btn-wrap',
     barId: 'people-merge-bar',
     listRegionId: 'people-list-region',
+    statusId: 'people-list-status',
     rowAttr: 'data-person-id',
     nounPlural: 'people',
     untitledLabel: '(unnamed)',

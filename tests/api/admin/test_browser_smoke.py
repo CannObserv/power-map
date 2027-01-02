@@ -76,15 +76,21 @@ takes no Tab and is out of the accessibility tree; open, focus is on its first l
 clear of the top bar, with reduced motion too. A full pager and the merge bar fit
 320 px. The page-by-page reflow sweep is ``test_a11y_browser.py``.
 
+The merge-selection tests (#1128) pick a pair across two searches. Only a real htmx
+settle step shows that the merge bar stays visible after one, and only real page
+swaps that "Show all" and Back keep the pair. The fast tier is
+``tests/js/merge-mode.test.js``.
+
 Every navigation goes through ``goto_with_retry`` (#436) — a bounded retry on
 Chromium renderer crashes, which this VM produces on ~1% of navigations.
 
 Runs on the shared browser-tier session fixtures in ``conftest.py`` (#300/#426):
 ``live_server`` + ``page`` + ``seeded_ids``. Rows a flow mutates or depends on
 beyond that seed are module-owned fixtures below — ``merge_pair`` (the merge
-deletes one), ``dup_twins`` (a person dup count), ``in_scope_ids`` (producer-scope
-rows), ``empty_org`` (a link-less org) — so the shared session seed other files
-rely on stays as seeded. Session teardown truncates, so no cleanup is needed.
+deletes one), ``org_merge_pair`` (the same, for orgs), ``dup_twins`` (a person dup
+count), ``in_scope_ids`` (producer-scope rows), ``empty_org`` (a link-less org) —
+so the shared session seed other files rely on stays as seeded. Session teardown
+truncates, so no cleanup is needed.
 
 Run (isolated, marker-gated — same constraints as ``test_a11y_browser.py``)::
 
@@ -121,6 +127,8 @@ pytestmark = [pytest.mark.browser]
 _WINNER_NAME = "Smoke Merge Winner"
 _LOSER_NAME = "Smoke Merge Loser"
 _MERGE_QUERY = "Smoke%20Merge"
+# A brand and its owner: no search finds both (#1128).
+_OWNER_ORG, _BRAND_ORG = "Smoke Grower Farms", "Smoke Bamboo Brand"
 # Same-named pair: similarity 1.0, so the People dup badge has a count and a link.
 _DUP_TWIN_NAME = "Smoke Dup Twin"
 
@@ -146,6 +154,26 @@ async def merge_pair(browser_db, seeded_ids):
                 " VALUES ($1, $2, $3, TRUE)",
                 generate_id(),
                 pid,
+                name,
+            )
+    finally:
+        await conn.close()
+    return pair
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="session")
+async def org_merge_pair(browser_db, seeded_ids):
+    """Two disposable orgs for the two-search merge (#1128), owned like ``merge_pair``."""
+    conn = await asyncpg.connect(browser_db)
+    try:
+        pair = {"winner_id": generate_id(), "loser_id": generate_id()}
+        for oid, name in ((pair["winner_id"], _OWNER_ORG), (pair["loser_id"], _BRAND_ORG)):
+            await conn.execute("INSERT INTO organizations (id) VALUES ($1)", oid)
+            await conn.execute(
+                "INSERT INTO organization_names (id, organization_id, name, is_canonical)"
+                " VALUES ($1, $2, $3, TRUE)",
+                generate_id(),
+                oid,
                 name,
             )
     finally:
@@ -462,6 +490,159 @@ async def test_people_list_merge_flow(live_server, merge_pair, page):
     # survives as an alias on the winner (default keep_name_ids all-checked).
     page, _ = await goto_with_retry(page, f"{live_server}/admin/people/{winner}/")
     assert _LOSER_NAME in await page.locator("#names-table").inner_text()
+
+
+# Resolves once htmx has settled the list region, when the server's attributes are back
+# on its elements. Armed before the search, read after it.
+_ARM_SETTLE_JS = """(region) => {
+  window.__settled = new Promise((resolve) => {
+    document.addEventListener('htmx:afterSettle', function done(e) {
+      if (e.target.id !== region) return;
+      document.removeEventListener('htmx:afterSettle', done);
+      requestAnimationFrame(() => resolve(true));
+    });
+  });
+}"""
+
+
+async def _search_list(page, region: str, query: str) -> None:
+    """Search the list on ``page`` and wait until its region has settled."""
+    await page.evaluate(_ARM_SETTLE_JS, region)
+    await page.fill('input[name="q"]', query)
+    await page.evaluate("window.__settled")
+
+
+async def test_org_merge_pair_picked_across_two_searches(live_server, org_merge_pair, page):
+    """#1128: search, tick, search again, tick, merge. The first row stays pinned and
+    the bar stays up throughout, and closing the preview keeps the pair."""
+    winner, loser = org_merge_pair["winner_id"], org_merge_pair["loser_id"]
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/")
+    bar = page.locator("#orgs-merge-bar")
+    await page.click("#orgs-merge-btn")
+
+    await _search_list(page, "orgs-list-region", "Smoke Grower")
+    assert await bar.is_visible(), "the settle step hid the merge bar"
+    await page.check(f'input[name="merge-select"][value="{winner}"]')
+
+    await _search_list(page, "orgs-list-region", "Smoke Bamboo")
+    assert await bar.is_visible(), "the settle step hid the merge bar"
+    pinned = page.locator(".merge-pinned tr[data-org-id]")
+    assert await pinned.count() == 1
+    assert await pinned.locator("input").is_checked()
+    await page.check(f'input[name="merge-select"][value="{loser}"]')
+
+    keep = bar.locator(".merge-bar__keep-a")
+    assert await keep.inner_text() == f'Keep "{_OWNER_ORG}"'
+    await keep.click()
+    await page.wait_for_selector("#merge-form")
+    await page.keyboard.press("Escape")
+    await page.wait_for_selector("#merge-form", state="detached")
+    assert await keep.is_enabled(), "closing the preview dropped the selection"
+
+    await keep.click()
+    await page.wait_for_selector("#merge-form")
+    await page.click("#merge-execute-btn")
+    await page.wait_for_function(
+        "document.getElementById('orgs-merge-btn').textContent === 'Merge'", timeout=15_000
+    )
+    await page.wait_for_selector(".merge-pinned", state="detached")
+    await page.wait_for_selector("#merge-form", state="detached")
+    assert not await bar.is_visible()
+
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/{winner}/")
+    assert _BRAND_ORG in await page.locator("#names-table").inner_text()
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="session")
+async def inactive_org(browser_db, seeded_ids):
+    """An inactive org, so an Active search for it offers "Show all" (#1128)."""
+    conn = await asyncpg.connect(browser_db)
+    try:
+        oid = generate_id()
+        await conn.execute("INSERT INTO organizations (id, active) VALUES ($1, FALSE)", oid)
+        await conn.execute(
+            "INSERT INTO organization_names (id, organization_id, name, is_canonical)"
+            " VALUES ($1, $2, 'Smoke Dormant Org', TRUE)",
+            generate_id(),
+            oid,
+        )
+    finally:
+        await conn.close()
+    return oid
+
+
+async def test_merge_selection_survives_show_all_and_back(
+    live_server, seeded_ids, inactive_org, page
+):
+    """#1128: "Show all" and Back replace the whole page, and the pair stays pinned
+    while that page is the list. Back from another page starts clean. Nothing is merged."""
+    org = seeded_ids["org_id"]
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/orgs/")
+    bar, keep = page.locator("#orgs-merge-bar"), page.locator(".merge-bar__keep-a")
+    pinned = page.locator(".merge-pinned tr[data-org-id]")
+    await page.click("#orgs-merge-btn")
+    await _search_list(page, "orgs-list-region", "A11y Org One")
+    await page.check(f'input[name="merge-select"][value="{org}"]')
+
+    await _search_list(page, "orgs-list-region", "Smoke Dormant")
+    await page.click(".hidden-matches a")
+    dormant = page.locator(f'tbody:not(.merge-pinned) tr[data-org-id="{inactive_org}"] input')
+    await dormant.check()
+    assert await pinned.count() == 1
+    assert await bar.is_visible()
+    assert await keep.is_enabled()
+
+    await _search_list(page, "orgs-list-region", "zzznomatch")
+    assert await pinned.count() == 2
+    await page.go_back()
+    await page.wait_for_selector(
+        f'tbody:not(.merge-pinned) tr[data-org-id="{inactive_org}"]', state="attached"
+    )
+    assert await pinned.count() == 2
+    assert await bar.is_visible()
+    assert await keep.is_enabled()
+
+    await pinned.locator(f'a[href="/admin/orgs/{org}/"]').first.click()
+    await page.wait_for_selector("#names-table")
+    await page.go_back()
+    await page.wait_for_selector("#orgs-merge-btn")
+    await page.wait_for_function(
+        "document.getElementById('orgs-merge-btn').textContent === 'Merge'", timeout=5_000
+    )
+    assert await pinned.count() == 0
+    assert await dormant.count() == 1
+    assert not await bar.is_visible()
+
+
+@pytest.mark.parametrize(
+    ("path", "prefix"), [("orgs", "orgs"), ("people", "people"), ("roles", "roles-list")]
+)
+async def test_merge_selection_stays_pinned_on_every_list(
+    live_server, seeded_ids, page, path, prefix
+):
+    """#1128: a search that finds nothing keeps the bar, the pinned row and Cancel, and
+    the state is axe-clean and fits 320 px. Nothing is merged."""
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/{path}/")
+    await page.click(f"#{prefix}-merge-btn")
+    first = page.locator(f"#{prefix}-table tbody tr[data-title]").first
+    title = await first.get_attribute("data-title")
+    await first.locator("input").check()
+
+    await _search_list(page, f"{path}-list-region", "zzznomatch")
+    bar = page.locator(f"#{prefix}-merge-bar")
+    assert await bar.is_visible(), "the settle step hid the merge bar"
+    assert title in await bar.inner_text()
+    pinned = page.locator(".merge-pinned")
+    assert await pinned.locator("th").inner_text() == "Selected to merge"
+    assert await pinned.locator("input").is_checked()
+    await axe_check(page, f"{path} list — selected row pinned, no results")
+
+    await page.set_viewport_size({"width": 320, "height": 640})
+    await assert_reflows(page, f"{path} list with a pinned row")
+
+    await page.click(f"#{prefix}-merge-btn")
+    assert await pinned.count() == 0
+    assert not await bar.is_visible()
 
 
 @pytest_asyncio.fixture(scope="module", loop_scope="session")
@@ -1193,6 +1374,25 @@ async def test_list_swaps_announce_one_sentence(live_server, list_sort_rows, pag
         page, lambda: page.fill('input[name="q"]', "Listsort P1"), lambda u: "P1" in u
     )
     assert said == ["Showing 1–10 of 10."]
+
+
+@pytest.mark.parametrize(
+    ("path", "prefix"), [("orgs", "orgs"), ("people", "people"), ("roles", "roles-list")]
+)
+async def test_search_in_merge_mode_announces_the_selection(
+    live_server, seeded_ids, page, path, prefix
+):
+    """#1128: a search says, in the same announcement, which row is still selected."""
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/{path}/")
+    await page.click(f"#{prefix}-merge-btn")
+    first = page.locator(f"#{prefix}-table tbody tr[data-title]").first
+    title = await first.get_attribute("data-title")
+    await first.locator("input").check()
+
+    said = await _announced(
+        page, lambda: page.fill('input[name="q"]', "zzznomatch"), lambda u: "zzz" in u
+    )
+    assert said == [f'No matches. Still selected to merge: "{title}".']
 
 
 # Failed requests (#1074). Each failure is forced in the browser, so the server
