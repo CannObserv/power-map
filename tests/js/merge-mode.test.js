@@ -60,6 +60,8 @@ describe.each(LISTS)('$name list: selection across refreshes', (list) => {
   const btnId = `${list.prefix}-merge-btn`;
   const barId = `${list.prefix}-merge-bar`;
   const regionId = `${list.name}-list-region`;
+  const statusId = `${list.name}-list-status`;
+  const countText = (ids) => `Showing ${ids.length}.`;
 
   const byId = (id) => document.getElementById(id);
   const btn = () => byId(btnId);
@@ -67,6 +69,7 @@ describe.each(LISTS)('$name list: selection across refreshes', (list) => {
   // A hidden bar keeps its last label, so it reads as no label at all.
   const label = () =>
     bar().style.display === 'flex' ? bar().querySelector('.merge-bar__label').textContent : null;
+  const status = () => byId(statusId).textContent;
   const pinned = () => document.querySelector(`#${list.table} tbody.merge-pinned`);
   const pinnedIds = () =>
     pinned() ? [...pinned().querySelectorAll('input')].map((cb) => cb.value) : [];
@@ -102,15 +105,17 @@ describe.each(LISTS)('$name list: selection across refreshes', (list) => {
 
   const pageMarkup = (ids) => `
     <span id="${btnId}-wrap"><button id="${btnId}" type="button">Merge</button></span>
+    <span id="${statusId}" role="status">${countText(ids)}</span>
     <div id="${regionId}">${regionMarkup(ids)}</div>`;
 
   const fire = (target, type, detail) =>
     target.dispatchEvent(new CustomEvent(type, { bubbles: true, detail }));
 
-  // htmx swaps the region, then its settle step puts the server's attributes back on
+  // htmx writes the status line out of band, swaps the region, then its settle step puts the server's attributes back on
   // every element whose id was already on the page.
   function refresh(ids) {
     const region = byId(regionId);
+    byId(statusId).innerHTML = countText(ids);
     region.innerHTML = regionMarkup(ids);
     fire(region, 'htmx:afterSwap');
     bar().setAttribute('style', 'display:none');
@@ -289,6 +294,41 @@ describe.each(LISTS)('$name list: selection across refreshes', (list) => {
     expect(pinned()).toBeNull();
   });
 
+  it('says after the count which row is still selected', () => {
+    toggle('a');
+    expect(status()).toBe('Showing 3.');
+    refresh(['x']);
+    expect(status()).toBe('Showing 1. Still selected to merge: "Row a".');
+  });
+
+  it('names both selected rows, once each, through later refreshes', () => {
+    toggle('a');
+    refresh(['x']);
+    toggle('x');
+    refresh(['y', 'z']);
+    refresh([]);
+    expect(status()).toBe('Showing 0. Still selected to merge: "Row a" and "Row x".');
+  });
+
+  it('says nothing about a selection when nothing is selected', () => {
+    refresh(['x']);
+    expect(status()).toBe('Showing 1.');
+  });
+
+  it('takes the selection out of the status line on Cancel', () => {
+    toggle('a');
+    refresh(['x']);
+    btn().click();
+    expect(status()).toBe('Showing 1.');
+  });
+
+  it('says it once on a page that came with it ("Show all", then Back)', () => {
+    toggle('a');
+    refresh(['x']);
+    navigate(document.body.innerHTML);
+    expect(status()).toBe('Showing 1. Still selected to merge: "Row a".');
+  });
+
   it('clears pinned rows from a page that Back restored', () => {
     toggle('a');
     refresh(['a', 'b']);
@@ -296,6 +336,7 @@ describe.each(LISTS)('$name list: selection across refreshes', (list) => {
     navigate('<h1>Another page</h1>');
     navigate(snapshot);
     expect(pinned()).toBeNull();
+    expect(status()).toBe('Showing 2.');
     expect(shownIds()).toEqual(['a', 'b']);
   });
 });

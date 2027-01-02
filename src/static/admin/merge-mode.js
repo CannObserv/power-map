@@ -30,6 +30,8 @@
  *   barId          action-bar id
  *   listRegionId   the hx swap region id; a partial swap of it PRESERVES merge
  *                  mode and its selection (#1128)
+ *   statusId       the list's status line (#971): says, after a refresh, which rows are
+ *                  still selected
  *   rowAttr        per-row id attribute (e.g. 'data-org-id'): counts the rows, and
  *                  finds a pinned row's twin in the results
  *   nounPlural     entity noun for labels (e.g. 'organizations')
@@ -58,6 +60,7 @@
     var btnWrapId = config.btnWrapId;
     var barId = config.barId;
     var listRegionId = config.listRegionId;
+    var statusId = config.statusId;
     var rowAttr = config.rowAttr;
     var nounPlural = config.nounPlural;
     var buildPreviewUrl = config.buildPreviewUrl;
@@ -104,7 +107,26 @@
       });
     }
 
+    // Name the pinned rows in the list's status line, or take them out of it. In the
+    // swap's own task, so a screen reader hears the count and this as one message (#1128).
+    function setStatusNote(entries) {
+      var line = document.getElementById(statusId);
+      if (!line) return;
+      line.querySelectorAll('.merge-status').forEach(function (note) {
+        note.remove();
+      });
+      if (entries.length === 0) return;
+      var titles = entries.map(function (c) {
+        return '"' + c.title + '"';
+      });
+      var note = document.createElement('span');
+      note.className = 'merge-status';
+      note.textContent = ' Still selected to merge: ' + titles.join(' and ') + '.';
+      line.appendChild(note);
+    }
+
     function unpinRows() {
+      setStatusNote([]);
       var t = getTable();
       if (!t) return;
       t.querySelectorAll('.merge-pinned').forEach(function (body) {
@@ -142,6 +164,7 @@
         body.appendChild(c.row.cloneNode(true));
       });
       t.insertBefore(body, t.querySelector('tbody'));
+      setStatusNote(checked);
       // The copies' links need the shell's hx-boost.
       if (typeof htmx !== 'undefined') htmx.process(body);
     }

@@ -1376,6 +1376,25 @@ async def test_list_swaps_announce_one_sentence(live_server, list_sort_rows, pag
     assert said == ["Showing 1–10 of 10."]
 
 
+@pytest.mark.parametrize(
+    ("path", "prefix"), [("orgs", "orgs"), ("people", "people"), ("roles", "roles-list")]
+)
+async def test_search_in_merge_mode_announces_the_selection(
+    live_server, seeded_ids, page, path, prefix
+):
+    """#1128: a search says, in the same announcement, which row is still selected."""
+    page, _ = await goto_with_retry(page, f"{live_server}/admin/{path}/")
+    await page.click(f"#{prefix}-merge-btn")
+    first = page.locator(f"#{prefix}-table tbody tr[data-title]").first
+    title = await first.get_attribute("data-title")
+    await first.locator("input").check()
+
+    said = await _announced(
+        page, lambda: page.fill('input[name="q"]', "zzznomatch"), lambda u: "zzz" in u
+    )
+    assert said == [f'No matches. Still selected to merge: "{title}".']
+
+
 # Failed requests (#1074). Each failure is forced in the browser, so the server
 # never sees the request and the shared seed stays as seeded.
 _SAVE_FAILED = "That didn't save. Try again."

@@ -34,6 +34,9 @@ All three lists share `src/static/admin/merge-mode.js`.
   unticked pinned row stays until the next refresh, so a misclick can be undone.
 - **Pinned rows get their own `<tbody>`** with a `scope="rowgroup"` heading, "Selected to merge".
   The caption still counts the results alone.
+- **A search says what is still selected** (added 2027-01-02, from the review). The list's status
+  line (#971) gets a second sentence after the count: `Still selected to merge: "Grow Op Farms".`
+  One line, so one announcement. Like the pinned rows, it changes only on a refresh or Cancel.
 - **A result that is also pinned is hidden, not removed**, so Cancel can show it again.
 - **Visual state is applied twice**, on `htmx:afterSwap` and `htmx:afterSettle`.
 
